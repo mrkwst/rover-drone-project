@@ -304,6 +304,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 | Bat 0V | Divider 21:1? GPIO 33 (ADC1) | Check spanningsdeler, ADC pin 33 |
 | WiFi instabiel / disconnect | ADC2 lezing tijdens WiFi | **Opgelost:** alle sensors nu op ADC1 |
 | Noodstop werkt niet | Verkeerde pin — zat eerder op **GPIO3 = RX0** (dat sloopte de seriele RX) | Noodstop zit op **GPIO0** = de `BOOT`-knop, pull-up, actief LOW. **Nooit** op GPIO1/GPIO3 |
+| Rover rijdt niet met `T`/`S` (wel met `step`/`ramp`) | Noodstop actief (bv. na 500 ms stilte of een verbroken client) | Eerst bewust wissen: **`M:2`** of **`E`**. Daarna zet de firmware `STBY` hoog en rijdt hij (#37) |
 | Serial commando's werken alleen direct na boot | GPIO3 (RX0) als input ingesteld | Zet niets op GPIO1/GPIO3 — zie gotcha 22 in `docs/wiring.md` |
 
 ---

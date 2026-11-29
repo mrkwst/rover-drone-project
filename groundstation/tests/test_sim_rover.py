@@ -58,6 +58,20 @@ def test_estop_clear():
     assert sim.estop is False
 
 
+def test_drive_ignored_while_estop():
+    sim = RoverSim()
+    sim.estop = True
+    sim.handle_command({"T": 100, "S": 0, "M": 1})
+    assert sim.motor_enabled is False        # genegeerd (#37)
+    sim.advance(0.02)
+    assert abs(sim.speed_L) < 1.0            # geen beweging
+
+    sim.handle_command({"M": 2})             # bewust wissen
+    sim.handle_command({"T": 100, "S": 0, "M": 1})
+    assert sim.motor_enabled is True         # nu rijdt het
+    assert sim.setpoint_L == 350.0
+
+
 def test_command_timeout_stops():
     sim = RoverSim()
     sim.handle_command({"T": 50, "S": 0, "M": 1})

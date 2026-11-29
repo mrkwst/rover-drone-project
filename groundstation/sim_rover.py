@@ -180,14 +180,15 @@ class RoverSim:
             # Noodstop wissen - start de motoren NIET automatisch
             self.estop = False
             self.motor_enabled = False
-        elif self.mode == 0:
+        elif self.mode in (0, 1):
             self.test_ramp_active = False
-            self.motor_enabled = True
-            self._drive_open_loop(int(d.get("T", 0) or 0), int(d.get("S", 0) or 0))
-        elif self.mode == 1:
-            self.test_ramp_active = False
-            self.motor_enabled = True
-            self._drive_pid(int(d.get("T", 0) or 0), int(d.get("S", 0) or 0))
+            # Noodstop actief? Rijcommando negeren - wissen moet bewust (#37).
+            if not self.estop:
+                self.motor_enabled = True
+                if self.mode == 0:
+                    self._drive_open_loop(int(d.get("T", 0) or 0), int(d.get("S", 0) or 0))
+                else:
+                    self._drive_pid(int(d.get("T", 0) or 0), int(d.get("S", 0) or 0))
 
     def start_test_ramp(self, target_mm_s: float):
         self.test_ramp_target = _clamp(float(target_mm_s), 0.0, MAX_SPEED_MM_S)

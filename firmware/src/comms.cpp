@@ -133,14 +133,19 @@ void handle_ws_command(const char* json_str) {
     emergency_stop = false;
     Serial.println("Emergency stop CLEARED via command");
     // Don't start motors automatically - wait for next drive command
-  } else if (cmd.mode == 0) {
-    // Manual mode: direct motor control (open-loop)
+  } else if (cmd.mode == 0 || cmd.mode == 1) {
     test_ramp_active = false;   // een gewoon rijcommando stopt een lopende test
-    motor_drive(cmd.throttle, cmd.steer);
-  } else if (cmd.mode == 1) {
-    // Auto mode: PID speed control
-    test_ramp_active = false;
-    motor_drive_pid(cmd.throttle, cmd.steer);
+    // Noodstop actief? Dan dit rijcommando NEGEREN - wissen moet bewust (M:2/E).
+    // Anders STBY hoog zetten: zonder dat geeft de TB6612FNG geen PWM door en
+    // beweegt er niets. Voorheen deden alleen de ramp/step-tests dat (#37).
+    if (!emergency_stop) {
+      motor_enable(true);
+      if (cmd.mode == 0) {
+        motor_drive(cmd.throttle, cmd.steer);        // open-loop (manual)
+      } else {
+        motor_drive_pid(cmd.throttle, cmd.steer);    // PID-setpoints (auto)
+      }
+    }
   }
   
   // Debug echo
