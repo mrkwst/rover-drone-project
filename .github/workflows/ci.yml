@@ -60,6 +60,25 @@ jobs:
         run: pio check --skip-packages
         continue-on-error: true
 
+  firmware-native-test:
+    name: Firmware Native Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO
+        run: python -m pip install --upgrade pip && pip install platformio
+
+      - name: Run native unit tests (no hardware)
+        working-directory: ./firmware
+        run: pio test -e native
+
   groundstation-test:
     name: Ground Station Syntax Check
     runs-on: ubuntu-latest
@@ -102,6 +121,8 @@ jobs:
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \
             firmware/src/main.cpp \
+            firmware/src/control_logic.h \
+            firmware/test/test_control_logic/test_main.cpp \
             groundstation/ws_test.py \
             groundstation/dashboard.py \
             groundstation/requirements.txt ; do
@@ -112,7 +133,7 @@ jobs:
   notify:
     name: Notify on Failure
     if: failure()
-    needs: [firmware-build, firmware-lint, groundstation-test, docs-check]
+    needs: [firmware-build, firmware-lint, firmware-native-test, groundstation-test, docs-check]
     runs-on: ubuntu-latest
     steps:
       - name: Notify

@@ -190,6 +190,11 @@ rover-drone/
 | 11 | WS test | `python ws_test.py --interactive` |
 | 12 | Eerste rijtest | WASD besturing |
 
+> **Unit tests zonder hardware:** de rekenkundige kern (obstakel-rem, lijnpositie,
+> encoder-omrekening, differentieel-mix) staat in `firmware/src/control_logic.h` en
+> is native getest: **`cd firmware && pio test -e native`**. Dit draait in CI en
+> werkt zonder Romi of accu.
+
 ---
 
 ## 📡 Communicatie Protocol
@@ -243,6 +248,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken
+- `firmware/src/control_logic.h` - Pure regel-logica, native getest (`pio test -e native`)
 - `groundstation/ws_test.py` - Test client met joystick support + PID-tests + auto-herverbinden
 - `groundstation/dashboard.py` - Live dashboard (grafieken + CSV-log)
 

@@ -14,6 +14,7 @@
 
 #include <Arduino.h>
 #include "pinout.h"
+#include "control_logic.h"   // pure, native-testbare regel-logica (issue #24)
 
 // ==================== LIBRARIES ====================
 #include <WiFi.h>
@@ -219,26 +220,18 @@ void motor_enable(bool en) {
   if (!en) motor_set_pwm(0, 0);
 }
 
-// ==================== OBSTAKEL-REMMEN (issue #17) ====================
-// Richtingbewust: alleen de richting waarin het obstakel zit wordt geblokkeerd.
-// Zo kun je altijd WEGRIJDEN of WEGDRAAIEN - je zit nooit vast.
+// ==================== OBSTAKEL-REMMEN (issue #17 / #26) ====================
+// De richtingbewuste clamp zelf (`clamp_obstacle_pwm` / `clamp_obstacle_sp`)
+// staat in control_logic.h - puur en native getest (issue #24).
 //
-// We clampen hier in de COMMANDO-weg (motor_drive / motor_drive_pid) en NIET in
-// motor_set_pwm: de ramp-/staptests (#15) zetten de setpoints rechtstreeks en
-// moeten op de bank kunnen blijven werken (daar staat altijd iets binnen 10 cm).
-int clamp_obstacle_pwm(int pwm) {
-  if (!obst_stop_enabled) return pwm;
-  if (obst_front && pwm > 0) return 0;
-  if (obst_rear  && pwm < 0) return 0;
-  return pwm;
-}
-
-double clamp_obstacle_sp(double mm_s) {
-  if (!obst_stop_enabled) return mm_s;
-  if (obst_front && mm_s > 0) return 0;
-  if (obst_rear  && mm_s < 0) return 0;
-  return mm_s;
-}
+// Toegepast op twee plekken:
+//   1. In de COMMANDO-weg (motor_drive / motor_drive_pid) -> setpoint/PWM.
+//   2. In apply_pid_output() als extra slot op de deur (issue #26): de clamp op
+//      het setpoint is niet genoeg, want de PID-integraal kan bij setpoint 0 nog
+//      een positieve uitgave geven -> de rover kruipt door in het obstakel.
+//
+// De ramp-/staptests (#15) zetten de setpoints rechtstreeks en blijven werken
+// op de bank (daar staat altijd iets binnen 10 cm -> gebruik 'Z').
 
 // Differential drive: throttle + steer (open-loop, for manual mode)
 void motor_drive(int throttle, int steer) {
@@ -251,20 +244,20 @@ void motor_drive(int throttle, int steer) {
   right = map(constrain(right, -200, 200), -200, 200, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
 
   // Richtingbewust obstakel-remmen (#17)
-  motor_set_pwm(clamp_obstacle_pwm(left), clamp_obstacle_pwm(right));
+  motor_set_pwm(clamp_obstacle_pwm(left, obst_front, obst_rear, obst_stop_enabled),
+                clamp_obstacle_pwm(right, obst_front, obst_rear, obst_stop_enabled));
 }
 
 // PID speed control: converteer throttle + steer naar snelheid setpoints
 void motor_drive_pid(int throttle, int steer) {
-  // MAX_SPEED_MM_S / MAX_TURN_MM_S staan in pinout.h (issue #15)
-  float base = (throttle / 100.0) * MAX_SPEED_MM_S;
-  float turn = (steer / 100.0) * MAX_TURN_MM_S;
-
   // Additief (niet multiplicatief): T=0 + S=100 moet op de plaats draaien.
+  // De mix + begrenzing staan in control_logic.h (native getest, issue #24).
+  SpeedPair sp = mix_differential(throttle, steer, MAX_SPEED_MM_S, MAX_TURN_MM_S);
+
   // Richtingbewust obstakel-remmen (#17): alleen de kant van het obstakel wordt
   // geblokkeerd, dus draaien en wegrijden kan altijd.
-  pid_setpoint_L = clamp_obstacle_sp(constrain(base + turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S));
-  pid_setpoint_R = clamp_obstacle_sp(constrain(base - turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S));
+  pid_setpoint_L = clamp_obstacle_sp(sp.L, obst_front, obst_rear, obst_stop_enabled);
+  pid_setpoint_R = clamp_obstacle_sp(sp.R, obst_front, obst_rear, obst_stop_enabled);
 
   // De PID rekent op 100 Hz in update_pid_speed() en zet daar de motoren;
   // hier alleen de setpoints aanpassen.
@@ -295,9 +288,8 @@ void start_test_ramp(float target_mm_s) {
 void update_test_ramp() {
   if (!test_ramp_active) return;
   float elapsed = (millis() - test_ramp_start_ms) / 1000.0f;
-  float sp = RAMP_MM_S_PER_S * elapsed;
+  float sp = ramp_setpoint(elapsed, RAMP_MM_S_PER_S, test_ramp_target);
   if (sp >= test_ramp_target) {
-    sp = test_ramp_target;
     test_ramp_active = false;
     Serial.println("TEST: ramp klaar");
   }
@@ -314,12 +306,34 @@ void update_test_ramp() {
   }
 }
 
+// Anti-windup voor de obstakel-rem (issue #26).
+// PID_v1 heeft geen nette "wis de integraal"-knop. Initialize() - aangeroepen
+// bij de MANUAL->AUTOMATIC-overgang - zet `outputSum = *myOutput`. Door de
+// uitgave eerst op 0 te zetten en dan MANUAL->AUTOMATIC te doen, begint de
+// integraal schoon. Zonder dit blijft de opgebouwde integraal bij setpoint 0
+// de uitgave positief duwen -> de rover kruipt in het obstakel.
+void pid_clear_integral(PID &pid, double &out) {
+  out = 0;
+  pid.SetMode(MANUAL);
+  pid.SetMode(AUTOMATIC);
+}
+
 // Pas PID output toe op motoren
 void apply_pid_output() {
-  // pid_output is al begrensd via SetOutputLimits(-MOTOR_MAX_DUTY, +MOTOR_MAX_DUTY)
-  int pwm_L = constrain((int)pid_output_L, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
-  int pwm_R = constrain((int)pid_output_R, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
-  
+  // Ruwe PID-uitgave (al begrensd op +/-MOTOR_MAX_DUTY via SetOutputLimits).
+  int out_L = (int)pid_output_L;
+  int out_R = (int)pid_output_R;
+
+  // Richtingbewuste rem ook HIER toepassen (issue #26). De clamp op het setpoint
+  // in motor_drive_pid() is niet genoeg, want de integraal kan bij setpoint 0
+  // nog een positieve uitgave geven.
+  int pwm_L = clamp_obstacle_pwm(out_L, obst_front, obst_rear, obst_stop_enabled);
+  int pwm_R = clamp_obstacle_pwm(out_R, obst_front, obst_rear, obst_stop_enabled);
+
+  // Als de rem de uitgave heeft afgekapt, de integraal van die kant wissen.
+  if (pwm_L != out_L) pid_clear_integral(pid_L, pid_output_L);
+  if (pwm_R != out_R) pid_clear_integral(pid_R, pid_output_R);
+
   motor_set_pwm(pwm_L, pwm_R);
 }
 
@@ -450,25 +464,10 @@ void read_line_sensors() {
     }
   }
   
-  // Gewogen gemiddelde voor lijnpositie (-1.0 .. +1.0)
-  // Gewichten: L2=-1.5, L1=-0.5, R1=+0.5, R2=+1.5
-  long weighted_sum = 0;
-  long total = 0;
-  int weights[4] = {-150, -50, 50, 150};  // x100 voor integer math
-  
-  for (int i = 0; i < 4; i++) {
-    int val = 4095 - sensors.line_raw[i];  // Inverteren: hoog = lijn
-    if (val > LINE_THRESHOLD) {
-      weighted_sum += val * weights[i];
-      total += val;
-    }
-  }
-  
-  if (total > 0) {
-    sensors.line_pos = (float)weighted_sum / (float)total / 100.0;
-  } else {
-    sensors.line_pos = 0.0;
-  }
+  // Gewogen gemiddelde voor lijnpositie (-1.5 .. +1.5).
+  // De berekening staat in control_logic.h (native getest, issue #24); hier
+  // alleen de aanroep met de LINE_THRESHOLD uit pinout.h.
+  sensors.line_pos = compute_line_pos(sensors.line_raw, LINE_THRESHOLD);
   sensors.line_last_ms = millis();
 }
 
@@ -837,8 +836,8 @@ void update_pid_speed() {
 
   // Ticks -> mm/s MET TEKEN (TICKS_PER_MM uit pinout.h: 13.10 ticks/mm).
   // Negatief = achteruit (kanaal B bepaalt de richting, zie de ISR's / #14).
-  speed_L = (delta_L / TICKS_PER_MM) / dt;
-  speed_R = (delta_R / TICKS_PER_MM) / dt;
+  speed_L = ticks_to_mm_s(delta_L, dt);
+  speed_R = ticks_to_mm_s(delta_R, dt);
 
   // PID input = gemeten snelheid, setpoint = gewenste snelheid
   pid_input_L = speed_L;
