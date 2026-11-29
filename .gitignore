@@ -51,8 +51,8 @@ groundstation/venv/
 docs/_build/
 docs/.doctrees/
 
-# Art work
-art_work/
+# Art work / beeldmerk - bewust WEL in git (bron voor de publicaties).
+# De publicatie-klare versies staan in docs/images/logo_mini*.png
 
 # CAD exports (large files)
 cad/*.stl

@@ -1,6 +1,6 @@
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/logo_transparent.png">
-  <img src="images/logo.png" alt="Projectlogo" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_mini_transparent.png">
+  <img src="images/logo_mini.png" alt="mini" width="360">
 </picture>
 
 # Rover Wiring Diagram & Pinout Reference

@@ -38,6 +38,10 @@ ROVER_IP = "192.168.4.1"
 ROVER_PORT = 80
 WS_PATH = "/ws"
 
+# Beeldmerk dat als stempel op de grafieken komt (issue #19)
+HERE = os.path.dirname(os.path.abspath(__file__))
+LOGO_DEFAULT = os.path.normpath(os.path.join(HERE, "..", "docs", "images", "logo_mini.png"))
+
 # Velden uit de telemetrie die we bijhouden
 FIELDS = ["setL", "L", "setR", "R", "pwmL", "pwmR", "dF", "dR", "line", "bat"]
 
@@ -240,6 +244,26 @@ def draw_panels(fig, axes, store, args, full_history=False):
     return True
 
 
+def add_logo(fig, args):
+    """Klein beeldmerk rechtsonder in de figuur (issue #19)."""
+    path = args.logo
+    if not path or not os.path.exists(path):
+        return
+    try:
+        import matplotlib.image as mpimg
+        img = mpimg.imread(path)
+        h, w = img.shape[0], img.shape[1]
+        fw, fh = fig.get_size_inches()
+        box_w = 0.15                                  # 15% van de figuurbreedte
+        box_h = box_w * (fw / fh) * (h / w)           # zelfde verhouding als het bestand
+        ax = fig.add_axes([0.98 - box_w, 0.012, box_w, box_h])
+        ax.imshow(img)
+        ax.axis("off")
+        ax.set_zorder(10)
+    except Exception as e:                            # noqa: BLE001
+        print(f"⚠️ logo kon niet worden geplaatst: {e}")
+
+
 def run_save_png(store, args, path):
     """Verzamel N seconden en schrijf de grafiek als PNG (geen scherm nodig)."""
     import matplotlib
@@ -258,6 +282,7 @@ def run_save_png(store, args, path):
         plt.close(fig)
         return
     fig.tight_layout()
+    add_logo(fig, args)
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     fig.savefig(path, dpi=110)
     plt.close(fig)
@@ -289,6 +314,7 @@ def run_plot(store, args):
             return
         draw_panels(fig, (ax1, ax2, ax3), store, args)
 
+    add_logo(fig, args)
     ani = FuncAnimation(fig, update, interval=args.interval, cache_frame_data=False)
     # ani moet blijven leven
     fig._ani = ani
@@ -324,10 +350,16 @@ def main():
                     help="Geen GUI: alleen statusregels + CSV (voor SSH/Pi zonder scherm)")
     ap.add_argument("--duration", type=float, default=0.0,
                     help="Stop automatisch na N seconden (0 = tot Ctrl+C)")
+    ap.add_argument("--logo", metavar="FILE", default=LOGO_DEFAULT,
+                    help="Beeldmerk als stempel op de grafiek (default: docs/images/logo_mini.png)")
+    ap.add_argument("--no-logo", action="store_true", help="Geen beeldmerk op de grafiek")
     ap.add_argument("--save-png", metavar="FILE",
                     help="Verzamel --duration seconden en schrijf de grafiek als PNG "
                          "(geen scherm nodig — ook voor de presentatie)")
     args = ap.parse_args()
+
+    if args.no_logo:
+        args.logo = None
 
     csv_path = args.csv or os.path.join(
         "logs", f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
