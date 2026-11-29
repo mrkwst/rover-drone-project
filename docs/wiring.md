@@ -230,6 +230,50 @@ Doe dit voor BEIDE sensoren:
   - Rear Echo  (GPIO 15) → 1k/2k divider
 ```
 
+### ✅ Geverifieerd op de bank — 2026-11-29
+
+| | Trig | Echo | Gemeten |
+|---|---|---|---|
+| **Voor** | 13 | 12 (via deler) | 530–630 µs → **9–10 cm** |
+| **Achter** | 2 | 15 (via deler) | 457–532 µs → **7–9 cm** |
+
+Beide werken: Trig, deler, Echo en `pulseIn` zijn allemaal bewezen. In de
+rover-firmware verscheen meteen `SAFETY: Front obstacle < 10cm` — de eerste
+keer dat de firmware op echte sensordata reageert.
+
+> **Trig op 3,3 V werkt op deze modules.** Dat was de theorie-zorg (drempel
+> officieel ~3,5 V). Geen level shifter nodig.
+
+### ⚠️ De valkuil die ons een ronde kostte: VCC op 3V3
+
+De HC-SR04's **moeten op 5 V** (`VN`/VIN, de eerste pin van rij 1). Op de
+3,3 V-rail krijg je dit:
+
+```
+   VCC = 3,3 V  →  Echo hoog = 3,3 V
+   deler 1k/2k  →  knooppunt = 3,3 × 2/3 = 2,2 V
+   ESP32 VIH    →  0,75 × 3,3 = 2,5 V
+                 →  2,2 V < 2,5 V  =  LAAG
+                 →  pulseIn ziet nooit een puls  =  TIMEOUT
+```
+
+**Beide sensoren falen dan identiek met TIMEOUT** — en dat lijkt op een
+bedradingsfout, terwijl de bedrading perfect is. De deler "werkt" ook: hij
+verzwakt alleen te veel, omdat de ingangsspanning al te laag was.
+
+### ⚠️ Twee strapping-pinnen in het spel
+
+| Pin | Effect |
+|---|---|
+| **GPIO 12** (voor-Echo) | Moet **laag** bij boot, anders zet de ESP32 de flash op 1,8 V en **start hij niet meer**. De 2 kΩ naar GND doet dat automatisch — de deler beschermt hier. |
+| **GPIO 15** (achter-Echo) | **Laag bij boot onderdrukt de ROM-banner** (`ets Jul 29 2019…`, `rst:0x…`). Onze eigen `=== ESP32 ROVER STARTING ===` blijft gewoon zichtbaar. Cosmetisch, geen fout. |
+
+> **Restrisico bij GPIO 12:** als er een reset plaatsvindt *precies tijdens* een
+> meting (~0,5 ms), staat de pin hoog en start de ESP32 in de verkeerde
+> flash-modus. Oplossing is dan simpel: **stroom eraf en weer op** terwijl de
+> sensor niets ziet. Er is geen vrije pin meer om naar uit te wijken (alleen
+> RX0/TX0 zijn over), dus we accepteren dit en documenteren het.
+
 ---
 
 ## 🔋 Accu, BMS en laden — **de cellen zijn ONBESCHERMD**
