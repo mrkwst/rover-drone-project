@@ -20,7 +20,7 @@
 | 2S BMS laad/beveiliging (`OT3681`) | OTRONIC | ✅ Besteld (29-11) |
 | Lader 2× 18650 (`OT6229`) | OTRONIC | ✅ Besteld (29-11) |
 | Buck Converter — **MP1584** (vast 5 V, gemeten 5,06 V) | in voorraad | ✅ In bezit |
-| Mini Breadboard 170 | OTRONIC | ✅ Besteld |
+| Mini Breadboard 170 | OTRONIC | ✅ In bezit — **alleen werkbank**, niet op de rover (zie gotcha 23 / #22) |
 | 40-pin Headers (2x) | OTRONIC | ✅ Besteld |
 | M3 200-set Standoff/Screw/Nut | OTRONIC | ✅ Besteld |
 | Mini sleutel M2.5/M3/M4 | OTRONIC | ✅ Besteld |
@@ -121,7 +121,7 @@ rover-drone/
 10. **Emergency stop op GPIO 0** = de BOOT-knop (niet GPIO 3/RX0 en niet GPIO 1/TX0 — die slopen de seriele poort)
 11. **Romi extended backshaft**: motorasje moet achteraan uitsteken, anders past de encodermagneet niet - direct bij uitpakken checken
 12. **TCRT5000 onder de bodemplaat** (Romi-bodemvrijheid ~10mm), 3-5mm boven de grond
-13. ⚠️ **De ESP32 past NIET in een standaard breadboard** (eigen opgave OTRONIC). Gebruik **jumperdraden** naar het bord i.p.v. hem erin te prikken.
+13. ⚠️ **De ESP32 past NIET in een standaard breadboard** (eigen opgave OTRONIC). Gebruik **jumperdraden** naar het bord i.p.v. hem erin te prikken. En: **geen breadboard/jumpers op de rijdende rover** — trillingen geven valse metingen en resets. Solderen voor de einduitvoering (#22).
 14. ✅ **TCRT5000's op 3V3** (beslissing 2026-11-28) — uitgang ≤ 3,3 V, dus **geen delers nodig**. GPIO 34/35/36/39 zijn **input-only ADC-pinnen en niet 5V-tolerant**; 5 V zou 4 delers (8 weerstanden) én een opgetilde 3,3 V-rail betekenen, voor bereik dat we niet nodig hebben.
 
 ---
@@ -132,7 +132,7 @@ rover-drone/
 |------|-----|-----|
 | 1 | Headers solderen | TB6612, MPU6050, 4x TCRT, 2x HC-SR04 |
 | 2 | Buck converter | MP1584 vast 5 V — nameten met multimeter (gedaan: 5,06 V) |
-| 3 | Breadboard opbouw | Voeding, spanningsdelers, signalen |
+| 3 | Breadboard opbouw (**werkbank**) | Voeding, spanningsdelers, signalen — voor de rover daarna solderen (#22) |
 | 4 | Chassis montage | Romi: motoren in clips, wielen, caster, zelfgemaakt sensordek |
 | 5 | Encoders monteren | Magneet op achteras, printje solderen (VCC/GND/A/B) |
 | 6 | **Encoderverificatie** | 10 wielomwentelingen met de hand = **28.800 ticks** |

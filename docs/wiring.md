@@ -721,7 +721,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 ## 📝 Soldervolgorde
 
 1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
-2. **Spanningsdelers** op perboard/breadboard (1k/2k voor US + encoders, 100k/100k/10k voor bat)
+2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** in de draad solderen + krimpkous (1k/2k voor US + encoders, 100k/100k/10k voor bat). Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
 4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND
 5. **Buck OUT** → ESP32 5V pin, TB6612 VCC (via 3.3V reg), sensoren VCC
@@ -758,3 +758,4 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 20. **⚠️ Lijnsensoren op 3V3** (of 1k/2k deler per kanaal). GPIO 34/35/36/39 zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
 21. **⚠️ WiFi-taak prioriteit**: de WiFi-taak van de ESP32 draait op **prioriteit 23**. Een eigen taak met hogere prioriteit die blokkeert (zoals `pulseIn`) verhongert de WiFi → het AP wordt onzichtbaar. Onze Core-0-taak staat daarom op **5**.
 22. **⚠️ GPIO3 (RX0) nooit als input** — zodra de firmware hem met `pinMode()` instelt, werkt de seriele **ontvangst** niet meer; alleen zenden blijft werken. Dit is extra gemeen omdat het *niet meteen* opvalt: tekens die al in de UART-buffer stonden worden nog gelezen, dus het lijkt te werken. Symptoom: commando's die direct bij het opstarten komen werken, commando's later niet. Zet nooit een knop/sensor op GPIO1 of GPIO3.
+23. **⚠️ GEEN breadboard of losse jumpers op de rijdende rover.** Trillingen geven contactweerstand: rare ADC-waarden op de lijnsensoren, wegvallende encoderpulsen, spontane resets en valse noodstops. Op de tafel werkt alles, tijdens het rijden niet — en dan zoek je het in de code terwijl het de stekkertjes zijn. **Voor de rover: solderen** (delers in de draad + krimpkous, of een klein perfboardje), JST-connectors voor wat los moet kunnen, en trekontlasting. Het **Mini Breadboard 170** is gereedschap voor de werkbank (3V3/GND-rail + delers bouwen), geen bouwdeel. Zie issue #22.
