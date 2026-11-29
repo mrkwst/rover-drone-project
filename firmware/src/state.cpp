@@ -1,0 +1,81 @@
+/**
+ * state.cpp - Definities van de gedeelde globals (issue #32)
+ * ==========================================================
+ * De declaraties staan in state.h. Hier alleen de instanties, in dezelfde
+ * volgorde/waarden als voorheen in main.cpp.
+ */
+#include <Wire.h>
+#include "pinout.h"
+#include "state.h"
+
+// ==================== OBJECTEN ====================
+AsyncWebServer server(WS_PORT);
+AsyncWebSocket ws("/ws");
+MPU6050 mpu(MPU6050_DEFAULT_ADDRESS, &Wire1);  // Use Wire1 (GPIO 16/17)
+
+// ==================== IMU-KALIBRATIE (issue #12) ====================
+Preferences imu_prefs;
+float gyro_off[3]    = {0, 0, 0};   // graden/s
+float accel_off[3]   = {0, 0, 0};   // g
+float accel_scale[3] = {1, 1, 1};   // versterking (1.0 = ideaal)
+volatile bool imu_debug = false;    // 'i' op de seriele poort: 1 Hz IMU-print
+
+// ==================== LIJNSENSOR-DEBUG (issue #18) ====================
+volatile bool line_debug = false;
+int line_min[4] = {4095, 4095, 4095, 4095};
+int line_max[4] = {0, 0, 0, 0};
+
+// ==================== MOTOR + ENCODERS ====================
+MotorState motor;
+volatile long enc_count_L = 0;
+volatile long enc_count_R = 0;
+
+// ==================== SNELHEID + PID ====================
+float speed_L = 0.0;  // mm/s
+float speed_R = 0.0;
+
+double pid_setpoint_L = 0, pid_input_L = 0, pid_output_L = 0;
+double pid_setpoint_R = 0, pid_input_R = 0, pid_output_R = 0;
+
+// PID-GAINS (issue #15) - HIER AANPASSEN tijdens het tunen.
+// ⚠️ PID_v1 schaalt deze gains ZELF met zijn SampleTime:
+//        ki = Ki * (SampleTime/1000)        kd = Kd / (SampleTime/1000)
+// Met SampleTime = PID_SAMPLE_MS (10 ms) betekent dat:
+//        Ki = bijdrage aan de uitgave PER SECONDE per mm/s fout
+//        Kd = demping per seconde
+// Dus NIET "per sample" - die eerdere aanname was fout (zie docs/pid_tuning.md).
+// Te hoge Ki = de motor schiet naar vol vermogen. Startwaarden: nog niet op
+// echte motoren getuned, wel in de simulatiemodus gecontroleerd (issue #23).
+#define PID_KP  1.0
+#define PID_KI  0.6
+#define PID_KD  0.01
+
+PID pid_L(&pid_input_L, &pid_output_L, &pid_setpoint_L, PID_KP, PID_KI, PID_KD, DIRECT);
+PID pid_R(&pid_input_R, &pid_output_R, &pid_setpoint_R, PID_KP, PID_KI, PID_KD, DIRECT);
+
+// ==================== SENSOREN + COMMANDO ====================
+SensorData sensors;
+Command cmd;
+
+uint32_t last_telemetry_ms = 0;
+uint32_t last_ws_heartbeat_ms = 0;
+
+// ==================== VEILIGHEID ====================
+bool emergency_stop = false;
+uint32_t last_cmd_ms = 0;
+// Obstakel-vlaggen (issue #17). Gezet door safety_check() op Core 0, gelezen
+// door de commando-afhandeling op Core 1 -> daarom volatile.
+volatile bool obst_front = false;
+volatile bool obst_rear  = false;
+bool obst_stop_enabled = true;   // 'z' / {"obst":0} om uit te zetten (bank)
+
+// ==================== TEST-MODI VOOR HET TUNEN (issue #15) ====================
+bool     test_ramp_active   = false;
+uint32_t test_ramp_start_ms = 0;
+float    test_ramp_target   = 0.0f;
+
+// ==================== SIMULATIEMODUS (issue #23) ====================
+// ⚠️ Alleen voor de werkbank. Staat NIET in NVS: een reboot zet hem uit.
+bool sim_enabled = false;
+float sim_v_L = 0, sim_v_R = 0;      // gesimuleerde snelheid (mm/s)
+long  sim_delta_L = 0, sim_delta_R = 0;

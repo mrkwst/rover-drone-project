@@ -101,10 +101,15 @@ gaan soms verloren, en dan zou een gemiste toets de verkeerde toestand geven).
 ```
 rover-drone/
 ├── firmware/                 # ESP32 PlatformIO project
-│   ├── platformio.ini       # Build config
-│   └── src/
-│       ├── main.cpp         # Hoofdprogramma (Core 0 + Core 1)
-│       └── pinout.h         # Alle pin definities
+│   ├── platformio.ini       # Build config (+ [env:native] voor unit tests)
+│   ├── src/                 # Firmware, opgesplitst in modules (issue #32)
+│   │   ├── main.cpp         # setup() + loop() + core0_task()
+│   │   ├── state.h/.cpp     # Gedeelde toestand (motoren, sensoren, PID, ...)
+│   │   ├── control_logic.h  # Pure regel-logica (native getest)
+│   │   ├── pinout.h         # Alle pin definities
+│   │   ├── motor / encoder / sonar / line / battery / imu
+│   │   └── control / safety / comms     # elk een .h + .cpp
+│   └── test/                # Native unit tests (`pio test -e native`)
 ├── groundstation/           # Raspberry Pi / PC software
 │   ├── requirements.txt     # Python dependencies
 │   ├── ws_test.py          # WebSocket test client (rijden + PID-tests)
@@ -247,7 +252,8 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `docs/pid_tuning.md` - **PID tunen**: test-modi, simulatiemodus, procedure, telemetrie
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
-- `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken
+- `firmware/src/main.cpp` - `setup()` + `loop()` + `core0_task()`
+- `firmware/src/state.h` - Gedeelde toestand tussen de modules
 - `firmware/src/control_logic.h` - Pure regel-logica, native getest (`pio test -e native`)
 - `groundstation/ws_test.py` - Test client met joystick support + PID-tests + auto-herverbinden
 - `groundstation/dashboard.py` - Live dashboard (grafieken + CSV-log)

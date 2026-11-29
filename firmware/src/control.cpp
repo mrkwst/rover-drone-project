@@ -1,0 +1,143 @@
+#include <Arduino.h>
+#include "pinout.h"
+#include "control_logic.h"
+#include "state.h"
+#include "motor.h"
+#include "control.h"
+
+// ==================== TEST-MODI VOOR HET TUNEN (issue #15) ====================
+// Twee manieren om de PID te bekijken zonder handmatig te sturen:
+//
+//   {"ramp":1}          -> setpoint loopt lineair op van 0 naar RAMP-doel
+//   {"step":200}        -> setpoint springt direct naar 200 mm/s (beide wielen)
+//   {"ramp":1,"step":150} -> ramp tot 150 mm/s
+//
+// De ground station herhaalt het commando (~10 Hz) zodat de veiligheids-timeout
+// niet afgaat. Een nieuwe "ramp" start NIET opnieuw zolang er al een loopt.
+// (De variabelen test_ramp_* staan in state.cpp / state.h - issue #32.)
+
+void start_test_ramp(float target_mm_s) {
+  test_ramp_target   = constrain(target_mm_s, 0.0f, MAX_SPEED_MM_S);
+  test_ramp_start_ms = millis();
+  test_ramp_active   = true;
+  Serial.printf("TEST: ramp 0 -> %.0f mm/s @ %.0f mm/s per s\n",
+                test_ramp_target, RAMP_MM_S_PER_S);
+}
+
+// Elke 1 ms vanuit de Core-0-lus, vóór update_pid_speed()
+void update_test_ramp() {
+  if (!test_ramp_active) return;
+  float elapsed = (millis() - test_ramp_start_ms) / 1000.0f;
+  float sp = ramp_setpoint(elapsed, RAMP_MM_S_PER_S, test_ramp_target);
+  if (sp >= test_ramp_target) {
+    test_ramp_active = false;
+    Serial.println("TEST: ramp klaar");
+  }
+  pid_setpoint_L = sp;
+  pid_setpoint_R = sp;
+  last_cmd_ms = millis();   // de ramp houdt zichzelf in leven
+
+  // Voortgang op de seriele poort (2 Hz) - zodat je het ook op de werkbank ziet
+  static uint32_t last_print = 0;
+  if (millis() - last_print > 500) {
+    last_print = millis();
+    Serial.printf("RAMP set=%.0f  links %.0f mm/s (pwm %d)  rechts %.0f mm/s (pwm %d)\n",
+                  sp, speed_L, motor.pwm_L, speed_R, motor.pwm_R);
+  }
+}
+
+// ==================== SIMULATIEMODUS (issue #23) ====================
+// Doet de encoderpulsen na alsof de motoren draaien. Daarmee zijn de PID-lus,
+// de telemetrie en het dashboard END-TO-END te testen zonder motoren.
+//
+// ⚠️ Alleen voor de werkbank. Staat NIET in NVS: een reboot zet hem uit.
+// In de telemetrie verschijnt "sim":true zodat je het nooit vergeet.
+// (sim_enabled / sim_v_* / sim_delta_* staan in state.cpp / state.h - #32.)
+
+#define SIM_MAX_MM_S  500.0f         // snelheid bij volle duty (~70% van 8,4 V)
+#define SIM_TAU_L     0.40f          // tijdconstante links (s)
+#define SIM_TAU_R     0.55f          // rechts trager - zoals echte motoren verschillen
+
+// Model: de snelheid volgt de PID-uitgave met een eerste-orde respons (traagheid).
+// We nemen pid_output en NIET motor.pwm: op de bank is er geen accu, dus de
+// accu-noodstop zet de motoren uit - maar de regelaar hoort wel te rekenen.
+void update_sim_motor(float dt) {
+  float tgt_L = ((float)pid_output_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  float tgt_R = ((float)pid_output_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  sim_v_L += (tgt_L - sim_v_L) * (dt / SIM_TAU_L);
+  sim_v_R += (tgt_R - sim_v_R) * (dt / SIM_TAU_R);
+  sim_delta_L = lroundf(sim_v_L * TICKS_PER_MM * dt);
+  sim_delta_R = lroundf(sim_v_R * TICKS_PER_MM * dt);
+}
+
+// ==================== PID SPEED CONTROL ====================
+// Snelheid wordt gemeten over een venster van PID_SAMPLE_MS (10 ms).
+// Bij 1 kHz was één tick al ~26% fout (3.8 ticks per ms bij volle snelheid);
+// over 10 ms zijn het ~38 ticks (~2.6%). De PID rekent daarom op 100 Hz.
+void update_pid_speed() {
+  static long last_enc_L = 0, last_enc_R = 0;
+  static uint32_t last_sample_us = 0;
+
+  uint32_t now_us = micros();
+  uint32_t elapsed_us = now_us - last_sample_us;
+  if (elapsed_us < (uint32_t)PID_SAMPLE_MS * 1000UL) return;
+
+  // Echte verstreken tijd - geen aanname dat de loop exact 1 ms duurt
+  float dt = elapsed_us / 1000000.0;
+  last_sample_us = now_us;
+
+  long delta_L, delta_R;
+  if (sim_enabled) {
+    // Gesimuleerde encoder (issue #23): geen hardware nodig
+    update_sim_motor(dt);
+    delta_L = sim_delta_L;
+    delta_R = sim_delta_R;
+    noInterrupts();                    // teller laten meelopen voor de telemetrie
+    enc_count_L += delta_L;
+    enc_count_R += delta_R;
+    interrupts();
+    last_enc_L = enc_count_L;
+    last_enc_R = enc_count_R;
+  } else {
+    // Atomair uitlezen: de ISR kan de teller tussen twee reads ophogen
+    noInterrupts();
+    long enc_L = enc_count_L;
+    long enc_R = enc_count_R;
+    interrupts();
+    delta_L = enc_L - last_enc_L;
+    delta_R = enc_R - last_enc_R;
+    last_enc_L = enc_L;
+    last_enc_R = enc_R;
+  }
+
+  // Ticks -> mm/s MET TEKEN (TICKS_PER_MM uit pinout.h: 13.10 ticks/mm).
+  // Negatief = achteruit (kanaal B bepaalt de richting, zie de ISR's / #14).
+  speed_L = ticks_to_mm_s(delta_L, dt);
+  speed_R = ticks_to_mm_s(delta_R, dt);
+
+  // PID input = gemeten snelheid, setpoint = gewenste snelheid
+  pid_input_L = speed_L;
+  pid_input_R = speed_R;
+
+  pid_L.Compute();
+  pid_R.Compute();
+
+  // PID output direct toepassen op motoren (alleen in auto mode)
+  if (cmd.mode == 1) {
+    apply_pid_output();
+  }
+
+  // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
+  // Let op: motor.pwm is op de bank 0 (accu-noodstop); daarom printen we de
+  // PID-uitgave, dat is wat de regelaar wil doen.
+  if (sim_enabled) {
+    static uint32_t last_sim = 0;
+    if (millis() - last_sim > 500) {
+      last_sim = millis();
+      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f\n",
+                    pid_setpoint_L, pid_setpoint_R, speed_L, speed_R,
+                    pid_output_L, pid_output_R);
+    }
+  }
+}
+

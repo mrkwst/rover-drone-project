@@ -122,6 +122,9 @@ jobs:
             firmware/src/pinout.h \
             firmware/src/main.cpp \
             firmware/src/control_logic.h \
+            firmware/src/state.h \
+            firmware/src/motor.cpp \
+            firmware/src/comms.cpp \
             firmware/test/test_control_logic/test_main.cpp \
             groundstation/ws_test.py \
             groundstation/dashboard.py \
