@@ -355,5 +355,22 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 
 ---
 
+## 📄 Licentie
+
+Dit project heeft **drie licenties** (één per soort inhoud) — zie [`NOTICE`](NOTICE):
+
+| Inhoud | Licentie |
+|---|---|
+| **Software** (firmware, ground station) | GNU **GPL v3.0** — [`LICENSE`](LICENSE) |
+| **Hardware-ontwerp** (wiring, pinout, CAD) | **CERN-OHL-S v2** (sterk wederkerig) — [`LICENSE-HARDWARE.txt`](LICENSE-HARDWARE.txt) |
+| **Documentatie & afbeeldingen** | **CC BY-SA 4.0** — [`LICENSE-DOCS.txt`](LICENSE-DOCS.txt) |
+| **Beeldmerk (logo)** | Merk **voorbehouden** — [`BRANDING.md`](BRANDING.md) |
+
+© 2026 **mrkwst**. Kort: je mag alles gebruiken, bouwen en aanpassen — mits
+afgeleiden **open blijven** (copyleft). Het **logo** mag niet hergebruikt worden
+zonder toestemming; je mag er wel naar verwijzen.
+
+---
+
 **Veel bouwplezier! 🚗💨**  
 Vragen? Check `docs/wiring.md` of serial monitor output.

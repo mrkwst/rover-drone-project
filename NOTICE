@@ -1,0 +1,28 @@
+NOTICE — licentie & auteursrecht
+=================================
+
+Project: mini (2WD rover → drone familieproject)
+Auteursrecht: © 2026 mrkwst
+
+Dit project bestaat uit drie soorten inhoud, elk onder een eigen licentie:
+
+| Inhoud                                   | Waar                                                              | Licentie                          |
+|------------------------------------------|-------------------------------------------------------------------|-----------------------------------|
+| Software (firmware C++, ground station Python) | firmware/, groundstation/                                   | GNU GPL v3.0  (LICENSE)           |
+| Hardware-ontwerp (wiring, pinout, CAD)   | docs/wiring.md, docs/pinout_reference.md, docs/esp32_header_labels.md, docs/bom.md, docs/bom.csv, cad/ | CERN-OHL-S v2  (LICENSE-HARDWARE.txt) |
+| Documentatie & afbeeldingen              | README.md, CONTRIBUTING.md, docs/ (overige .md), docs/images/ (behalve het logo) | CC BY-SA 4.0  (LICENSE-DOCS.txt)  |
+| Beeldmerk (logo) en merkuitingen         | docs/images/logo_mini*.png, docs/images/social_preview.png, art_work/ | Merk voorbehouden — zie BRANDING.md |
+
+In het kort
+-----------
+- Software  : vrij te gebruiken, aan te passen en te verspreiden, mits afgeleiden
+              ook onder GPL-3.0 vallen.
+- Hardware  : vrij te bouwen en te wijzigen, mits afgeleiden ook open blijven
+              onder CERN-OHL-S v2 (sterk wederkerig).
+- Documentatie: vrij te delen en te bewerken met naamsvermelding en dezelfde
+              licentie (CC BY-SA 4.0).
+- Beeldmerk : mag NIET hergebruikt worden zonder toestemming; men mag er alleen
+              naar verwijzen ("gebaseerd op mini door mrkwst"). Zie BRANDING.md.
+
+De volledige licentieteksten staan in LICENSE, LICENSE-HARDWARE.txt en
+LICENSE-DOCS.txt.

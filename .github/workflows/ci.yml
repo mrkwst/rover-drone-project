@@ -118,6 +118,11 @@ jobs:
           for f in \
             README.md \
             CONTRIBUTING.md \
+            LICENSE \
+            LICENSE-HARDWARE.txt \
+            LICENSE-DOCS.txt \
+            NOTICE \
+            BRANDING.md \
             docs/wiring.md \
             docs/pinout_reference.md \
             docs/esp32_header_labels.md \
