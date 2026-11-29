@@ -267,8 +267,12 @@ keer dat de firmware op echte sensordata reageert.
 
 ### ⚠️ De valkuil die ons een ronde kostte: VCC op 3V3
 
-De HC-SR04's **moeten op 5 V** (`VN`/VIN, de eerste pin van rij 1). Op de
-3,3 V-rail krijg je dit:
+De HC-SR04's **moeten op 5 V** — de pin die op dit bord **`VIN`** heet (eerste pin
+van rij 1, naast `GND`; gemeten **4,8 V** op USB, **5,06 V** op accu). Let op: er
+staat ook een **`VN`** op het bord, maar dat is **GPIO 39** (ADC) — zie
+`docs/esp32_header_labels.md`.
+
+Op de 3,3 V-rail krijg je dit:
 
 ```
    VCC = 3,3 V  →  Echo hoog = 3,3 V

@@ -17,8 +17,10 @@ RIJ 2:  3V3  GND  D15  D2   D4   D16  D17  D5   D18  D19  D21  RX0  TX0  D22  D2
 ```
 
 > De eigenaar las de eerste pin als `VN`, maar hij staat **naast `GND`** — en daar
-> hoort op dit bord **`VIN` (5 V)**. Vrijwel zeker een leesfoutje van `VIN` → `VN`.
-> Meet het na voor je er iets op zet (zie onderaan).
+> hoort op dit bord **`VIN` (5 V)**.
+>
+> ✅ **Gemeten op 2026-11-29: 4,8 V** → bevestigd `VIN`. (Iets onder 5,0 V is normaal
+> met USB: de diodelift van de CH340. Op accu via de MP1584 is het **5,06 V**.)
 
 ---
 
@@ -57,7 +59,7 @@ rechtstreeks aan het `BOOT`-knopje solderen. Zie issue #16.
 | Opdruk | GPIO | Onze functie | Opmerking |
 |---|---|---|---|
 | `3V3` | 3V3 | voeding | **Uitgang** naar de sensoren |
-| `VIN` | **5 V** | voeding | HC-SR04 + encoderprintjes |
+| `VIN` | **5 V** | voeding | HC-SR04 + encoderprintjes · gemeten **4,8 V** op USB |
 | `GND` | GND | massa | meerdere, allemaal gelijk |
 | `EN` | — | reset | niet gebruiken |
 | `D13` | 13 | US voor `Trig` | |
@@ -89,14 +91,15 @@ rechtstreeks aan het `BOOT`-knopje solderen. Zie issue #16.
 
 ---
 
-## ✅ Controleer dit één keer (30 seconden)
+## ✅ Gecontroleerd (2026-11-29)
 
-- [ ] **Zet het bord aan met USB** en meet met de multimeter tussen de **eerste pin
-      van rij 1** en een `GND`-pin. Verwacht: **~5 V**.
-      → Is het ~5 V: dat is `VIN` (jouw "VN" was een leesfoutje) ✅
-      → Is het iets anders: meld het, dan passen we dit bestand aan.
-- [ ] Meet tussen de **`VN` naast `VP`** en `GND`: dat is GPIO 39 (ADC) → daar hoort
-      **geen vaste 5 V** te staan.
+- [x] **Eerste pin van rij 1 vs `GND`** → **4,8 V** op USB. Dat is `VIN` (5 V).
+      De "VN" in de oorspronkelijke opgave was dus een leesfoutje van `VIN`.
+- [x] De **`VN` naast `VP`** is **GPIO 39** (ADC, input-only) — daar hoort geen
+      vaste voeding op.
+
+> **Praktisch:** op USB staat er 4,8 V op `VIN`, op accu (via de MP1584) 5,06 V.
+> De HC-SR04's werken op beide (bewezen: ze meten correct aan `VIN`).
 
 ---
 
