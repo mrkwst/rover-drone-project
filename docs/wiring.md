@@ -399,6 +399,39 @@ komen → lekstroom naar de 3,3 V-rail → instabiel bord.
 Zelfde regel geldt voor de **encoderprintjes** — die draaien wél op 5 V en hebben dus
 wél een deler (zie de encodersectie).
 
+### ✅ Geverifieerd op de bank — 2026-11-29
+
+Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample, 12-bit,
+11 dB attenuatie):
+
+| Kanaal | GPIO | Min (niets/zwart) | Max (wit papier) | Bereik |
+|---|---|---|---|---|
+| L2 | 36 | 0 | **3566** | 3566 |
+| L1 | 39 | 0 | **3568** | 3568 |
+| R1 | 34 | 0 | **3559** | 3559 |
+| R2 | 35 | 0 | **3540** | 3540 |
+
+**Conclusies:**
+- Alle vier werken en geven de **volle 3,3 V-slag** (0 → ~3560 counts)
+- De vier liggen binnen **30 counts** van elkaar → geen uitschieter, geen slechte soldering
+- `LINE_THRESHOLD 2000` is **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
+
+> ⚠️ **De uitgang is praktisch binair.** Van de 314 samples per kanaal zat er
+> **geen enkele** tussen 200 en 3000: de module slaat volledig om (0 of ~3560).
+> Voor lijndetectie is dat geen probleem — zwart/wit onderscheiden is alles wat we
+> nodig hebben — maar het betekent wél dat de **grijswaarden-resolutie nul** is.
+> De gewogen `line_pos` wordt dus een discrete stand per sensor in plaats van een
+> vloeiende positie.
+>
+> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet de waarde
+> hoog blijven en op **zwarte tape** laag. Zakt wit te ver weg (of blijft zwart te hoog),
+> dan is de montagehoogte verkeerd — niet de sensor.
+
+> ⚠️ **"0" betekent niet "stuk".** Een TCRT5000 die naar het plafond kijkt krijgt geen
+> reflectie en geeft **exact 0 V**. Dat is de normale rustwaarde. Een hand of papiertje
+> ervoor laat hem direct naar ~3560 springen. Dit kostte ons een valse alarmronde:
+> de eerste meting gaf 0 op alle vier en leek op een voedingsfout.
+
 ---
 
 ## 🔍 MPU6050 Oriëntatie

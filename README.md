@@ -200,6 +200,8 @@ rover-drone/
 | Encoder telt niet / dubbel | Pull-up ontbreekt, 1k/2k deler vergeten, beide kanalen geteld | `INPUT_PULLUP`, deler op 14/26, alleen kanaal A tellen |
 | Encoder telt half/onregelmatig | Magneet niet goed op de as, luchtspleet te groot | Magneet opnieuw persen, printje dichter bij de as |
 | Snelheid/topsnelheid te laag | `MOTOR_MAX_DUTY` of lege accu | 70% clamp is bewust; accu laden of 6V-rail overwegen |
+| Lijnsensor leest **0** op alle kanalen | **Normaal** als er niets voor de lens is — geen reflectie = 0 V, geen fout. Hand of papier ervoor → ~3560. Pas bij 0 **met** een wit oppervlak 3–5 mm ervoor is er een probleem |
+| Lijnsensor geeft geen verschil tussen zwart en wit | Montagehoogte verkeerd (te hoog/te laag) of IR-LED stuk — check met telefooncamera of de LED brandt |
 | MPU6050 niet gevonden | I²C adres, verkeerde Wire | `Wire1.begin(16,17)`, I2C scanner draaien |
 | Yaw loopt weg bij stilstand | Ongekalibreerde **gyro-offset** (~−8,7 °/s op deze module) | Kalibreren — zie `docs/wiring.md` → MPU6050 kalibratie |
 | Roll/pitch staan er een paar graden naast | **Accel-offsets** (vectorlengte 0,85 g i.p.v. 1,00 g) | Idem — accel-offsets bepalen |

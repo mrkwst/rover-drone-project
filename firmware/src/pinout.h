@@ -94,7 +94,11 @@
 
 // ADC instellingen
 #define LINE_ADC_ATTEN      ADC_11db  // 0-3.3V range
-#define LINE_THRESHOLD      2000      // Kalibratie waarde (0-4095)
+// Gemeten op de bank (2026-11-29): niets/zwart = 0, wit papier = ~3540-3568.
+// De firmware inverteert (4095 - raw), dus zwart = ~4095 en wit = ~535.
+// LINE_THRESHOLD 2000 zit daar ruim tussen. Let op: de module slaat praktisch
+// binair om - er zijn geen grijswaarden. Zie docs/wiring.md.
+#define LINE_THRESHOLD      2000      // Gevalideerd 2026-11-29 (0-4095)
 
 // ==================== BATTERIJ MONITORING ====================
 // Spanningsdeler: 2x 100k + 1x 10k = 210k totaal
