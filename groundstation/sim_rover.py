@@ -57,6 +57,8 @@ TELEMETRY_DT = 1.0 / TELEMETRY_HZ
 
 # Nagebootste firmwareversie (issue #36) - verschijnt als "fw" in de berichten.
 SIM_FW_VERSION = "0.1.0"
+# Nagebootste node-id (zwerm-voorbereiding) - verschijnt als "id".
+SIM_NODE_ID = 1
 
 
 # ==================== PURE HELPERS (spiegelen de firmware) ====================
@@ -139,6 +141,11 @@ class RoverSim:
     # ---------- commando's (spiegelt handle_ws_command) ----------
     def handle_command(self, d: dict):
         if not isinstance(d, dict):
+            return
+
+        # Adressering: {"id":N} voor node N; 0 of afwezig = broadcast.
+        tid = d.get("id")
+        if isinstance(tid, int) and not isinstance(tid, bool) and tid not in (0, SIM_NODE_ID):
             return
 
         # Hartslag: houdt de verbinding levend, maar ververst BEWUST NIET de
@@ -271,7 +278,7 @@ class RoverSim:
     # ---------- berichten ----------
     def hello(self) -> dict:
         return {"hello": 1, "estop": self.estop, "sim": self.sim,
-                "up": self._now_ms() // 1000, "fw": SIM_FW_VERSION}
+                "up": self._now_ms() // 1000, "fw": SIM_FW_VERSION, "id": SIM_NODE_ID}
 
     def telemetry(self) -> dict:
         bat = 7.8
@@ -280,6 +287,7 @@ class RoverSim:
             "up": self._now_ms() // 1000,
             "cl": self.clients,
             "fw": SIM_FW_VERSION,
+            "id": SIM_NODE_ID,
             "dF": self.front_cm,
             "dR": self.rear_cm,
             "bat": bat,

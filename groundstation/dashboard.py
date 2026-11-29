@@ -60,7 +60,7 @@ class Store:
     def reset(self):
         self.t = deque(maxlen=self.maxlen)
         self.d = {k: deque(maxlen=self.maxlen) for k in FIELDS}
-        self.last = {"mode": 0, "estop": False, "t": 0, "fw": "?"}
+        self.last = {"mode": 0, "estop": False, "t": 0, "fw": "?", "id": "?"}
         self.count = 0
 
     def add(self, msg: str):
@@ -87,6 +87,7 @@ class Store:
             self.last = {"mode": d.get("mode", 0), "estop": d.get("estop", False),
                          "sim": d.get("sim", False),
                          "fw": d.get("fw", "?"),
+                         "id": d.get("id", "?"),
                          "obstF": bool(ob.get("F", False)),
                          "obstR": bool(ob.get("R", False)),
                          "obstOn": bool(ob.get("on", True)),
@@ -201,7 +202,7 @@ def status_line(last, d, t_end, window):
             f"  pwm {d['pwmL'][-1] if d['pwmL'] else 0:4}/{d['pwmR'][-1] if d['pwmR'] else 0:4}"
             f"  dF {d['dF'][-1] if d['dF'] else -1:3} dR {d['dR'][-1] if d['dR'] else -1:3} cm"
             f"  line {d['line'][-1] if d['line'] else 0:+.2f}  bat {d['bat'][-1] if d['bat'] else 0:.1f} V"
-            f"  fw {last.get('fw', '?')}")
+            f"  fw {last.get('fw', '?')}  id {last.get('id', '?')}")
 
 
 def run_headless(store, args):

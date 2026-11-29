@@ -152,6 +152,9 @@
 #define PIN_EMERGENCY_STOP  0    // GPIO0 (BOOT-knop, input pull-up, actief LOW)
 
 // ==================== WIFI / WEBSOCKET ====================
+// Node-ID (zwerm-voorbereiding): elk bericht krijgt "id". Een commando met
+// {"id":N} richt zich tot node N; 0 of weglaten = broadcast.
+#define NODE_ID             1
 #define WIFI_AP_SSID        "Rover_AP"
 #define WIFI_AP_PASSWORD    "rover123"
 #define WIFI_AP_CHANNEL     1

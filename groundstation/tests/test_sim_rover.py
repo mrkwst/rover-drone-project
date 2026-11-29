@@ -34,6 +34,16 @@ def test_pid_step_sets_setpoints():
     assert sim.estop is False
 
 
+def test_command_addressing_by_node_id():
+    sim = RoverSim()
+    sim.handle_command({"id": 2, "T": 100, "S": 0, "M": 1})   # voor een andere node
+    assert sim.motor_enabled is False
+    sim.handle_command({"id": 1, "T": 100, "S": 0, "M": 1})   # voor deze node
+    assert sim.motor_enabled is True
+    sim.handle_command({"T": 50, "S": 0, "M": 1})              # broadcast (geen id)
+    assert sim.setpoint_L == 175.0
+
+
 def test_manual_drive_sets_pwm():
     sim = RoverSim()
     sim.handle_command({"T": 50, "S": 0, "M": 0})
@@ -120,8 +130,9 @@ def test_hello_and_telemetry_shape():
     sim = RoverSim()
     assert sim.hello()["hello"] == 1
     assert sim.hello()["fw"] == "0.1.0"
+    assert sim.hello()["id"] == 1
     tel = sim.telemetry()
-    for k in ("t", "fw", "dF", "dR", "bat", "imu", "enc", "spd",
+    for k in ("t", "fw", "id", "dF", "dR", "bat", "imu", "enc", "spd",
               "line", "mode", "estop", "sim", "obst"):
         assert k in tel, k
     for k in ("L", "R", "setL", "setR", "pwmL", "pwmR", "outL", "outR"):

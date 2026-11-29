@@ -9,6 +9,11 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 
 ## [Unreleased]
 
+### Toegevoegd
+- Protocol: **node-id** (`id`) in de begroeting en de telemetrie, plus adressering
+  van commando's (`{"id":N}` richt zich tot node N; `0` of weglaten = broadcast) —
+  voorbereiding op een rover-zwerm.
+
 ## [0.1.0] - 2026-11-29
 
 Eerste ijkpunt: **elektronica-bring-up klaar**. De rover rijdt nog niet (wacht op

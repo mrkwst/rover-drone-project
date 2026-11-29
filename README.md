@@ -257,7 +257,7 @@ rover-drone/
 
 Bij verbinden stuurt de rover eerst een **begroeting**:
 ```json
-{"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0"}
+{"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1}
 ```
 
 **Pi → Rover (10-50 Hz):**
@@ -269,15 +269,16 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `E:true` = noodstop wissen (alternatief voor `M:2`)
 - `hb:1` = hartslag (houdt de verbinding levend, ververst **niet** de motortimeout)
 - `ramp:1` / `step:N` = PID-test · `sim:0|1` = simulatie · `obst:0|1` = obstakel-rem
+- `id:N` = adressering (alleen node N; **0 of weglaten = broadcast**) — zwerm-voorbereiding
 
 **Rover → Pi (50 Hz):**
 ```json
-{"t":12345,"up":42,"cl":1,"fw":"0.1.0","dF":45,"dR":120,"bat":11.3,
+{"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,"dF":45,"dR":120,"bat":11.3,
  "imu":{"r":1,"p":-2,"y":0},"enc":{"L":450,"R":448},
  "spd":{"L":450,"R":448,"setL":450,"setR":450,"pwmL":0,"pwmR":0,"outL":500,"outR":500},
  "line":0.0,"mode":1,"estop":false,"sim":false,"obst":{"F":false,"R":false,"on":true}}
 ```
-- `up` uptime (s) · `cl` aantal verbonden clients · `fw` firmwareversie
+- `up` uptime (s) · `cl` aantal verbonden clients · `fw` firmwareversie · `id` node-id
 - `dF`/`dR` afstand voor/achter (cm) · `bat` accuspanning (V)
 - `imu` roll/pitch/yaw (graden) · `enc` encoder-tellers
 - `spd` gemeten snelheid, setpoint, toegepaste PWM en **PID-uitgave** (`outL/R`)

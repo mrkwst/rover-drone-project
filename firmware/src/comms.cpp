@@ -26,6 +26,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
         hello["sim"]   = sim_enabled;
         hello["up"]    = millis() / 1000;
         hello["fw"]    = FW_VERSION;
+        hello["id"]    = NODE_ID;
         String out;
         serializeJson(hello, out);
         client->text(out);
@@ -59,6 +60,13 @@ void handle_ws_command(const char* json_str) {
   if (err) {
     Serial.printf("WS JSON parse error: %s\n", err.c_str());
     return;
+  }
+
+  // Adressering (zwerm-voorbereiding): {"id":N} richt zich tot node N.
+  // 0 of weglaten = broadcast, dus het huidige gedrag blijft werken.
+  if (doc["id"].is<int>()) {
+    int target = doc["id"].as<int>();
+    if (target != 0 && target != NODE_ID) return;   // niet voor deze node
   }
   
   // Protocol: {"T":throttle,"S":steer,"M":mode,"E":estop_clear}
@@ -163,6 +171,7 @@ void send_telemetry() {
   doc["up"] = millis() / 1000;      // uptime in s (#20)
   doc["cl"] = ws.count();           // aantal verbonden clients (#20)
   doc["fw"] = FW_VERSION;           // firmwareversie (issue #36)
+  doc["id"] = NODE_ID;              // node-id (zwerm-voorbereiding)
   doc["dF"] = sensors.dist_front;
   doc["dR"] = sensors.dist_rear;
   doc["bat"] = round(sensors.bat_voltage * 10) / 10.0;
