@@ -21,5 +21,9 @@ fastapi==0.165.0
 uvicorn==0.54.0
 opencv-python==5.1.0.95
 
+# Let op: pygame en opencv-python hebben systeembibliotheken nodig (SDL resp.
+# OpenCV-libs) als er geen kant-en-klare wheel voor je Python-versie is.
+# Voor alleen de tests heb je genoeg aan requirements-test.txt.
+
 # Testen (issue #25): sim_rover.py + dashboard.py
 pytest==9.2.0

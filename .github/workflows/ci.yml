@@ -92,11 +92,11 @@ jobs:
           # 3.14: de vastgepinde deps (numpy 2.5.x e.d.) vereisen >=3.12
           python-version: '3.14'
 
-      - name: Install dependencies
+      - name: Install test dependencies
         working-directory: ./groundstation
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-test.txt
 
       - name: Syntax check
         working-directory: ./groundstation
@@ -139,7 +139,8 @@ jobs:
             groundstation/pytest.ini \
             groundstation/tests/test_sim_rover.py \
             groundstation/tests/test_dashboard.py \
-            groundstation/requirements.txt ; do
+            groundstation/requirements.txt \
+            groundstation/requirements-test.txt ; do
             test -f "$f" || { echo "ONTBREEKT: $f"; exit 1; }
           done
           echo "Alle verplichte bestanden aanwezig."
