@@ -1,6 +1,6 @@
 # Rover → Drone Project (Familie Project)
 
-**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, alle sensoren geverifieerd) · **onderweg:** Romi-aandrijflijn · **nog bestellen:** 2× 18650-houders, 2S BMS, lader
+**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, alle sensoren geverifieerd) · **onderweg:** Romi-aandrijflijn + accu-onderdelen · **bestelling compleet**
 
 ---
 
@@ -15,9 +15,10 @@
 | TCRT5000 1-ch Module (4x) | OTRONIC | ✅ Besteld |
 | Samsung INR18650-35E 3400mAh, 8A (**onbeschermd**) (2x) | OTRONIC | ✅ Besteld |
 | 2×18650 plastic bracket (blijkt **zonder contacten**) | OTRONIC | ⚠️ Onbruikbaar |
-| 18650 single battery holder met contacten (2x) | OTRONIC | 🛒 **Bestellen** |
-| 2S BMS laad/beveiliging (`OT3681`) | OTRONIC | 🛒 **Bestellen** |
-| Lader 2× 18650 (`OT6229`) | OTRONIC | 🛒 **Bestellen** |
+| 18650 single battery holder met contacten (2x) | OTRONIC | ✅ Besteld (29-11) |
+| Tuimelschakelaar KCD1 ON/OFF 6 A (`OT3785`) | OTRONIC | ✅ Besteld (29-11) |
+| 2S BMS laad/beveiliging (`OT3681`) | OTRONIC | ✅ Besteld (29-11) |
+| Lader 2× 18650 (`OT6229`) | OTRONIC | ✅ Besteld (29-11) |
 | Buck Converter — **MP1584** (vast 5 V, gemeten 5,06 V) | in voorraad | ✅ In bezit |
 | Mini Breadboard 170 | OTRONIC | ✅ Besteld |
 | 40-pin Headers (2x) | OTRONIC | ✅ Besteld |
