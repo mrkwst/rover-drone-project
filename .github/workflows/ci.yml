@@ -121,6 +121,8 @@ jobs:
             docs/pinout_reference.md \
             docs/esp32_header_labels.md \
             docs/pid_tuning.md \
+            docs/bom.md \
+            docs/bom.csv \
             docs/images/logo_mini.png \
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \

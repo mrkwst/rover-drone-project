@@ -9,7 +9,49 @@
 
 ---
 
+## ✅ Waar staat het project
+
+**Legenda:** ✅ = geverifieerd op de hardware · 🟡 = code klaar, nog niet op de
+echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
+
+**Hardware**
+
+| Onderdeel | Status | Bewijs |
+|---|:---:|---|
+| ESP32 DevKitC | ✅ | flasht, boot, WiFi-AP + WebSocket |
+| TB6612FNG motor driver | ✅ | aangesloten (motoren nog niet belast) |
+| MPU-6050 | ✅ | gekalibreerd; vectorlengte 1,00 g, yaw-drift ~1°/min (#12) |
+| HC-SR04 ×2 | ✅ | non-blocking + mediaanfilter getest |
+| TCRT5000 ×4 | ✅ | drempel gevalideerd op montagehoogte (#18) |
+| Buck MP1584 | ✅ | 5,06 V gemeten (#2) |
+| Encoders | 🟡 | aanwezig; 2880-tick-telling nog verifiëren (#10) |
+| Accu + 2S BMS | ⏳ | nog bouwen (#11) |
+| Romi-aandrijflijn | ⏳ | onderweg (#5) |
+| Externe noodstop | ⏳ | nog bouwen (#16) |
+
+**Firmware / ground station**
+
+| Functie | Status | Issue |
+|---|:---:|---|
+| WebSocket-protocol + auto-herverbinden | ✅ | #20 |
+| Simulatiemodus (encoders nadoen) | ✅ | #23 |
+| Native unit tests (`pio test -e native`) | ✅ | #24 |
+| Nep-rover + pytest (`sim_rover.py`) | ✅ | #25 |
+| Obstakelstop richtingbewust | 🟡 | #17 |
+| Encoder-richting | 🟡 | #14 |
+| PID-snelheidsregeling (op motoren getuned) | 🟡 | #15 |
+| Dashboard tegen de echte rover | 🟡 | #19 |
+| Motoren aan bij rijden (STBY) | 🟡 | #37 |
+| PID niet doorrekenen in handmatig | 🟡 | #38 |
+| Lijnvolgen | ⏳ | #18 |
+
+---
+
 ## 📦 Hardware Overzicht
+
+> **Volledige, bestelbare lijst** (leveranciers, links, prijzen, "wat niet
+> werkte"): **[`docs/bom.md`](docs/bom.md)** — ruwe data in
+> [`docs/bom.csv`](docs/bom.csv). Hieronder een korte samenvatting.
 
 | Component | Leverancier | Status |
 |-----------|-------------|--------|
@@ -33,8 +75,7 @@
 | Pololu Romi Chassis Kit - Black | Opencircuit | ✅ Besteld |
 | Pololu Magnetic Encoder Paar (12 CPR) | Opencircuit | ✅ Besteld |
 
-**Totaal besteld:** ~€132 bruto (~€112 netto na retour DollaTek)  
-**Nog te bestellen (accu-aanvulling):** ~€23 (houders + BMS + lader + verzending)
+> Totalen, prijzen en toelichting per regel: zie **[`docs/bom.md`](docs/bom.md)**.
 
 ---
 
@@ -258,6 +299,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `docs/wiring.md` - Complete schakeling, pinout, testpunten
 - `docs/pid_tuning.md` - **PID tunen**: test-modi, simulatiemodus, procedure, telemetrie
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
+- `docs/bom.md` - **Bestellijst**: leveranciers, links, prijzen + "wat niet werkte"
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - `setup()` + `loop()` + `core0_task()`
 - `firmware/src/state.h` - Gedeelde toestand tussen de modules

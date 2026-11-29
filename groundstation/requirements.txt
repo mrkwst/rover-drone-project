@@ -1,21 +1,25 @@
 # Ground Station Dependencies
 # Install: pip install -r requirements.txt
+#
+# Vastgepind op exacte versies voor reproduceerbaarheid (peildatum nov 2026,
+# Python 3.14). Wil je een volledige snapshot van de hele omgeving:
+#   pip freeze > requirements.lock
 
-# WebSocket client
-websockets>=12.0
+# WebSocket client + server (sim_rover.py)
+websockets==17.4
 
-# Optional: voor joystick control
-pygame>=2.5.0
+# Optioneel: voor joystick control
+pygame==2.6.1
 
-# Optional: voor data logging/visualisatie
-numpy>=1.24.0
-pandas>=2.0.0
-matplotlib>=3.7.0
+# Optioneel: voor data logging/visualisatie
+numpy==2.5.5
+pandas==3.1.1
+matplotlib==3.11.2
 
-# Optional: FastAPI backend (voor volledige ground station)
-fastapi>=0.100.0
-uvicorn>=0.23.0
-opencv-python>=4.8.0
+# Optioneel: FastAPI backend (voor volledige ground station)
+fastapi==0.165.0
+uvicorn==0.54.0
+opencv-python==5.1.0.95
 
 # Testen (issue #25): sim_rover.py + dashboard.py
-pytest>=8.0
+pytest==9.2.0
