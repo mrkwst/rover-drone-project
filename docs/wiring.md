@@ -648,6 +648,15 @@ gyro offset [d/s]  :   -8.27    -1.32    -1.14
 Vooral Z had **−0,167 g**, en dat verklaart precies de 0,85 g die plat gemeten werd
 (1,00 − 0,167 = 0,83).
 
+**Plat-test (chip naar boven, op tafel):**
+
+```
+IMU r=  -0.0 p=   2.9 y=    0.1 | acc -0.04 +0.00 +1.00 (len 1.00 g) | gyro -0.5 +0.4 0.0
+```
+
+Roll exact 0°, pitch +2,9° (de USB-stekker tilt het bord iets — `acc_x = −0,04 g`).
+Vectorlengte 1,00 g, gyro ~0, yaw-drift ~1 °/min. **Kalibratie geslaagd.**
+
 ### ⚠️ Valkuil: het bord moet wel echt van stand veranderen
 
 Twee keer achter elkaar werd alleen `-X` niet opgenomen — de gebruiker deed wel 6
