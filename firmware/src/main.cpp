@@ -80,10 +80,11 @@ float speed_L = 0.0;  // mm/s
 float speed_R = 0.0;
 
 // PID for speed control
-// LET OP: PID_v1 is NIET dt-bewust - de I- en D-term werken per sample.
-// Deze gains horen dus bij de 100 Hz cadans van update_pid_speed()
-// (PID_SAMPLE_MS = 10). Startwaarden, nog niet op hardware getuned (Sprint 3).
-// Te hoge Ki = motor schiet bij de eerste fout direct naar vol vermogen.
+// LET OP (gecorrigeerd 2026-11-29): PID_v1 IS dt-bewust, maar schaalt de gains
+// zelf met zijn SampleTime (ki = Ki * SampleTimeInSec). De gains zijn dus PER
+// SECONDE, niet per sample, en SetSampleTime(<=0) wordt genegeerd.
+// Zie de uitleg bij de PID-GAINS en docs/pid_tuning.md.
+// Startwaarden, nog niet op echte motoren getuned; wel in simulatie (#23).
 double pid_setpoint_L = 0, pid_input_L = 0, pid_output_L = 0;
 double pid_setpoint_R = 0, pid_input_R = 0, pid_output_R = 0;
 
@@ -1196,9 +1197,9 @@ void setup() {
   
   // Encoders (interrupts - alleen kanaal A voor snelheid)
   pinMode(PIN_ENC_LA, INPUT_PULLUP);
-  pinMode(PIN_ENC_LB, INPUT_PULLUP);  // Voor richting (niet gebruikt voor snelheid)
+  pinMode(PIN_ENC_LB, INPUT_PULLUP);  // Kanaal B = RICHTING (verplicht, #14)
   pinMode(PIN_ENC_RA, INPUT_PULLUP);
-  pinMode(PIN_ENC_RB, INPUT_PULLUP);  // Voor richting (niet gebruikt voor snelheid)
+  pinMode(PIN_ENC_RB, INPUT_PULLUP);  // Kanaal B = RICHTING (verplicht, #14)
   // CHANGE = beide flanken -> 2x resolutie (ENCODER_EDGES = 2)
   attachInterrupt(PIN_ENC_LA, enc_isr_LA, CHANGE);
   attachInterrupt(PIN_ENC_RA, enc_isr_RA, CHANGE);

@@ -80,7 +80,7 @@ jobs:
 
       - name: Syntax check
         working-directory: ./groundstation
-        run: python -m py_compile ws_test.py
+        run: python -m py_compile ws_test.py dashboard.py
 
   docs-check:
     name: Documentation Check
@@ -89,13 +89,25 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Check for required docs
+      - name: Check for required docs and sources
         run: |
-          test -f README.md || (echo "README.md missing" && exit 1)
-          test -f docs/wiring.md || (echo "docs/wiring.md missing" && exit 1)
-          test -f docs/pinout_reference.md || (echo "docs/pinout_reference.md missing" && exit 1)
-          test -f firmware/src/pinout.h || (echo "firmware/src/pinout.h missing" && exit 1)
-          test -f firmware/src/main.cpp || (echo "firmware/src/main.cpp missing" && exit 1)
+          for f in \
+            README.md \
+            CONTRIBUTING.md \
+            docs/wiring.md \
+            docs/pinout_reference.md \
+            docs/esp32_header_labels.md \
+            docs/pid_tuning.md \
+            docs/images/logo_mini.png \
+            docs/images/logo_mini_transparent.png \
+            firmware/src/pinout.h \
+            firmware/src/main.cpp \
+            groundstation/ws_test.py \
+            groundstation/dashboard.py \
+            groundstation/requirements.txt ; do
+            test -f "$f" || { echo "ONTBREEKT: $f"; exit 1; }
+          done
+          echo "Alle verplichte bestanden aanwezig."
 
   notify:
     name: Notify on Failure

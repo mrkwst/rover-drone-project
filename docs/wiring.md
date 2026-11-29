@@ -55,7 +55,7 @@
 | ~~Status LED~~ | ~~Onboard~~ | ~~GPIO 2~~ | — | **Vervallen**: GPIO2 = US Rear Trig |
 | Emergency Stop | Noodstop (BOOT-knop) | **GPIO 0** | Input pull-up | Actief LOW. **NIET GPIO 3** — dat is RX0 |
 | Buzzer | Piezo | **GPIO 32** | Output, PWM | Geen boot conflict |
-| **I²C (Wire0 - standaard)** | Vrij voor toekomst | **GPIO 21, 22** | | Wordt NIET gebruikt (conflict motor) |
+| ~~I²C Wire0 (standaard)~~ | — | ~~GPIO 21, 22~~ | — | **NIET vrij**: die pinnen zijn `BIN1`/`BIN2` van de motor driver. Daarom zit de MPU6050 op **Wire1** (16/17) |
 
 ---
 
@@ -264,9 +264,13 @@ Doe dit voor BEIDE sensoren:
 | **Voor** | 13 | 12 (via deler) | 530–630 µs → **9–10 cm** |
 | **Achter** | 2 | 15 (via deler) | 457–532 µs → **7–9 cm** |
 
-Beide werken: Trig, deler, Echo en `pulseIn` zijn allemaal bewezen. In de
+Beide werken: Trig, deler en Echo zijn allemaal bewezen. In de
 rover-firmware verscheen meteen `SAFETY: Front obstacle < 10cm` — de eerste
 keer dat de firmware op echte sensordata reageert.
+
+> Dit was de test met `pulseIn`. Die is later **vervangen** door een
+> interrupt-gebaseerde meting (non-blocking) — zie de sectie "Non-blocking"
+> verderop.
 
 > **Trig op 3,3 V werkt op deze modules.** Dat was de theorie-zorg (drempel
 > officieel ~3,5 V). Geen level shifter nodig.

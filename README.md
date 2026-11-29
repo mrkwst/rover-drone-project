@@ -110,8 +110,13 @@ rover-drone/
 │   ├── ws_test.py          # WebSocket test client (rijden + PID-tests)
 │   └── dashboard.py        # Live grafieken + CSV-log (issue #19)
 ├── docs/
-│   ├── wiring.md           # Complete wiring diagram + pinout
-│   └── pinout_reference.md # Printbare A6 referentiekaart
+│   ├── wiring.md               # Complete wiring diagram + pinout + gotchas
+│   ├── pinout_reference.md     # Printbare A6 referentiekaart + protocol
+│   ├── esp32_header_labels.md  # De OPDRIJK van dit bord (VP/VN/RX0/TX0)
+│   ├── pid_tuning.md           # PID: test-modi, simulatie, procedure
+│   └── images/                 # Beeldmerk + dashboard-voorbeeld
+├── art_work/                # Bronfoto's van het beeldmerk (mini)
+├── .github/                 # CI, issue/PR-templates, dependabot
 └── cad/                     # 3D print files (later)
 ```
 
@@ -130,9 +135,9 @@ rover-drone/
 | Motor BIN1/BIN2 | 21, 22 | Output | |
 | Motor PWMB | 23 | PWM (LEDc Ch 1) | 20kHz, 10-bit, max 70% duty |
 | Encoder LA (L-A) | 14 | Input, interrupt | Kanaal A voor snelheid, **via 1k/2k deler** |
-| Encoder LB (L-B) | 25 | Input, interrupt | Richting (niet gebruikt voor snelheid) |
+| Encoder LB (L-B) | 25 | Input | **RICHTING — verplicht** (per 1k/2k deler) |
 | Encoder RA (R-A) | 26 | Input, interrupt | Kanaal A voor snelheid, **via 1k/2k deler** |
-| Encoder RB (R-B) | 27 | Input, interrupt | Richting (niet gebruikt voor snelheid) |
+| Encoder RB (R-B) | 27 | Input | **RICHTING — verplicht** (per 1k/2k deler) |
 | US Front Trig/Echo | 13, 12 | Out/In | Echo: **1k/2k spanningsdeler!** |
 | US Rear Trig/Echo | 2, 15 | Out/In | Echo: **1k/2k spanningsdeler!** Trig op GPIO2 |
 | MPU6050 SDA/SCL | 16, 17 | I2C (Wire1) | Niet Wire0 (conflict motor) |
@@ -154,7 +159,7 @@ rover-drone/
 1. **Buck converter nagemeten** vóór aansluiten — MP1584 is vast 5 V (5,06 V gemeten). **Nooit USB + buck tegelijk** op de ESP32.
 2. **HC-SR04 Echo pins** MOETEN via 1k/2k spanningsdeler (5V → 3.3V)
 3. **MPU6050 op Wire1** (GPIO 16/17), niet Wire0 (conflict motor driver BIN1/BIN2 op 21/22)
-4. **Encoders op GPIO 14, 25, 26, 27** - alleen kanaal A (14, 26) voor snelheid, B (25, 27) voor richting. **Alle kanalen via 1k/2k deler** (encoderprintje draait op 5V)
+4. **Encoders op GPIO 14, 25, 26, 27** — kanaal A (14, 26) levert de pulsen, kanaal B (25, 27) de **richting en is VERPLICHT**: zonder B telt de teller netto 0 en meet de rover 0 snelheid. **Alle vier de kanalen via 1k/2k deler** (encoderprintje draait op 5V)
 5. **Motoren max 70% duty** (`MOTOR_MAX_DUTY` 716) - 2S vol is 8,4V maar de Romi-motoren zijn 3-6V. Nooit verhogen.
 6. **Alle line sensors + battery op ADC1** (GPIO 33, 34, 35, 36, 39) - **geen ADC2 workaround meer nodig!**
 7. **Alle GND** verbinden (sterpuntsbreiding op perboard)
@@ -189,25 +194,35 @@ rover-drone/
 
 ## 📡 Communicatie Protocol
 
-**Pi → Rover (10-50Hz):**
+Bij verbinden stuurt de rover eerst een **begroeting**:
 ```json
-{"T":100,"S":0,"M":0}
+{"hello":1,"estop":false,"sim":false,"up":42}
 ```
-- T: Throttle -100..100
-- S: Steer -100..100  
-- M: Mode 0=Manual, 1=Auto
 
-**Rover → Pi (50-100Hz):**
+**Pi → Rover (10-50 Hz):**
 ```json
-{"t":12345,"dF":45,"dR":120,"bat":11.3,"imu":{"r":1,"p":-2},"enc":{"L":450,"R":448}}
+{"T":100,"S":0,"M":1}
 ```
-- t: timestamp ms
-- dF/dR: afstand front/rear cm
-- bat: batterij voltage
-- imu: roll/pitch/yaw graden
-- enc: encoder tellers
-- line: lijnpositie -1.0..+1.0
-- mode/estop: status flags
+- `T` throttle −100..100 · `S` steer −100..100
+- `M` mode: **0**=manual (open-loop), **1**=auto (PID), **2**=noodstop wissen
+- `E:true` = noodstop wissen (alternatief voor `M:2`)
+- `hb:1` = hartslag (houdt de verbinding levend, ververst **niet** de motortimeout)
+- `ramp:1` / `step:N` = PID-test · `sim:0|1` = simulatie · `obst:0|1` = obstakel-rem
+
+**Rover → Pi (50 Hz):**
+```json
+{"t":12345,"up":42,"cl":1,"dF":45,"dR":120,"bat":11.3,
+ "imu":{"r":1,"p":-2,"y":0},"enc":{"L":450,"R":448},
+ "spd":{"L":450,"R":448,"setL":450,"setR":450,"pwmL":0,"pwmR":0,"outL":500,"outR":500},
+ "line":0.0,"mode":1,"estop":false,"sim":false,"obst":{"F":false,"R":false,"on":true}}
+```
+- `up` uptime (s) · `cl` aantal verbonden clients
+- `dF`/`dR` afstand voor/achter (cm) · `bat` accuspanning (V)
+- `imu` roll/pitch/yaw (graden) · `enc` encoder-tellers
+- `spd` gemeten snelheid, setpoint, toegepaste PWM en **PID-uitgave** (`outL/R`)
+- `line` lijnpositie −1.0..+1.0 · `mode`/`estop`/`sim`/`obst` status
+
+> Het volledige protocol staat in `docs/pinout_reference.md`.
 
 ---
 
@@ -246,7 +261,7 @@ rover-drone/
 | Ground station herstarten → rover staat op noodstop | **Bewust**: als de **laatste** client wegvalt stoppen de motoren en gaat de noodstop aan (veiligheid). Wissen blijft een bewuste handeling (`c` in de client, of `M=2`). De client verbindt nu zelf opnieuw (backoff 1-15 s) en stuurt een hartslag (`hb`) |
 | Meerdere ground stations tegelijk | Werkt: de rover telt de clients (`cl` in de telemetrie) en stopt pas als de **laatste** weg is |
 | Motor draait niet | STBY laag, PWM 0, VM geen spanning | `digitalWrite(STBY,HIGH)`, buck→VM check |
-| Encoder telt niet / dubbel | Pull-up ontbreekt, 1k/2k deler vergeten, beide kanalen geteld | `INPUT_PULLUP`, deler op 14/26, alleen kanaal A tellen |
+| Encoder telt niet / dubbel | Pull-up ontbreekt, 1k/2k deler vergeten, beide kanalen geteld | `INPUT_PULLUP`, deler op **alle vier** (14/25/26/27), alleen kanaal A tellen — maar **B moet aangesloten zijn** voor de richting |
 | Encoder telt half/onregelmatig | Magneet niet goed op de as, luchtspleet te groot | Magneet opnieuw persen, printje dichter bij de as |
 | Snelheid/topsnelheid te laag | `MOTOR_MAX_DUTY` of lege accu | 70% clamp is bewust; accu laden of 6V-rail overwegen |
 | Lijnsensor leest **0** op alle kanalen | **Normaal** als er niets voor de lens is — geen reflectie = 0 V, geen fout. Hand of papier ervoor → ~3560. Pas bij 0 **met** een wit oppervlak 3–5 mm ervoor is er een probleem |
@@ -268,7 +283,8 @@ rover-drone/
 | HC-SR04 meet niet | Echo pin 5V op ESP32 | **Spanningsdeler 1k/2k!** |
 | Bat 0V | Divider 21:1? GPIO 33 (ADC1) | Check spanningsdeler, ADC pin 33 |
 | WiFi instabiel / disconnect | ADC2 lezing tijdens WiFi | **Opgelost:** alle sensors nu op ADC1 |
-| Noodstop werkt niet | Verkeerde pin (was GPIO 1) | Check GPIO 3 (pull-up, active LOW) |
+| Noodstop werkt niet | Verkeerde pin — zat eerder op **GPIO3 = RX0** (dat sloopte de seriele RX) | Noodstop zit op **GPIO0** = de `BOOT`-knop, pull-up, actief LOW. **Nooit** op GPIO1/GPIO3 |
+| Serial commando's werken alleen direct na boot | GPIO3 (RX0) als input ingesteld | Zet niets op GPIO1/GPIO3 — zie gotcha 22 in `docs/wiring.md` |
 
 ---
 

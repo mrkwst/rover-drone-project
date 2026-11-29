@@ -13,10 +13,13 @@ cd rover-drone
 cd firmware
 pio run
 
-# Test ground station
+# Test ground station (syntax)
 cd ../groundstation
-python3 -m py_compile ws_test.py
+python3 -m py_compile ws_test.py dashboard.py
 ```
+
+> De repo staat op `mrkwst/rover-drone-project`. De CI draait bij elke push:
+> firmware bouwen, `pio check`, de Python-syntax en een bestanden-check.
 
 ## Commit Convention
 
@@ -52,24 +55,30 @@ safety(firmware): add watchdog timeout
 
 ## Branch Strategy
 
+Dit is een **familieproject**, geen team-repo. In de praktijk werken we direct op
+`main` (kleine, vaak docs-only commits), en de CI controleert elke push. De
+onderstaande structuur is er voor als er grotere wijzigingen komen:
+
 ```
-main          → Protected, only via PR
-develop       → Integration branch
-feature/*     → Feature branches
-bugfix/*      → Bug fixes
-safety/*      → Safety-critical fixes
+main          → de werkbranch; kleine commits mogen direct
+feature/*     → grotere features (mag, hoeft niet)
+bugfix/*      → bugfixes
+safety/*      → veiligheidskritische fixes
 ```
 
 ## Pull Request Process
 
-1. Create feature branch from `develop`
-2. Make changes with clear commits
-3. Run tests locally (`pio run`, `python -m py_compile`)
-4. Open PR against `develop`
-5. Fill PR template completely
-6. Self-review before requesting review
-7. Address review comments
-8. Squash merge to `develop`
+Voor grotere wijzigingen (of als je wilt oefenen met PR's):
+
+1. Maak een branch vanaf `main`
+2. Duidelijke commits (Conventional Commits)
+3. Lokaal testen (`pio run`, `python -m py_compile`)
+4. PR openen tegen `main`
+5. Vul het PR-template in
+6. Zelf-reviewen, dan mergen
+
+> Kleine fixes en documentatie gaan bij dit project direct naar `main` — de CI
+> vangt een kapotte build toch wel op.
 
 ## Safety First
 
