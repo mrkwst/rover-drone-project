@@ -66,6 +66,19 @@ Toont setpoint vs gemeten snelheid, PWM, afstanden en accu; schrijft alles naar
 
 ![Dashboard preview](docs/images/dashboard_preview.png)
 
+### 2c. Seriële commando's (op de werkbank)
+
+Eén teken via de seriële monitor — handig als de AP even niet bereikbaar is:
+
+| Toets | Effect |
+|---|---|
+| `x` | **simulatiemodus** aan/uit (encoders nadoen, geen motoren!) — zie `docs/pid_tuning.md` |
+| `p` | PID-**ramp** starten (= `{"ramp":1}`) |
+| `s` | PID-**stap** naar 200 mm/s (= `{"step":200}`) |
+| `q` | test **stoppen** |
+| `i` / `o` | IMU-debug aan / uit |
+| `C` | IMU **kalibreren** (binnen 3 s na boot) |
+
 > Voorbeeld (PID-ramp, gesimuleerde rover): **setpoint** (streeplijn) loopt van 0
 > naar 350 mm/s, de **gemeten** snelheid volgt met een kleine vertraging. PWM en
 > afstanden eronder. `--save-png` maakt zo'n plaatje zonder scherm — handig voor
@@ -205,7 +218,7 @@ rover-drone/
 
 - `docs/esp32_header_labels.md` - **De opdruk van JOUW bord** (VP/VN/RX0/TX0 = welke GPIO?)
 - `docs/wiring.md` - Complete schakeling, pinout, testpunten
-- `docs/pid_tuning.md` - **PID tunen**: test-modi, procedure, telemetrie-velden
+- `docs/pid_tuning.md` - **PID tunen**: test-modi, simulatiemodus, procedure, telemetrie
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken

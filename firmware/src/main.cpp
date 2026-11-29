@@ -82,13 +82,20 @@ double pid_setpoint_L = 0, pid_input_L = 0, pid_output_L = 0;
 double pid_setpoint_R = 0, pid_input_R = 0, pid_output_R = 0;
 
 // ==================== PID-GAINS (issue #15) ====================
-// HIER AANPASSEN tijdens het tunen. LET OP: PID_v1 is NIET dt-bewust - de I- en
-// D-term werken PER SAMPLE. Deze waarden horen dus bij de 100 Hz cadans
-// (PID_SAMPLE_MS = 10). Te hoge Ki = de motor schiet bij de eerste fout direct
-// naar vol vermogen. Startwaarden - nog niet op hardware getuned.
+// HIER AANPASSEN tijdens het tunen.
+//
+// ⚠️ PID_v1 schaalt deze gains ZELF met zijn SampleTime:
+//        ki = Ki * (SampleTime/1000)        kd = Kd / (SampleTime/1000)
+// Met SampleTime = PID_SAMPLE_MS (10 ms) betekent dat:
+//        Ki = bijdrage aan de uitgave PER SECONDE per mm/s fout
+//        Kd = demping per seconde
+// Dus NIET "per sample" - die eerdere aanname was fout (zie docs/pid_tuning.md).
+//
+// Te hoge Ki = de motor schiet naar vol vermogen. Startwaarden: nog niet op
+// echte motoren getuned, wel in de simulatiemodus gecontroleerd (issue #23).
 #define PID_KP  1.0
-#define PID_KI  0.08
-#define PID_KD  0.05
+#define PID_KI  0.6
+#define PID_KD  0.01
 
 PID pid_L(&pid_input_L, &pid_output_L, &pid_setpoint_L, PID_KP, PID_KI, PID_KD, DIRECT);
 PID pid_R(&pid_input_R, &pid_output_R, &pid_setpoint_R, PID_KP, PID_KI, PID_KD, DIRECT);
@@ -705,6 +712,33 @@ void read_mpu6050() {
   }
 }
 
+// ==================== SIMULATIEMODUS (issue #23) ====================
+// Doet de encoderpulsen na alsof de motoren draaien. Daarmee zijn de PID-lus,
+// de telemetrie en het dashboard END-TO-END te testen zonder motoren.
+//
+// ⚠️ Alleen voor de werkbank. Staat NIET in NVS: een reboot zet hem uit.
+// In de telemetrie verschijnt "sim":true zodat je het nooit vergeet.
+bool sim_enabled = false;
+
+float sim_v_L = 0, sim_v_R = 0;      // gesimuleerde snelheid (mm/s)
+long  sim_delta_L = 0, sim_delta_R = 0;
+
+#define SIM_MAX_MM_S  500.0f         // snelheid bij volle duty (~70% van 8,4 V)
+#define SIM_TAU_L     0.40f          // tijdconstante links (s)
+#define SIM_TAU_R     0.55f          // rechts trager - zoals echte motoren verschillen
+
+// Model: de snelheid volgt de PID-uitgave met een eerste-orde respons (traagheid).
+// We nemen pid_output en NIET motor.pwm: op de bank is er geen accu, dus de
+// accu-noodstop zet de motoren uit - maar de regelaar hoort wel te rekenen.
+void update_sim_motor(float dt) {
+  float tgt_L = ((float)pid_output_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  float tgt_R = ((float)pid_output_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  sim_v_L += (tgt_L - sim_v_L) * (dt / SIM_TAU_L);
+  sim_v_R += (tgt_R - sim_v_R) * (dt / SIM_TAU_R);
+  sim_delta_L = lroundf(sim_v_L * TICKS_PER_MM * dt);
+  sim_delta_R = lroundf(sim_v_R * TICKS_PER_MM * dt);
+}
+
 // ==================== PID SPEED CONTROL ====================
 // Snelheid wordt gemeten over een venster van PID_SAMPLE_MS (10 ms).
 // Bij 1 kHz was één tick al ~26% fout (3.8 ticks per ms bij volle snelheid);
@@ -717,20 +751,33 @@ void update_pid_speed() {
   uint32_t elapsed_us = now_us - last_sample_us;
   if (elapsed_us < (uint32_t)PID_SAMPLE_MS * 1000UL) return;
 
-  // Atomair uitlezen: de ISR kan de teller tussen twee reads ophogen
-  noInterrupts();
-  long enc_L = enc_count_L;
-  long enc_R = enc_count_R;
-  interrupts();
-
-  long delta_L = enc_L - last_enc_L;
-  long delta_R = enc_R - last_enc_R;
-  last_enc_L = enc_L;
-  last_enc_R = enc_R;
-
   // Echte verstreken tijd - geen aanname dat de loop exact 1 ms duurt
   float dt = elapsed_us / 1000000.0;
   last_sample_us = now_us;
+
+  long delta_L, delta_R;
+  if (sim_enabled) {
+    // Gesimuleerde encoder (issue #23): geen hardware nodig
+    update_sim_motor(dt);
+    delta_L = sim_delta_L;
+    delta_R = sim_delta_R;
+    noInterrupts();                    // teller laten meelopen voor de telemetrie
+    enc_count_L += delta_L;
+    enc_count_R += delta_R;
+    interrupts();
+    last_enc_L = enc_count_L;
+    last_enc_R = enc_count_R;
+  } else {
+    // Atomair uitlezen: de ISR kan de teller tussen twee reads ophogen
+    noInterrupts();
+    long enc_L = enc_count_L;
+    long enc_R = enc_count_R;
+    interrupts();
+    delta_L = enc_L - last_enc_L;
+    delta_R = enc_R - last_enc_R;
+    last_enc_L = enc_L;
+    last_enc_R = enc_R;
+  }
 
   // Ticks -> mm/s MET TEKEN (TICKS_PER_MM uit pinout.h: 13.10 ticks/mm).
   // Negatief = achteruit (kanaal B bepaalt de richting, zie de ISR's / #14).
@@ -747,6 +794,19 @@ void update_pid_speed() {
   // PID output direct toepassen op motoren (alleen in auto mode)
   if (cmd.mode == 1) {
     apply_pid_output();
+  }
+
+  // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
+  // Let op: motor.pwm is op de bank 0 (accu-noodstop); daarom printen we de
+  // PID-uitgave, dat is wat de regelaar wil doen.
+  if (sim_enabled) {
+    static uint32_t last_sim = 0;
+    if (millis() - last_sim > 500) {
+      last_sim = millis();
+      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f\n",
+                    pid_setpoint_L, pid_setpoint_R, speed_L, speed_R,
+                    pid_output_L, pid_output_R);
+    }
   }
 }
 
@@ -837,6 +897,17 @@ void handle_ws_command(const char* json_str) {
   
   last_cmd_ms = millis();
 
+  // ---- Simulatiemodus (issue #23) ----
+  // {"sim":1} / {"sim":0}. Doet de encoders na; geen motoren nodig.
+  if (doc["sim"].is<int>() || doc["sim"].is<bool>()) {
+    bool on = doc["sim"].is<bool>() ? doc["sim"].as<bool>() : (doc["sim"].as<int>() != 0);
+    if (on != sim_enabled) {
+      sim_enabled = on;
+      sim_v_L = sim_v_R = 0;
+      Serial.printf("SIMULATIE: %s\n", sim_enabled ? "AAN (encoders zijn nep!)" : "uit");
+    }
+  }
+
   // ---- Test-modi voor het tunen (issue #15) ----
   // {"ramp":1} of {"step":200}. Zie docs/pid_tuning.md.
   // Let op: ArduinoJson converteert 1 NIET automatisch naar bool. Daarom
@@ -904,11 +975,16 @@ void send_telemetry() {
   // Voor het tunen (#15): setpoint en werkelijke PWM naast de gemeten snelheid
   doc["spd"]["setL"] = round(pid_setpoint_L);
   doc["spd"]["setR"] = round(pid_setpoint_R);
+  // pwmL/R = werkelijk toegepaste PWM (op de bank 0 door de accu-noodstop).
+  // outL/R = wat de PID WIL doen - dat is het nuttige signaal tijdens het tunen.
   doc["spd"]["pwmL"] = motor.pwm_L;
   doc["spd"]["pwmR"] = motor.pwm_R;
+  doc["spd"]["outL"] = round(pid_output_L);
+  doc["spd"]["outR"] = round(pid_output_R);
   doc["line"] = round(sensors.line_pos * 100) / 100.0;
   doc["mode"] = cmd.mode;
   doc["estop"] = emergency_stop;
+  doc["sim"] = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
   
   String out;
   serializeJson(doc, out);
@@ -1100,16 +1176,23 @@ void setup() {
   }
   
   // PID setup
-  // SetSampleTime(0): PID_v1 mag bij elke aanroep rekenen - wij klokken
-  // zelf op PID_SAMPLE_MS (10 ms) in update_pid_speed(). Zo geen last van
-  // millis()-jitter die anders samples zou overslaan.
+  //
+  // ⚠️ BELANGRIJK (ontdekt via de simulatie, 2026-11-29):
+  // PID_v1 heeft een eigen SampleTime met default 100 ms, en
+  // SetSampleTime() NEGEERT alles <= 0 ("if (NewSampleTime > 0)").
+  // Onze eerdere SetSampleTime(0) deed dus niets: de regelaar rekende op
+  // 10 Hz i.p.v. 100 Hz, en omdat de constructor de gains schaalt met
+  // SampleTime (ki = Ki * SampleTimeInSec) was Ki stiekem 10x te klein.
+  //
+  // Daarom nu dezelfde cadans als onze aanroepen: PID_SAMPLE_MS (10 ms).
+  // Gevolg voor de gains: Ki en Kd zijn PER SECONDE, niet per sample.
   pid_L.SetMode(AUTOMATIC);
   pid_L.SetOutputLimits(-MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
-  pid_L.SetSampleTime(0);
+  pid_L.SetSampleTime(PID_SAMPLE_MS);
 
   pid_R.SetMode(AUTOMATIC);
   pid_R.SetOutputLimits(-MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
-  pid_R.SetSampleTime(0);
+  pid_R.SetSampleTime(PID_SAMPLE_MS);
   
   // ==================== WIFI AP ====================
   WiFi.mode(WIFI_AP);
@@ -1176,8 +1259,13 @@ void loop() {
     } else if (c == 'q' || c == 'Q') {
       Serial.println("Serieel: test STOP");
       handle_ws_command("{\"step\":0}");
+    } else if (c == 'x' || c == 'X') {
+      sim_enabled = !sim_enabled;          // issue #23
+      sim_v_L = sim_v_R = 0;
+      Serial.printf("SIMULATIE: %s%s\n", sim_enabled ? "AAN" : "uit",
+                    sim_enabled ? "  <-- encoders zijn NEP, motoren niet aansluiten!" : "");
     } else if (c != '\n' && c != '\r') {
-      Serial.printf("onbekend: 0x%02X  ('i'=IMU, 'o'=IMU uit, 'p'=ramp, 's'=stap, 'q'=stop)\n",
+      Serial.printf("onbekend: 0x%02X  ('i'=IMU, 'o'=IMU uit, 'p'=ramp, 's'=stap, 'q'=stop, 'x'=sim)\n",
                     (unsigned)c);
     }
   }

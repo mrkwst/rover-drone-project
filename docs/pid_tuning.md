@@ -28,14 +28,39 @@ belangrijk: zonder teken kan de regelaar niet achteruit.
 
 | Wat | Waar | Waarde |
 |---|---|---|
-| **Gains** | `firmware/src/main.cpp` → `PID_KP` / `PID_KI` / `PID_KD` | `1.0 / 0.08 / 0.05` |
+| **Gains** | `firmware/src/main.cpp` → `PID_KP` / `PID_KI` / `PID_KD` | `1.0 / 0.6 / 0.01` |
 | **Snelheidslimiet** | `firmware/src/pinout.h` → `MAX_SPEED_MM_S` | `350` mm/s |
 | **Draailimiet** | `firmware/src/pinout.h` → `MAX_TURN_MM_S` | `200` mm/s |
 | **Sampletijd** | `firmware/src/pinout.h` → `PID_SAMPLE_MS` | `10` ms (100 Hz) |
 | **Ramp-snelheid** | `firmware/src/pinout.h` → `RAMP_MM_S_PER_S` | `100` mm/s per s |
 
-> ⚠️ **PID_v1 is NIET dt-bewust** — de I- en D-term werken **per sample**. De gains
-> horen dus bij 100 Hz. Verander je `PID_SAMPLE_MS`, dan moet je **opnieuw tunen**.
+> ### ⚠️ Hoe PID_v1 met tijd omgaat (belangrijk!)
+>
+> Onze eerste aanname hier was **fout**. We dachten dat de I- en D-term "per
+> sample" werkten en zetten daarom `SetSampleTime(0)`. Maar in de bibliotheek:
+>
+> ```c
+> SampleTime = 100;                      // default 0,1 seconde!
+> void PID::SetSampleTime(int NewSampleTime) {
+>    if (NewSampleTime > 0) { ... }      // ← 0 wordt GENEGEERD
+> }
+> ```
+>
+> Gevolg: `SetSampleTime(0)` deed **niets**. De regelaar rekende op **10 Hz**
+> i.p.v. 100 Hz, en omdat de constructor de gains zelf schaalt
+> (`ki = Ki * SampleTimeInSec`) was `Ki` stiekem **10× te klein**.
+>
+> **Daarom nu `SetSampleTime(PID_SAMPLE_MS)` = 10 ms.** Dat betekent:
+>
+> | Gain | Betekenis |
+> |---|---|
+> | `Kp` | uitgave per mm/s fout |
+> | `Ki` | bijdrage aan de uitgave **per seconde** per mm/s fout |
+> | `Kd` | demping **per seconde** |
+>
+> **Verander je `PID_SAMPLE_MS`, dan veranderen `Ki` en `Kd` mee** — dus opnieuw
+> tunen. Deze fout is gevonden met de simulatiemodus (zie onder), niet met de
+> motoren. 👇
 
 ---
 
@@ -116,6 +141,53 @@ Gemiddeld (2e helft):
   links : set   200  gemeten   198  fout    -2 mm/s
   rechts: set   200  gemeten   205  fout    +5 mm/s
 ```
+
+---
+
+## 🧪 Simulatiemodus — testen zonder motoren (issue #23)
+
+De firmware kan de **encoderpulsen nadoen** alsof de motoren draaien. Daarmee
+test je de hele keten (PID-lus → telemetrie → dashboard) **zonder Romi**.
+
+```
+Aanzetten:  'x' op de seriele poort   (of {"sim":1} via WebSocket)
+Uitzetten:  nog eens 'x'              (of {"sim":0})
+```
+
+Hoe het model werkt:
+
+```
+PID-uitgave  ──▶  "motor": snelheid volgt met een eerste-orde vertraging
+                  (tau ~0,4 s, max 500 mm/s)  ──▶  gesimuleerde encoderpulsen
+```
+
+Combineer met de ramp- of staptest:
+
+```
+x  →  s          (simulatie aan, dan een stap naar 200 mm/s)
+```
+
+Je krijgt dan 2×/seconde een statusregel:
+
+```
+SIM set= 200/ 200  meet= 196/ 196  uit= 269/ 271
+```
+
+| Veld | Betekenis |
+|---|---|
+| `set` | setpoint (mm/s) |
+| `meet` | gesimuleerde gemeten snelheid |
+| `uit` | **PID-uitgave** — wat de regelaar wil doen |
+
+> ⚠️ **`uit`, niet de PWM.** Op de bank is er geen accu, dus de
+> **accu-noodstop** zet de motoren uit en is de toegepaste PWM altijd 0. Wat je
+> wél wilt zien is wat de regelaar *wil*. Daarom staat de PID-uitgave ook in de
+> telemetrie als `spd.outL`/`outR`.
+
+**Belangrijke waarschuwing:** met `sim` aan **nooit de echte motoren aansluiten**
+— de regelaar jaagt dan op verzonnen pulsen. De vlag staat bewust **niet in NVS**:
+een reboot zet hem uit. De telemetrie meldt `"sim":true` zodat je het nooit
+vergeet, en het dashboard toont `AUTO/SIM` in de titel.
 
 ---
 

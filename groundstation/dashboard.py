@@ -43,7 +43,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 LOGO_DEFAULT = os.path.normpath(os.path.join(HERE, "..", "docs", "images", "logo_mini.png"))
 
 # Velden uit de telemetrie die we bijhouden
-FIELDS = ["setL", "L", "setR", "R", "pwmL", "pwmR", "dF", "dR", "line", "bat"]
+FIELDS = ["setL", "L", "setR", "R", "pwmL", "pwmR", "outL", "outR",
+          "dF", "dR", "line", "bat"]
 
 
 # ==================== DATA ====================
@@ -76,12 +77,14 @@ class Store:
             self.d["R"].append(s.get("R", 0))
             self.d["pwmL"].append(s.get("pwmL", 0))
             self.d["pwmR"].append(s.get("pwmR", 0))
+            self.d["outL"].append(s.get("outL", s.get("pwmL", 0)))
+            self.d["outR"].append(s.get("outR", s.get("pwmR", 0)))
             self.d["dF"].append(d.get("dF", -1))
             self.d["dR"].append(d.get("dR", -1))
             self.d["line"].append(d.get("line", 0.0))
             self.d["bat"].append(d.get("bat", 0.0))
             self.last = {"mode": d.get("mode", 0), "estop": d.get("estop", False),
-                         "t": d.get("t", 0)}
+                         "sim": d.get("sim", False), "t": d.get("t", 0)}
             self.count += 1
 
     def snapshot(self):
@@ -153,7 +156,7 @@ class CsvWriter:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.f = open(path, "w", newline="")
         self.w = csv.writer(self.f)
-        self.w.writerow(["t"] + FIELDS + ["mode", "estop"])
+        self.w.writerow(["t"] + FIELDS + ["mode", "estop", "sim"])
         self.rows = 0
 
     def row(self, msg: str):
@@ -163,9 +166,11 @@ class CsvWriter:
             return
         s = d.get("spd") or {}
         self.w.writerow([round(d.get("t", 0) / 1000.0, 3)]
-                        + [s.get(k, 0) for k in ("setL", "L", "setR", "R", "pwmL", "pwmR")]
+                        + [s.get(k, 0) for k in ("setL", "L", "setR", "R", "pwmL", "pwmR",
+                                                 "outL", "outR")]
                         + [d.get("dF", -1), d.get("dR", -1), d.get("line", 0.0), d.get("bat", 0.0)]
-                        + [d.get("mode", 0), int(bool(d.get("estop", False)))])
+                        + [d.get("mode", 0), int(bool(d.get("estop", False))),
+                           int(bool(d.get("sim", False)))])
         self.rows += 1
         self.f.flush()          # zodat je tijdens de run kunt meekijken
 
@@ -222,9 +227,9 @@ def draw_panels(fig, axes, store, args, full_history=False):
     ax1.grid(alpha=0.3)
 
     ax2.axhline(0, color="#888", lw=0.6)
-    ax2.plot(t, d["pwmL"], color="#1f77b4", lw=1.2, label="pwm L")
-    ax2.plot(t, d["pwmR"], color="#d62728", lw=1.2, label="pwm R")
-    ax2.set_ylabel("PWM [-]")
+    ax2.plot(t, d["outL"], color="#1f77b4", lw=1.2, label="PID-uitgave L")
+    ax2.plot(t, d["outR"], color="#d62728", lw=1.2, label="PID-uitgave R")
+    ax2.set_ylabel("PID-uitgave [-]")
     ax2.legend(loc="upper left", ncol=2, fontsize=8)
     ax2.grid(alpha=0.3)
 
@@ -237,6 +242,8 @@ def draw_panels(fig, axes, store, args, full_history=False):
 
     es = "  ESTOP!" if last["estop"] else ""
     mode = "AUTO" if last["mode"] == 1 else "MAN"
+    if last.get("sim"):
+        mode += "/SIM"
     fig.suptitle(f"ESP32 Rover — {mode}{es}   |   {status_line(last, d, t_end, args.window)}",
                  fontsize=9)
     for ax in (ax1, ax2, ax3):
