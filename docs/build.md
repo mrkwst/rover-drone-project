@@ -1,0 +1,205 @@
+# 🛠️ Bouwgids — mini (2WD rover)
+
+Stap-voor-stap om de rover zelf te bouwen: van losse onderdelen tot een rijdende
+rover met WiFi-besturing. Deze gids verbindt de andere documenten; de details
+staan steeds gelinkt.
+
+**Markeringen:**
+
+| | Betekenis |
+|---|---|
+| ✅ | **Geverifieerd** — zo hebben wij het gedaan, en het werkt |
+| ⏳ | **Nog te doen / onbewezen** — kan pas als de onderdelen er zijn; wij hebben deze stap nog niet doorlopen (behandel als TODO) |
+| ⚠️ | **Valkuil** — hier gaat het vaak mis |
+
+> Eerlijk over de stand: fasen 1 en 5 zijn grotendeels ✅ (elektronica + kalibratie
+> op de werkbank). Fasens 2–4 en 6 wachten op de Romi-aandrijflijn en de accu en
+> zijn dus ⏳. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
+
+---
+
+## 0. Wat je nodig hebt
+
+- **Onderdelen:** zie **[`bom.md`](bom.md)** (met leveranciers, links en prijzen).
+- **Gereedschap:** soldeerbout + tin, multimeter, kleine schroevendraaier/sleutel
+  (M2.5/M3), draad/strips, krimpkous, een 1k- en 2k-weerstand per spanningsdeler.
+- **Software:** [PlatformIO](https://platformio.org/) (of `firmware/get-platformio.py`),
+  Python 3.12+ voor de ground station.
+- **Kennis van veiligheid:** accu's en de noodstop — lees **§7 Veiligheid** vóór
+  je de accu aansluit.
+
+---
+
+## 1. Elektronica op de werkbank ✅
+
+**Doel:** eerst alles los testen, vóór er iets op de rover wordt geschroefd.
+
+1. **Headers solderen** op de TB6612FNG en de MPU-6050 (de ESP32 heeft ze al). ✅ (#3)
+2. **Buck nameten.** MP1584 is **vast** 5 V → meet ~5,0 V (bij ons 5,06 V). ⚠️ Nooit
+   USB én buck tegelijk op de ESP32. ✅ (#2)
+3. **Breadboard-opbouw:** voeding, spanningsdelers en signalen. Volg
+   **[`wiring.md`](wiring.md)** (dat is de gezaghebbende pinout) en
+   **[`esp32_header_labels.md`](esp32_header_labels.md)** (de opdruk van dít bord).
+   ⚠️ De ESP32 met voorgsoldeerde headers **past niet** in een breadboard. ✅ (#4)
+4. **Firmware flashen** (zie §6) en de **sensorcheck** doen:
+   - IMU: `i` (1 Hz), daarna `C` binnen 3 s → 6-standen-kalibratie → zie §5. ✅ (#12)
+   - Lijnsensoren: `l` → ruwe waarden + min/max per kanaal. ✅ (#18)
+   - Ultrasoon: zie de `SAFETY: obstakel …`-regels zodra je iets voor/achter houdt. ✅
+
+**Verwacht resultaat:** boot-log toont `MPU6050 connected OK`, `AP Started…`,
+`HTTP + WS Server started`, `Core 0: Real-time loop started`.
+
+---
+
+## 2. Accu-pack bouwen ⏳ (#11)
+
+**Doel:** 2S 18650-pack met BMS en hoofdschakelaar.
+
+> ⚠️ **Veiligheid eerst.** Onze cellen zijn **onbeschermd** (8 A). Soldeer **nooit**
+> direct aan een cel — gebruik de houders. De BMS is verplicht.
+
+1. Twee **losse** 18650-houders (met contacten) — niet de plastic bracket. ⏳
+2. **2S BMS:** `B+`, `B−` en **`BM` exact op het midden** (tussen de twee cellen).
+   ⏳
+3. **Hoofdschakelaar** (KCD1) in de plusleiding naar de rover. ⏳
+4. **Naven en meten:** pack-spanning 6,6–8,4 V; laad **extern** met de OT6229-lader
+   (cellen buiten de rover). ⏳
+5. Later in §5: de **accu-monitor** kalibreren (#21).
+
+**Verwacht resultaat:** een pack dat je met de schakelaar aan/uit zet, met een
+gemeten spanning die klopt met de multimeter.
+
+---
+
+## 3. Aandrijflijn — Romi-chassis ⏳ (#5)
+
+**Doel:** motoren, wielen, caster en **encoders** gemonteerd.
+
+> ⚠️ **Controleer dit éérst:** de Pololu magnetische encoders monteren op de
+> **achteras** van de motor. Daarvoor moet de achteras **uitsteken** (extended
+> back shaft). Controleer bij ontvangst of de meegeleverde motoren dat hebben;
+> zo niet, dan past de encoderkit niet en zijn andere motoren nodig. ⏳
+
+1. Motoren in de motorclips, **wielen** op de assen. ⏳
+2. **Caster** (balwiel) monteren. ⏳
+3. **Encoders:** magneet op de achteras, encoderprintje vastzetten, draden
+   (**VCC/GND/A/B**). ⚠️ Draad de signalen via de **1k/2k-deler** als de
+   encoderprint op 5 V draait — zie `wiring.md`. ⏳
+4. **Encoder-verificatie:** draai een wiel **10 slagen met de hand** →
+   teller moet **28.800 ticks** zijn (12 CPR × 2 flanken × 120 = 2880/slag). ⏳ (#10)
+5. **Richting:** draai vooruit → de signaalteller moet **positief** zijn. ⏳ (#14)
+
+---
+
+## 4. Elektronica op het chassis + vaste bekabeling ⏳ (#6, #22)
+
+**Doel:** alles vast en **gesoldeerd** — geen breadboard op een rijdende rover.
+
+1. **Sensordek / montage:** ⏳ nog te ontwerpen — hier komen de afmetingen, de
+   montagegaten en (later) de CAD-bestanden. (TODO)
+2. Elektronica met **M3-boutjes + nylon spacers** vastzetten. ⏳
+3. **Harness solderen:** alle verbindingen definitief, met de spanningsdelers op
+   de 5 V-signalen. ⚠️ Zie gotcha 23 — geen jumperwires op de rover (trillingen). ⏳ (#22)
+4. Kabelmanagement zodat niets de wielen raakt. ⏳
+
+---
+
+## 5. Kalibreren
+
+**Doel:** de sensoren kloppend maken voor dít bord en déze montage.
+
+1. **IMU** — 6-standen, `C` binnen 3 s na boot. ✅ (#12) — controle: vectorlengte
+   ~1,00 g en yaw-drift ~1°/min. Een nieuwe montage-oriëntatie → mapping
+   vastleggen. ⏳ (#13)
+2. **Accu-monitor** — deler 21:1, drempels (`BAT_LOW_WARNING`/`BAT_CRITICAL`)
+   verifiëren tegen de multimeter. ⏳ (#21)
+3. **Lijnsensoren** — drempel is op montagehoogte al gevalideerd (✅ #18), maar
+   **hercontroleer op de echte vloer** met de zwarte tape. ⏳
+
+---
+
+## 6. Firmware & ground station
+
+1. **Clonen:**
+   ```bash
+   git clone <deze-repo> && cd rover-drone/firmware
+   ```
+2. **Firmware bouwen + flashen:**
+   ```bash
+   pio run                       # bouwen
+   pio run -t upload             # flashen (pas bord-reset toe)
+   pio device monitor            # boot-log bekijken
+   ```
+   Optioneel, zonder hardware: `pio test -e native` (unit tests). ✅ (#24)
+3. **Ground station** (op je PC/Pi):
+   ```bash
+   cd groundstation
+   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+   ```
+4. **Zonder rover testen** (nagemaakte rover): ✅ (#25)
+   ```bash
+   python3 sim_rover.py &
+   python3 dashboard.py --ip 127.0.0.1 --port 8080 --pid-step 200
+   ```
+
+---
+
+## 7. Eerste rijtest ⏳ (#9)
+
+**Doel:** rijden via WiFi, dan de regelaars verifiëren.
+
+1. **WiFi:** verbind met **`Rover_AP`** / **`rover123`**; rover-IP **192.168.4.1**,
+   WebSocket **`ws://192.168.4.1/ws`**.
+2. **Rijden:**
+   ```bash
+   python3 ws_test.py --interactive          # WASD met het toetsenbord
+   ```
+3. **Dashboard:**
+   ```bash
+   python3 dashboard.py --pid-step 200       # stap + live grafiek
+   python3 dashboard.py --pid-ramp --headless
+   ```
+4. **Verifiëren:**
+   - [ ] Vooruit → `spd` is **positief**; achteruit negatief (#14)
+   - [ ] ~500 ms geen commando → rover **stopt** (veiligheidstimeout)
+   - [ ] Obstakel voor → niet meer vooruit; **wegrijden/wegdraaien** kan wél (#17)
+   - [ ] `M:2`/`E` wist de noodstop; daarna rijdt hij weer (#37)
+5. **PID tunen:** volg **[`pid_tuning.md`](pid_tuning.md)** met `--pid-ramp`. ⏳ (#15)
+
+---
+
+## 8. Veiligheid
+
+- **Noodstop:** de `BOOT`-knop (GPIO0) + software. De **harde** stop (motorspanning)
+  is nog een ✅-todo (#27) — tot die tijd: hou de rover vast of zet hem op blokken.
+- **Nooit USB + buck tegelijk** op de ESP32.
+- **Onbeschermde cellen:** nooit solderen; BMS verplicht; niet overladen/ontladen.
+- **Eerste tests op blokken** (wielen vrij), daarna pas op de grond.
+- Zet op de werkbank de **obstakel-rem uit** met `Z` (er staat altijd iets binnen 10 cm).
+
+### Seriële commando's (werkbank)
+
+Kleine letter = aan, hoofdletter = uit (geen toggle). Zie de README voor de
+volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
+`p` ramp · `s` stap 200 · `q` stop · `l`/`L` lijnsensoren · `i`/`o` IMU · `C` kalibreren.
+
+---
+
+## 9. Klaar-check ("Definition of Done")
+
+- [ ] Rover rijdt 5 m vooruit/achteruit en draait op zijn as (⏳)
+- [ ] Stopt < 0,5 s na loslaten / bij een obstakel (⏳)
+- [ ] Accu-monitor klopt met de multimeter (⏳)
+- [ ] Encoders: 28.800 ticks per 10 wielslagen (⏳)
+- [ ] Alles gesoldeerd, niets los op het chassis (⏳)
+- [ ] Firmware bouwt vanaf een verse clone (`pio run`) ✅
+
+---
+
+## 10. Hulp
+
+- **Wiring/pinout:** [`wiring.md`](wiring.md) · [`pinout_reference.md`](pinout_reference.md)
+- **PID tunen:** [`pid_tuning.md`](pid_tuning.md)
+- **Bordopdruk:** [`esp32_header_labels.md`](esp32_header_labels.md)
+- **Problemen:** de troubleshooting-tabel in de [README](../README.md#-troubleshooting)
+- **Openstaande taken:** de [issues](https://github.com/mrkwst/rover-drone-project/issues)

@@ -81,6 +81,9 @@ echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
 
 ## 🚀 Quick Start (wanneer hardware binnen is)
 
+> **Nieuw hier / zelf bouwen?** Volg de volledige **bouwgids: [docs/build.md](docs/build.md)**
+> (van onderdelen tot rijdende rover). Hieronder de korte commando's.
+
 ### 1. Firmware uploaden
 ```bash
 cd firmware
@@ -300,6 +303,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `docs/pid_tuning.md` - **PID tunen**: test-modi, simulatiemodus, procedure, telemetrie
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `docs/bom.md` - **Bestellijst**: leveranciers, links, prijzen + "wat niet werkte"
+- `docs/build.md` - **Bouwgids**: stap-voor-stap van onderdelen tot een rijdende rover
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - `setup()` + `loop()` + `core0_task()`
 - `firmware/src/state.h` - Gedeelde toestand tussen de modules

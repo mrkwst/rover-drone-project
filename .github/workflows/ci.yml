@@ -124,6 +124,7 @@ jobs:
             docs/pid_tuning.md \
             docs/bom.md \
             docs/bom.csv \
+            docs/build.md \
             docs/images/logo_mini.png \
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \
