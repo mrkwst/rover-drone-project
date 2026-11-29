@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""
+Live dashboard voor de ESP32 rover (issue #19).
+
+Toont setpoint vs gemeten snelheid, PWM, afstanden en accu — en schrijft alles
+weg naar CSV zodat je een testrun later kunt terugkijken.
+
+Gebruik:
+    # Alleen meekijken (read-only). Let op: de rover stopt de motoren na 500 ms
+    # zonder commando, dus om te RIJDEN gebruik je --pid-step/--pid-ramp.
+    python3 dashboard.py
+
+    # PID-test met live grafiek
+    python3 dashboard.py --pid-step 200
+    python3 dashboard.py --pid-ramp --seconds 15
+
+    # Op een Pi zonder scherm (SSH): geen GUI, wel CSV + statusregels
+    python3 dashboard.py --headless --pid-ramp
+
+Het CSV-bestand staat standaard in ./logs/ met een tijdstempel.
+"""
+
+import argparse
+import asyncio
+import csv
+import json
+import os
+import sys
+import threading
+import time
+from collections import deque
+from datetime import datetime
+
+ROVER_IP = "192.168.4.1"
+ROVER_PORT = 80
+WS_PATH = "/ws"
+
+# Velden uit de telemetrie die we bijhouden
+FIELDS = ["setL", "L", "setR", "R", "pwmL", "pwmR", "dF", "dR", "line", "bat"]
+
+
+# ==================== DATA ====================
+class Store:
+    """Thread-veilige opslag van de laatste telemetrie (WS-thread -> plot-thread)."""
+
+    def __init__(self, maxlen: int):
+        self.lock = threading.Lock()
+        self.maxlen = maxlen
+        self.reset()
+        self.stop = False
+
+    def reset(self):
+        self.t = deque(maxlen=self.maxlen)
+        self.d = {k: deque(maxlen=self.maxlen) for k in FIELDS}
+        self.last = {"mode": 0, "estop": False, "t": 0}
+        self.count = 0
+
+    def add(self, msg: str):
+        try:
+            d = json.loads(msg)
+        except (ValueError, TypeError):
+            return
+        s = d.get("spd") or {}
+        with self.lock:
+            self.t.append(d.get("t", 0) / 1000.0)
+            self.d["setL"].append(s.get("setL", 0))
+            self.d["L"].append(s.get("L", 0))
+            self.d["setR"].append(s.get("setR", 0))
+            self.d["R"].append(s.get("R", 0))
+            self.d["pwmL"].append(s.get("pwmL", 0))
+            self.d["pwmR"].append(s.get("pwmR", 0))
+            self.d["dF"].append(d.get("dF", -1))
+            self.d["dR"].append(d.get("dR", -1))
+            self.d["line"].append(d.get("line", 0.0))
+            self.d["bat"].append(d.get("bat", 0.0))
+            self.last = {"mode": d.get("mode", 0), "estop": d.get("estop", False),
+                         "t": d.get("t", 0)}
+            self.count += 1
+
+    def snapshot(self):
+        with self.lock:
+            return list(self.t), {k: list(v) for k, v in self.d.items()}, dict(self.last)
+
+
+# ==================== WEBSOCKET ====================
+async def recv_loop(ws, store, writer):
+    async for msg in ws:
+        store.add(msg)
+        if writer:
+            writer.row(msg)
+
+
+def build_cmd(step_mm_s, ramp: bool, estop_clear: bool = False) -> str:
+    cmd = {"T": 0, "S": 0, "M": 1}
+    if estop_clear:
+        cmd["M"] = 2
+    if ramp:
+        cmd["ramp"] = 1
+    if step_mm_s is not None:
+        cmd["step"] = int(step_mm_s)
+    return json.dumps(cmd)
+
+
+async def send_loop(ws, args, store):
+    """Stuurt de PID-test ~10 Hz (de rover stopt na 500 ms zonder commando)."""
+    if args.pid_step is None and not args.pid_ramp:
+        return                      # read-only meekijken
+    await ws.send(build_cmd(None, False, estop_clear=True))
+    await asyncio.sleep(0.2)
+    print(f"▶ PID-test gestart (max {args.seconds:.0f} s)")
+    t0 = time.time()
+    while time.time() - t0 < args.seconds and not store.stop:
+        await ws.send(build_cmd(args.pid_step, args.pid_ramp))
+        await asyncio.sleep(0.1)
+    await ws.send(build_cmd(0, False))          # stoppen
+    await ws.send(build_cmd(None, False, estop_clear=True))
+    print("■ PID-test gestopt")
+
+
+async def ws_main(store, args, writer):
+    import websockets
+    url = f"ws://{args.ip}:{args.port}{WS_PATH}"
+    while not store.stop:
+        try:
+            async with websockets.connect(url) as ws:
+                print(f"✅ Verbonden met {url}")
+                await asyncio.gather(recv_loop(ws, store, writer),
+                                     send_loop(ws, args, store))
+        except Exception as e:              # noqa: BLE001 - alles mag opnieuw
+            if store.stop:
+                break
+            print(f"⚠️ Verbinding weg ({e}) — opnieuw in 2 s")
+            await asyncio.sleep(2)
+
+
+def ws_thread(store, args, writer):
+    try:
+        asyncio.run(ws_main(store, args, writer))
+    except KeyboardInterrupt:
+        pass
+
+
+# ==================== CSV ====================
+class CsvWriter:
+    def __init__(self, path: str):
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        self.f = open(path, "w", newline="")
+        self.w = csv.writer(self.f)
+        self.w.writerow(["t"] + FIELDS + ["mode", "estop"])
+        self.rows = 0
+
+    def row(self, msg: str):
+        try:
+            d = json.loads(msg)
+        except (ValueError, TypeError):
+            return
+        s = d.get("spd") or {}
+        self.w.writerow([round(d.get("t", 0) / 1000.0, 3)]
+                        + [s.get(k, 0) for k in ("setL", "L", "setR", "R", "pwmL", "pwmR")]
+                        + [d.get("dF", -1), d.get("dR", -1), d.get("line", 0.0), d.get("bat", 0.0)]
+                        + [d.get("mode", 0), int(bool(d.get("estop", False)))])
+        self.rows += 1
+        self.f.flush()          # zodat je tijdens de run kunt meekijken
+
+    def close(self):
+        self.f.close()
+
+
+# ==================== WEERGAVE ====================
+def status_line(last, d, t_end, window):
+    mode = "AUTO" if last["mode"] == 1 else "MAN"
+    es = "ESTOP!" if last["estop"] else "ok"
+    return (f"t={t_end:8.2f}s  {mode:4} {es:7} "
+            f"| set {d['setL'][-1] if d['setL'] else 0:4}/{d['setR'][-1] if d['setR'] else 0:4}"
+            f"  meet {d['L'][-1] if d['L'] else 0:4}/{d['R'][-1] if d['R'] else 0:4} mm/s"
+            f"  pwm {d['pwmL'][-1] if d['pwmL'] else 0:4}/{d['pwmR'][-1] if d['pwmR'] else 0:4}"
+            f"  dF {d['dF'][-1] if d['dF'] else -1:3} dR {d['dR'][-1] if d['dR'] else -1:3} cm"
+            f"  line {d['line'][-1] if d['line'] else 0:+.2f}  bat {d['bat'][-1] if d['bat'] else 0:.1f} V")
+
+
+def run_headless(store, args):
+    print("Headless modus — status elke seconde, CSV wordt weggeschreven. Ctrl+C stopt.\n")
+    t_start = time.time()
+    try:
+        while not store.stop:
+            time.sleep(1.0)
+            if args.duration and (time.time() - t_start) >= args.duration:
+                break
+            t, d, last = store.snapshot()
+            if not t:
+                continue
+            print(status_line(last, d, t[-1], args.window))
+    except KeyboardInterrupt:
+        pass
+    store.stop = True
+
+
+def run_plot(store, args):
+    import matplotlib
+    # Betrouwbaarder dan naar DISPLAY kijken: matplotlib kiest zelf Agg als er
+    # geen bruikbare GUI is. Met Agg kun je geen venster tonen.
+    if matplotlib.get_backend().lower() == "agg":
+        print("⚠️ Geen interactieve grafiek-backend (Agg) beschikbaar.")
+        print("   Val terug op headless. Tip: gebruik een scherm, of --headless.")
+        return run_headless(store, args)
+
+    import matplotlib.pyplot as plt
+    from matplotlib.animation import FuncAnimation
+
+    # Zorg dat het grafiekvenster de stop kan doorgeven
+    plt.rcParams["toolbar"] = "None"
+    fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, figsize=(11, 7.5))
+    fig.suptitle("ESP32 Rover — live (issue #19)")
+
+    t_start = time.time()
+
+    def update(_frame):
+        if args.duration and (time.time() - t_start) >= args.duration:
+            plt.close(fig)
+            return
+        t, d, last = store.snapshot()
+        if not t:
+            return
+        t_end = t[-1]
+        t0 = t_end - args.window
+
+        ax1.clear(); ax2.clear(); ax3.clear()
+        ax1.axhline(0, color="#888", lw=0.6)
+        ax1.plot(t, d["setL"], "--", color="#1f77b4", lw=1.2, label="set L")
+        ax1.plot(t, d["L"], "-", color="#1f77b4", lw=1.8, label="L")
+        ax1.plot(t, d["setR"], "--", color="#d62728", lw=1.2, label="set R")
+        ax1.plot(t, d["R"], "-", color="#d62728", lw=1.8, label="R")
+        ax1.set_ylabel("snelheid [mm/s]")
+        ax1.legend(loc="upper left", ncol=4, fontsize=8)
+        ax1.grid(alpha=0.3)
+
+        ax2.axhline(0, color="#888", lw=0.6)
+        ax2.plot(t, d["pwmL"], color="#1f77b4", lw=1.2, label="pwm L")
+        ax2.plot(t, d["pwmR"], color="#d62728", lw=1.2, label="pwm R")
+        ax2.set_ylabel("PWM [-]")
+        ax2.legend(loc="upper left", ncol=2, fontsize=8)
+        ax2.grid(alpha=0.3)
+
+        ax3.plot(t, d["dF"], color="#2ca02c", lw=1.2, label="dF")
+        ax3.plot(t, d["dR"], color="#ff7f0e", lw=1.2, label="dR")
+        ax3.set_ylabel("afstand [cm]")
+        ax3.set_xlabel("tijd [s]")
+        ax3.legend(loc="upper left", ncol=2, fontsize=8)
+        ax3.grid(alpha=0.3)
+
+        es = "  ⛔ ESTOP" if last["estop"] else ""
+        mode = "AUTO" if last["mode"] == 1 else "MAN"
+        fig.suptitle(f"ESP32 Rover — {mode}{es}   |   {status_line(last, d, t_end, args.window)}",
+                     fontsize=9)
+        for ax in (ax1, ax2, ax3):
+            ax.set_xlim(t0, t_end)
+
+    ani = FuncAnimation(fig, update, interval=args.interval, cache_frame_data=False)
+    # ani moet blijven leven
+    fig._ani = ani
+    try:
+        plt.show()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        store.stop = True
+        try:
+            plt.close(fig)
+        except Exception:
+            pass
+
+
+# ==================== MAIN ====================
+def main():
+    ap = argparse.ArgumentParser(description="Live dashboard voor de ESP32 rover (#19)")
+    ap.add_argument("--ip", default=ROVER_IP, help=f"Rover IP (default: {ROVER_IP})")
+    ap.add_argument("--port", type=int, default=ROVER_PORT, help=f"Poort (default: {ROVER_PORT})")
+    ap.add_argument("--pid-step", type=int, metavar="MM_S",
+                    help="Stuur een PID-stap naar MM_S mm/s (roept de test ook aan)")
+    ap.add_argument("--pid-ramp", action="store_true",
+                    help="Stuur een PID-ramp (0 -> max)")
+    ap.add_argument("--seconds", type=float, default=30.0,
+                    help="Duur van de PID-test in seconden (default: 30)")
+    ap.add_argument("--window", type=float, default=30.0,
+                    help="Tijdsvenster van de grafiek in seconden (default: 30)")
+    ap.add_argument("--interval", type=int, default=200,
+                    help="Verversingsinterval van de grafiek in ms (default: 200)")
+    ap.add_argument("--csv", metavar="FILE", help="CSV-bestand (default: logs/<tijdstempel>.csv)")
+    ap.add_argument("--headless", action="store_true",
+                    help="Geen GUI: alleen statusregels + CSV (voor SSH/Pi zonder scherm)")
+    ap.add_argument("--duration", type=float, default=0.0,
+                    help="Stop automatisch na N seconden (0 = tot Ctrl+C)")
+    args = ap.parse_args()
+
+    csv_path = args.csv or os.path.join(
+        "logs", f"run_{datetime.now().strftime('%Y%m%d_%H%M%S')}.csv")
+    writer = CsvWriter(csv_path)
+
+    store = Store(maxlen=int(args.window * 60) + 60)   # ruim genoeg voor het venster
+    th = threading.Thread(target=ws_thread, args=(store, args, writer), daemon=True)
+    th.start()
+
+    print(f"💾 CSV: {csv_path}")
+    try:
+        if args.headless:
+            run_headless(store, args)
+        else:
+            run_plot(store, args)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        store.stop = True
+        time.sleep(0.3)
+        writer.close()
+        print(f"\n💾 {writer.rows} samples weggeschreven naar {csv_path}")
+
+
+if __name__ == "__main__":
+    main()

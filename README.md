@@ -46,8 +46,17 @@ pio device monitor
 ```bash
 cd groundstation
 pip install -r requirements.txt
-python3 ws_test.py --interactive
+python3 ws_test.py --interactive        # rijden met toetsenbord
 ```
+
+### 2b. Live dashboard (grafieken + CSV)
+```bash
+python3 dashboard.py                    # meekijken (read-only)
+python3 dashboard.py --pid-step 200     # PID-stap + live grafiek
+python3 dashboard.py --pid-ramp --headless   # op een Pi zonder scherm
+```
+Toont setpoint vs gemeten snelheid, PWM, afstanden en accu; schrijft alles naar
+`groundstation/logs/*.csv`. Zie `docs/pid_tuning.md`.
 
 ### 3. WiFi verbinden
 - Telefoon/laptop/pi connecten met: **Rover_AP** / **rover123**
@@ -66,7 +75,8 @@ rover-drone/
 │       └── pinout.h         # Alle pin definities
 ├── groundstation/           # Raspberry Pi / PC software
 │   ├── requirements.txt     # Python dependencies
-│   └── ws_test.py          # WebSocket test client
+│   ├── ws_test.py          # WebSocket test client (rijden + PID-tests)
+│   └── dashboard.py        # Live grafieken + CSV-log (issue #19)
 ├── docs/
 │   ├── wiring.md           # Complete wiring diagram + pinout
 │   └── pinout_reference.md # Printbare A6 referentiekaart
@@ -186,7 +196,8 @@ rover-drone/
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken
-- `groundstation/ws_test.py` - Test client met joystick support
+- `groundstation/ws_test.py` - Test client met joystick support + PID-tests
+- `groundstation/dashboard.py` - Live dashboard (grafieken + CSV-log)
 
 ---
 
