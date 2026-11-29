@@ -313,6 +313,7 @@ async def pid_test(ws, step_mm_s: Optional[int] = None, ramp: bool = False,
     rows = []
     t0 = time.time()
     last_send = 0.0
+    last_print = -1.0
     while time.time() - t0 < seconds:
         now = time.time() - t0
         if now - last_send > 0.1:              # ~10 Hz commando herhalen
@@ -323,12 +324,19 @@ async def pid_test(ws, step_mm_s: Optional[int] = None, ramp: bool = False,
         except asyncio.TimeoutError:
             continue
         d = parse_telemetry(msg)
+        if not isinstance(d, dict) or "spd" not in d:
+            continue                            # begroeting of ander bericht
         s = d.get("spd", {}) or {}
         row = [round(now, 2), s.get("setL", 0), s.get("L", 0),
                s.get("setR", 0), s.get("R", 0),
                s.get("pwmL", 0), s.get("pwmR", 0)]
         rows.append(row)
-        print(f"{row[0]:6.2f} {row[1]:6} {row[2]:6} {row[3]:6} {row[4]:6} {row[5]:6} {row[6]:6}")
+        # De rover stuurt 50 Hz; op het scherm is 10 Hz ruim genoeg (de CSV
+        # krijgt wel alles).
+        if now - last_print >= 0.1:
+            last_print = now
+            print(f"{row[0]:6.2f} {row[1]:6} {row[2]:6} {row[3]:6} {row[4]:6} "
+                  f"{row[5]:6} {row[6]:6}")
 
     await ws.send(make_command(0, 0, 1, step=0))   # stoppen
     await ws.send(make_command(0, 0, 2))           # noodstop wissen (motoren uit)
@@ -372,40 +380,89 @@ async def main():
     args = parser.parse_args()
     
     ws_url = f"ws://{args.ip}:{args.port}{WS_PATH}"
-    print(f"🔌 Connecting to {ws_url}...")
-    
-    try:
-        async with websockets.connect(ws_url) as ws:
-            print("✅ Connected!")
-            
-            # Wacht op eerste telemetrie
+    attempt = 0
+
+    while True:
+        attempt += 1
+        try:
+            print(f"🔌 Verbinden met {ws_url}  (poging {attempt})...")
+            async with websockets.connect(ws_url) as ws:
+                print("✅ Verbonden!")
+                attempt = 0
+                stop_evt = asyncio.Event()
+                hb = asyncio.create_task(heartbeat(ws, stop_evt))
+                try:
+                    # Het eerste bericht is de begroeting van de rover (#20),
+                    # daarna komt de telemetrie.
+                    try:
+                        first = await asyncio.wait_for(ws.recv(), timeout=5.0)
+                        d = parse_telemetry(first)
+                        if isinstance(d, dict) and d.get("hello"):
+                            print(f"👋 rover: noodstop={d.get('estop')}  sim={d.get('sim')}  "
+                                  f"uptime={d.get('up')}s")
+                            if d.get("estop"):
+                                print("   ⚠️ de rover staat op NOODSTOP - wissen is een bewuste "
+                                      "handeling (in interactive: 'c', of M=2)")
+                        else:
+                            print(f"📥 eerste bericht: {first[:100]}...")
+                    except asyncio.TimeoutError:
+                        print("⚠️ geen eerste bericht ontvangen")
+
+                    await run_session(ws, args)
+                finally:
+                    stop_evt.set()
+                    hb.cancel()
+                return                      # sessie netjes afgelopen -> stoppen
+
+        except KeyboardInterrupt:
+            print("\n👋 gestopt door gebruiker")
+            return
+        except Exception as e:
+            if attempt == 1 and "refused" in str(e).lower():
+                print(f"❌ Verbinding geweigerd. Draait het AP op {args.ip}?")
+                print("   Check: WiFi verbinden met 'Rover_AP' / 'rover123'")
+            delay = min(2 ** min(attempt, 4), 15)      # 2s, 4s, 8s, 15s, 15s...
+            print(f"⚠️ verbinding weg ({e}) - opnieuw in {delay}s  (Ctrl+C stopt)")
             try:
-                msg = await asyncio.wait_for(ws.recv(), timeout=5.0)
-                print(f"📥 First message: {msg[:100]}...")
-            except asyncio.TimeoutError:
-                print("⚠️ No initial telemetry received")
-            
-            if args.pid_step is not None or args.pid_ramp:
-                await pid_test(ws, step_mm_s=args.pid_step, ramp=args.pid_ramp,
-                               seconds=args.seconds, csv_path=args.csv)
-            elif args.auto:
-                await test_basic_movement(ws)
-                await test_speed_ramp(ws)
-                await test_steering(ws)
-                await test_mode_switch(ws)
-            elif args.joystick:
-                await joystick_control(ws)
-            elif args.interactive:
-                await interactive_control(ws)
-            else:
-                # Default: interactive
-                await interactive_control(ws)
-                
-    except ConnectionRefusedError:
-        print(f"❌ Connection refused. Is rover AP running at {args.ip}?")
-        print(f"   Check: WiFi connect to 'Rover_AP' password 'rover123'")
-    except Exception as e:
-        print(f"❌ Error: {e}")
+                await asyncio.sleep(delay)
+            except KeyboardInterrupt:
+                print("\n👋 gestopt door gebruiker")
+                return
+
+
+async def run_session(ws, args):
+    """Eén verbindingssessie: kies de modus en voer hem uit."""
+    if args.pid_step is not None or args.pid_ramp:
+        await pid_test(ws, step_mm_s=args.pid_step, ramp=args.pid_ramp,
+                       seconds=args.seconds, csv_path=args.csv)
+    elif args.auto:
+        await test_basic_movement(ws)
+        await test_speed_ramp(ws)
+        await test_steering(ws)
+        await test_mode_switch(ws)
+    elif args.joystick:
+        await joystick_control(ws)
+    elif args.interactive:
+        await interactive_control(ws)
+    else:
+        await interactive_control(ws)      # default
+
+
+async def heartbeat(ws, stop_evt):
+    """Stuurt {"hb":1} zodat NAT/proxies de verbinding niet stil sluiten.
+
+    Let op: dit ververst in de firmware BEWUST NIET de motortimeout - een client
+    kan de rover dus niet laten doorrijden met alleen hartslagen (#20).
+    """
+    while not stop_evt.is_set():
+        try:
+            await ws.send(json.dumps({"hb": 1}))
+        except Exception:
+            return
+        try:
+            await asyncio.wait_for(stop_evt.wait(), timeout=1.0)
+        except asyncio.TimeoutError:
+            pass
 
 if __name__ == "__main__":
     try:

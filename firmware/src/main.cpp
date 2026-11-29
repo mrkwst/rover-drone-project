@@ -134,7 +134,8 @@ struct Command {
   uint32_t timestamp = 0;
 } cmd;
 
-bool ws_connected = false;
+// Verbonden clients: ws.count() (issue #20). Geen losse bool meer - bij
+// meerdere clients moet één die wegvalt de rover niet stilzetten.
 uint32_t last_telemetry_ms = 0;
 uint32_t last_ws_heartbeat_ms = 0;
 
@@ -901,15 +902,33 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
                  AwsEventType type, void *arg, uint8_t *data, size_t len) {
   switch (type) {
     case WS_EVT_CONNECT:
-      ws_connected = true;
-      Serial.printf("WS Client #%lu connected from %s\n", client->id(), client->remoteIP().toString().c_str());
+      Serial.printf("WS Client #%lu connected from %s  (clients: %u)\n",
+                    client->id(), client->remoteIP().toString().c_str(),
+                    (unsigned)ws.count());
+      // Begroeting naar DEZE client. De ground station ziet zo meteen of hij
+      // eerst de noodstop moet wissen - we wissen hem bewust NIET automatisch
+      // (veiligheid: wegrijden moet een bewuste handeling blijven).
+      {
+        JsonDocument hello;
+        hello["hello"] = 1;
+        hello["estop"] = emergency_stop;
+        hello["sim"]   = sim_enabled;
+        hello["up"]    = millis() / 1000;
+        String out;
+        serializeJson(hello, out);
+        client->text(out);
+      }
       break;
     case WS_EVT_DISCONNECT:
-      ws_connected = false;
-      Serial.printf("WS Client #%lu disconnected\n", client->id());
-      // Safety: emergency stop on disconnect
-      motor_enable(false);
-      emergency_stop = true;
+      Serial.printf("WS Client #%lu disconnected  (clients: %u)\n",
+                    client->id(), (unsigned)ws.count());
+      // Veiligheid: stop de motoren als de LAATSTE client weg is. Bij meerdere
+      // clients mag het weggaan van één niet de hele rover stilzetten (#20).
+      if (ws.count() == 0) {
+        motor_enable(false);
+        emergency_stop = true;
+        Serial.println("SAFETY: laatste client weg - motoren uit + noodstop");
+      }
       break;
     case WS_EVT_DATA:
       if (len > 0) {
@@ -938,6 +957,14 @@ void handle_ws_command(const char* json_str) {
   bool estop_clear = doc["E"] | false;
   cmd.timestamp = doc["t"] | millis();
   
+  // ---- Hartslag van de client (issue #20) ----
+  // Houdt de verbinding levend (bv. door NAT/proxies), maar ververst BEWUST
+  // NIET last_cmd_ms: anders zou een client de motoren kunnen laten doorlopen
+  // zonder rijcommando's. De veiligheids-timeout van 500 ms blijft dus werken.
+  if (doc["hb"].is<int>() || doc["hb"].is<bool>()) {
+    return;
+  }
+
   last_cmd_ms = millis();
 
   // ---- Obstakel-rem aan/uit (issue #17) ----
@@ -1012,10 +1039,12 @@ void handle_ws_command(const char* json_str) {
 
 // ==================== TELEMETRY ====================
 void send_telemetry() {
-  if (!ws_connected) return;
+  if (ws.count() == 0) return;      // niemand verbonden -> niet serialiseren
   
   JsonDocument doc;
   doc["t"] = millis();
+  doc["up"] = millis() / 1000;      // uptime in s (#20)
+  doc["cl"] = ws.count();           // aantal verbonden clients (#20)
   doc["dF"] = sensors.dist_front;
   doc["dR"] = sensors.dist_rear;
   doc["bat"] = round(sensors.bat_voltage * 10) / 10.0;

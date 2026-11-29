@@ -130,12 +130,27 @@ SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
-Pi → Rover (10-50Hz):        Rover → Pi (50-100Hz):
-{"T":100,"S":0,"M":0}        {"t":12345,"dF":45,"dR":120,
-  T: throttle -100..100        "bat":11.3,"imu":{"r":1,"p":-2},
-  S: steer -100..100           "enc":{"L":450,"R":448},
-  M: mode 0=man/1=auto/2=clr   "line":0.0,"mode":0,"estop":false}
-  E: estop_clear (optioneel)
+Bij verbinden stuurt de rover EERST een begroeting:
+  {"hello":1,"estop":false,"sim":false,"up":42}    up = uptime in s
+
+Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
+{"T":100,"S":0,"M":0}             {"t":12345,"up":42,"cl":1,
+  T: throttle -100..100             "dF":45,"dR":120,"bat":11.3,
+  S: steer -100..100                "imu":{"r":1,"p":-2,"y":0},
+  M: mode 0=man/1=auto/2=wis estop  "enc":{"L":450,"R":448},
+  E: true = estop wissen            "spd":{"L":450,"R":448,
+  hb: 1 = hartslag (houdt de           "setL":450,"setR":450,
+      verbinding levend, maar          "pwmL":0,"pwmR":0,
+      ververst NIET de                 "outL":500,"outR":500},
+      motortimeout)                 "line":0.0,"mode":0,"estop":false,
+  ramp:1   = PID-ramp test          "sim":false,
+  step:N   = PID-stap N mm/s        "obst":{"F":false,"R":false,"on":true}}
+  sim:0|1  = simulatiemodus
+  obst:0|1 = obstakel-rem aan/uit
+
+  cl = aantal verbonden clients (#20)
+  pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop)
+  outL/R = wat de PID WIL doen (gebruik dit bij het tunen)
 
 WiFi AP: Rover_AP / rover123  IP: 192.168.4.1  WS: ws://192.168.4.1:80/ws
 

@@ -227,7 +227,7 @@ rover-drone/
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken
-- `groundstation/ws_test.py` - Test client met joystick support + PID-tests
+- `groundstation/ws_test.py` - Test client met joystick support + PID-tests + auto-herverbinden
 - `groundstation/dashboard.py` - Live dashboard (grafieken + CSV-log)
 
 ---
@@ -242,6 +242,8 @@ rover-drone/
 | ESP32 niet herkend (geen `/dev/ttyUSB`) | CH340 op de **USB 1.1-controller** van een VM | VM op **USB 3.0/3.1** zetten; de CH340 komt dan op xHCI. Zie plan §2F |
 | Netwerk verdwijnt uit de lijst zodra je verbindt | Normaal gedrag van je OS | Je zit erop — het staat dan bij "verbonden"/"huidige verbinding" |
 | Geen WiFi AP | Voeding instabiel | Buck converter checken, 5 V nameten (MP1584: 5,06 V) |
+| Ground station herstarten → rover staat op noodstop | **Bewust**: als de **laatste** client wegvalt stoppen de motoren en gaat de noodstop aan (veiligheid). Wissen blijft een bewuste handeling (`c` in de client, of `M=2`). De client verbindt nu zelf opnieuw (backoff 1-15 s) en stuurt een hartslag (`hb`) |
+| Meerdere ground stations tegelijk | Werkt: de rover telt de clients (`cl` in de telemetrie) en stopt pas als de **laatste** weg is |
 | Motor draait niet | STBY laag, PWM 0, VM geen spanning | `digitalWrite(STBY,HIGH)`, buck→VM check |
 | Encoder telt niet / dubbel | Pull-up ontbreekt, 1k/2k deler vergeten, beide kanalen geteld | `INPUT_PULLUP`, deler op 14/26, alleen kanaal A tellen |
 | Encoder telt half/onregelmatig | Magneet niet goed op de as, luchtspleet te groot | Magneet opnieuw persen, printje dichter bij de as |
