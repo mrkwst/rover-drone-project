@@ -16,14 +16,15 @@ pio run
 # Native unit tests (pure logica, geen hardware nodig)
 pio test -e native
 
-# Test ground station (syntax)
+# Test ground station (syntax + tests tegen de nep-rover)
 cd ../groundstation
-python3 -m py_compile ws_test.py dashboard.py
+python3 -m py_compile ws_test.py dashboard.py sim_rover.py
+python3 -m pytest -q
 ```
 
 > De repo staat op `mrkwst/rover-drone-project`. De CI draait bij elke push:
 > firmware bouwen, `pio check`, de native unit-tests (`pio test -e native`),
-> de Python-syntax en een bestanden-check.
+> de Python-syntax + `pytest` (tegen de nep-rover) en een bestanden-check.
 
 ## Commit Convention
 
@@ -120,7 +121,8 @@ cd firmware && pio run
 cd firmware && pio test -e native
 
 # Ground station
-cd groundstation && python3 -m py_compile ws_test.py dashboard.py
+cd groundstation && python3 -m py_compile ws_test.py dashboard.py sim_rover.py
+cd groundstation && python3 -m pytest -q       # tests tegen de nep-rover (#25)
 
 # Docs check
 ls README.md docs/wiring.md docs/pinout_reference.md

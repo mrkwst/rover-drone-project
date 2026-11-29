@@ -80,7 +80,7 @@ jobs:
         run: pio test -e native
 
   groundstation-test:
-    name: Ground Station Syntax Check
+    name: Ground Station Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -99,7 +99,11 @@ jobs:
 
       - name: Syntax check
         working-directory: ./groundstation
-        run: python -m py_compile ws_test.py dashboard.py
+        run: python -m py_compile ws_test.py dashboard.py sim_rover.py
+
+      - name: Run pytest (sim_rover + dashboard)
+        working-directory: ./groundstation
+        run: python -m pytest -q
 
   docs-check:
     name: Documentation Check
@@ -128,6 +132,10 @@ jobs:
             firmware/test/test_control_logic/test_main.cpp \
             groundstation/ws_test.py \
             groundstation/dashboard.py \
+            groundstation/sim_rover.py \
+            groundstation/pytest.ini \
+            groundstation/tests/test_sim_rover.py \
+            groundstation/tests/test_dashboard.py \
             groundstation/requirements.txt ; do
             test -f "$f" || { echo "ONTBREEKT: $f"; exit 1; }
           done

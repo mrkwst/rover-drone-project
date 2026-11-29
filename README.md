@@ -113,7 +113,9 @@ rover-drone/
 ├── groundstation/           # Raspberry Pi / PC software
 │   ├── requirements.txt     # Python dependencies
 │   ├── ws_test.py          # WebSocket test client (rijden + PID-tests)
-│   └── dashboard.py        # Live grafieken + CSV-log (issue #19)
+│   ├── dashboard.py        # Live grafieken + CSV-log (issue #19)
+│   ├── sim_rover.py        # Nagebootste rover — testen zonder ESP32 (#25)
+│   └── tests/              # pytest smoke-tests (sim_rover + dashboard)
 ├── docs/
 │   ├── wiring.md               # Complete wiring diagram + pinout + gotchas
 │   ├── pinout_reference.md     # Printbare A6 referentiekaart + protocol
@@ -200,6 +202,11 @@ rover-drone/
 > is native getest: **`cd firmware && pio test -e native`**. Dit draait in CI en
 > werkt zonder Romi of accu.
 
+> **Ground station zonder rover:** start `python groundstation/sim_rover.py` en richt
+> het dashboard erop: `python dashboard.py --ip 127.0.0.1 --port 8080 --pid-step 200`.
+> De nep-rover bootst het hele WebSocket-protocol na (issue #25) — handig zolang de
+> Romi onderweg is, en de basis van de CI-tests.
+
 ---
 
 ## 📡 Communicatie Protocol
@@ -257,6 +264,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `firmware/src/control_logic.h` - Pure regel-logica, native getest (`pio test -e native`)
 - `groundstation/ws_test.py` - Test client met joystick support + PID-tests + auto-herverbinden
 - `groundstation/dashboard.py` - Live dashboard (grafieken + CSV-log)
+- `groundstation/sim_rover.py` - Nagebootste rover: testen zonder ESP32 (issue #25)
 
 ---
 
