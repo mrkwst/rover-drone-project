@@ -189,6 +189,17 @@ void apply_pid_output() {
 }
 
 // ==================== ULTRASONIC ====================
+// Mediaan van 3: onderdrukt losse uitschieters van de HC-SR04.
+// De sensor meet stabiel (bijv. 11-12cm) maar geeft af en toe een valse echo
+// van 2-3cm of 20cm+. Zonder filter kantelt zo'n losse waarde de noodstop.
+// Een timeout (-1) telt gewoon mee: 2 van 3 timeouts komen er dus wél door.
+int median3(int a, int b, int c) {
+  if (a > b) { int t = a; a = b; b = t; }
+  if (b > c) { int t = b; b = c; c = t; }
+  if (a > b) { int t = a; a = b; b = t; }
+  return b;
+}
+
 int read_ultrasonic(int trig_pin, int echo_pin) {
   digitalWrite(trig_pin, LOW);
   delayMicroseconds(2);
@@ -336,14 +347,23 @@ void safety_check() {
     // Alleen waarschuwing via telemetrie
   }
 
-  // 3. Ultrasonic noodstop (te dichtbij) - ook alleen bij de overgang loggen
-  static bool front_close = false;
-  bool front_close_now = (sensors.dist_front > 0 && sensors.dist_front < 10);
-  if (front_close_now && !front_close) {
-    Serial.println("SAFETY: Front obstacle < 10cm");
-    // Optioneel: motor_enable(false);
+  // 3. Ultrasonic noodstop (te dichtbij) - met HYSTERESE
+  //    Trigger onder US_STOP_CM, pas vrijgeven boven US_RELEASE_CM.
+  //    Zonder hysterese flikkert de log zodra de afstand op de grens staat
+  //    (9, 10, 10, 9, ...): elke keer dat hij de drempel raakt triggert hij opnieuw.
+  //    Bij een timeout (-1) houden we de vorige toestand vast: fail-safe.
+  static bool front_blocked = false;
+  if (sensors.dist_front > 0) {
+    if (!front_blocked && sensors.dist_front < US_STOP_CM) {
+      Serial.printf("SAFETY: Front obstacle %dcm (< %dcm)\n",
+                    sensors.dist_front, US_STOP_CM);
+      front_blocked = true;
+    } else if (front_blocked && sensors.dist_front > US_RELEASE_CM) {
+      Serial.printf("SAFETY: Front clear %dcm (> %dcm)\n",
+                    sensors.dist_front, US_RELEASE_CM);
+      front_blocked = false;
+    }
   }
-  front_close = front_close_now;
   
   // 4. Emergency stop pin wordt in core0_task gecheckt (1kHz)
 }
@@ -463,8 +483,16 @@ void core0_task(void *pvParameters) {
     static uint32_t sensor_counter = 0;
     if (++sensor_counter >= 10) {  // elke 10ms = 100Hz
       sensor_counter = 0;
-      sensors.dist_front = read_ultrasonic(PIN_US_FRONT_TRIG, PIN_US_FRONT_ECHO);
-      sensors.dist_rear = read_ultrasonic(PIN_US_REAR_TRIG, PIN_US_REAR_ECHO);
+      // Mediaan van 3 onderdrukt losse valse echo's (zie median3)
+      static int fbuf[3] = {-1, -1, -1};
+      static int rbuf[3] = {-1, -1, -1};
+      fbuf[0] = fbuf[1]; fbuf[1] = fbuf[2];
+      fbuf[2] = read_ultrasonic(PIN_US_FRONT_TRIG, PIN_US_FRONT_ECHO);
+      rbuf[0] = rbuf[1]; rbuf[1] = rbuf[2];
+      rbuf[2] = read_ultrasonic(PIN_US_REAR_TRIG, PIN_US_REAR_ECHO);
+      sensors.dist_front = median3(fbuf[0], fbuf[1], fbuf[2]);
+      sensors.dist_rear  = median3(rbuf[0], rbuf[1], rbuf[2]);
+
       read_line_sensors();
       read_mpu6050();
       

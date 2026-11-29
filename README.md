@@ -205,7 +205,8 @@ rover-drone/
 | **Beide HC-SR04's TIMEOUT** | **VCC op 3,3 V i.p.v. 5 V** — dan wordt het knooppunt 2,2 V en dat is onder de 2,5 V-drempel van de ESP32. Zet VCC op `VN` (VIN) |
 | HC-SR04 TIMEOUT, VCC = 5 V | 1 kΩ en 2 kΩ omgewisseld (knooppunt 1,67 V) of Echo-draad niet op de deler |
 | ROM-banner (`ets Jul 29…`) verdwenen uit de bootlog | **Normaal** — GPIO 15 (achter-Echo) is laag bij boot. Onze eigen output blijft werken |
-| `SAFETY: Front obstacle` herhaalt zich | Afstand zit precies op de 10 cm-grens en flikkert heen en weer (9, 10, 10, 9). Hysterese toevoegen (10 cm trigger / 15 cm release) |
+| Afstand springt tussen 2 en 20 cm | **Valse echo's** van de HC-SR04 (losse uitschieters). Opgelost met `median3()` — mediaan over 3 metingen |
+| `SAFETY: Front obstacle` herhaalt zich | **Opgelost**: hysterese (10 cm trigger / 15 cm release) + mediaanfilter. Zonder dat kantelt elke losse uitschieter de noodstop |
 | MPU6050 niet gevonden | I²C adres, verkeerde Wire | `Wire1.begin(16,17)`, I2C scanner draaien |
 | Yaw loopt weg bij stilstand | Ongekalibreerde **gyro-offset** (~−8,7 °/s op deze module) | Kalibreren — zie `docs/wiring.md` → MPU6050 kalibratie |
 | Roll/pitch staan er een paar graden naast | **Accel-offsets** (vectorlengte 0,85 g i.p.v. 1,00 g) | Idem — accel-offsets bepalen |

@@ -274,6 +274,27 @@ verzwakt alleen te veel, omdat de ingangsspanning al te laag was.
 > sensor niets ziet. Er is geen vrije pin meer om naar uit te wijken (alleen
 > RX0/TX0 zijn over), dus we accepteren dit en documenteren het.
 
+### ⚠️ Valse echo's — opgelost met een mediaanfilter
+
+Tijdens de eerste meting met de rover-firmware bleek de HC-SR04 **af en toe een
+losse uitschieter** te geven:
+
+```
+dF = 11, 12, 11, 12, ...   ← stabiel
+dF = 2 of 20                ← 1-2% van de metingen, volledig fout
+```
+
+Eén zo'n waarde was genoeg om de obstakel-noodstop te laten omklappen — vandaar
+de flikkerende `SAFETY`-regels. De afstand zelf was nooit het probleem.
+
+**Oplossing:** `median3()` in `main.cpp` — mediaan over de laatste 3 metingen.
+Een losse uitschieter verdwijnt, en 2 van 3 timeouts komen er nog steeds door
+(dus een echt kapotte sensor wordt niet gemaskeerd).
+
+**En hysterese** op de noodstop: trigger onder **10 cm**, pas vrijgeven boven
+**15 cm**. Zonder hysterese flikkert de melding zodra de afstand op de grens
+staat.
+
 ---
 
 ## 🔋 Accu, BMS en laden — **de cellen zijn ONBESCHERMD**

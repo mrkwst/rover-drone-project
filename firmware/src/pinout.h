@@ -71,6 +71,13 @@
 #define US_TIMEOUT_US       30000  // 30ms timeout (~5m max)
 #define US_MAX_DIST_CM      400    // Max afstand in cm
 
+// Obstakel-noodstop met HYSTERESE.
+// Zonder hysterese flikkert de log zodra de afstand op de grens staat
+// (9, 10, 10, 9, ...): elke keer dat hij de drempel raakt triggert hij opnieuw.
+// Trigger onder STOP, pas vrijgeven boven RELEASE.
+#define US_STOP_CM          10     // hieronder: obstakel
+#define US_RELEASE_CM       15     // pas hierboven weer vrij
+
 // ==================== MPU6050 (I2C) ====================
 // Wire1 op GPIO 16/17 (niet Wire0 want conflict met motor driver BIN1/BIN2 op 21/22)
 #define PIN_I2C_SDA         16   // GPIO16 - I2C SDA (voor MPU6050)
