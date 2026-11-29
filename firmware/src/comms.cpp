@@ -6,6 +6,7 @@
 #include "motor.h"
 #include "control.h"
 #include "comms.h"
+#include "version.h"
 
 // ==================== WEBSOCKET HANDLERS ====================
 void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client, 
@@ -24,6 +25,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
         hello["estop"] = emergency_stop;
         hello["sim"]   = sim_enabled;
         hello["up"]    = millis() / 1000;
+        hello["fw"]    = FW_VERSION;
         String out;
         serializeJson(hello, out);
         client->text(out);
@@ -160,6 +162,7 @@ void send_telemetry() {
   doc["t"] = millis();
   doc["up"] = millis() / 1000;      // uptime in s (#20)
   doc["cl"] = ws.count();           // aantal verbonden clients (#20)
+  doc["fw"] = FW_VERSION;           // firmwareversie (issue #36)
   doc["dF"] = sensors.dist_front;
   doc["dR"] = sensors.dist_rear;
   doc["bat"] = round(sensors.bat_voltage * 10) / 10.0;

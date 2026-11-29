@@ -118,6 +118,7 @@ jobs:
           for f in \
             README.md \
             CONTRIBUTING.md \
+            CHANGELOG.md \
             LICENSE \
             LICENSE-HARDWARE.txt \
             LICENSE-DOCS.txt \
@@ -134,6 +135,7 @@ jobs:
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \
             firmware/src/main.cpp \
+            firmware/src/version.h \
             firmware/src/control_logic.h \
             firmware/src/state.h \
             firmware/src/motor.cpp \

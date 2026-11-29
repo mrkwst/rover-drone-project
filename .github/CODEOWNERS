@@ -2,26 +2,26 @@
 # Format: pattern @username
 
 # Firmware - core files
-/firmware/src/main.cpp @mark
-/firmware/src/pinout.h @mark
-/firmware/platformio.ini @mark
+/firmware/src/main.cpp @mrkwst
+/firmware/src/pinout.h @mrkwst
+/firmware/platformio.ini @mrkwst
 
 # Ground station
-/groundstation/ws_test.py @mark
-/groundstation/requirements.txt @mark
+/groundstation/ws_test.py @mrkwst
+/groundstation/requirements.txt @mrkwst
 
 # Documentation
-/docs/ @mark
-/README.md @mark
+/docs/ @mrkwst
+/README.md @mrkwst
 
 # Hardware/Wiring docs
-/docs/wiring.md @mark
-/docs/pinout_reference.md @mark
+/docs/wiring.md @mrkwst
+/docs/pinout_reference.md @mrkwst
 
 # CI/CD
-/.github/workflows/ @mark
-/.github/dependabot.yml @mark
+/.github/workflows/ @mrkwst
+/.github/dependabot.yml @mrkwst
 
 # Safety-critical - requires review
-/firmware/src/main.cpp @mark
-/firmware/src/pinout.h @mark
+/firmware/src/main.cpp @mrkwst
+/firmware/src/pinout.h @mrkwst

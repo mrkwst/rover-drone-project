@@ -119,8 +119,9 @@ def test_obstacle_release_hysteresis():
 def test_hello_and_telemetry_shape():
     sim = RoverSim()
     assert sim.hello()["hello"] == 1
+    assert sim.hello()["fw"] == "0.1.0"
     tel = sim.telemetry()
-    for k in ("t", "dF", "dR", "bat", "imu", "enc", "spd",
+    for k in ("t", "fw", "dF", "dR", "bat", "imu", "enc", "spd",
               "line", "mode", "estop", "sim", "obst"):
         assert k in tel, k
     for k in ("L", "R", "setL", "setR", "pwmL", "pwmR", "outL", "outR"):

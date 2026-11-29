@@ -131,10 +131,10 @@ SOLDER VOLGORDE
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
 Bij verbinden stuurt de rover EERST een begroeting:
-  {"hello":1,"estop":false,"sim":false,"up":42}    up = uptime in s
+  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0"}   up/fw
 
 Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
-{"T":100,"S":0,"M":0}             {"t":12345,"up":42,"cl":1,
+{"T":100,"S":0,"M":0}             {"t":12345,"up":42,"cl":1,"fw":"0.1.0",
   T: throttle -100..100             "dF":45,"dR":120,"bat":11.3,
   S: steer -100..100                "imu":{"r":1,"p":-2,"y":0},
   M: mode 0=man/1=auto/2=wis estop  "enc":{"L":450,"R":448},

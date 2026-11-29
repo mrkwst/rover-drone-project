@@ -55,6 +55,9 @@ SIM_TAU_R = 0.55
 TELEMETRY_HZ = 50
 TELEMETRY_DT = 1.0 / TELEMETRY_HZ
 
+# Nagebootste firmwareversie (issue #36) - verschijnt als "fw" in de berichten.
+SIM_FW_VERSION = "0.1.0"
+
 
 # ==================== PURE HELPERS (spiegelen de firmware) ====================
 def mix_differential(throttle: float, steer: float):
@@ -268,7 +271,7 @@ class RoverSim:
     # ---------- berichten ----------
     def hello(self) -> dict:
         return {"hello": 1, "estop": self.estop, "sim": self.sim,
-                "up": self._now_ms() // 1000}
+                "up": self._now_ms() // 1000, "fw": SIM_FW_VERSION}
 
     def telemetry(self) -> dict:
         bat = 7.8
@@ -276,6 +279,7 @@ class RoverSim:
             "t": self._now_ms(),
             "up": self._now_ms() // 1000,
             "cl": self.clients,
+            "fw": SIM_FW_VERSION,
             "dF": self.front_cm,
             "dR": self.rear_cm,
             "bat": bat,

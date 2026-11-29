@@ -1,0 +1,44 @@
+# Changelog
+
+Alle noemenswaardige wijzigingen aan dit project.
+Opzet: [Keep a Changelog](https://keepachangelog.com/) ·
+versienummering: [Semantic Versioning](https://semver.org/).
+
+De firmwareversie staat in `firmware/src/version.h` (`FW_VERSION`) en verschijnt
+in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-11-29
+
+Eerste ijkpunt: **elektronica-bring-up klaar**. De rover rijdt nog niet (wacht op
+de Romi-aandrijflijn en de accu), maar alle elektronica, firmware en tooling staan
+en zijn getest.
+
+### Toegevoegd
+- Firmware (ESP32, dual-core): motoraansturing (TB6612FNG), encoders (x2
+  kwadratuur), PID-snelheidsregeling, noodstop, veiligheidstimeout.
+- Sensoren: 2× HC-SR04 (non-blocking), MPU-6050 (gekalibreerd), 4× TCRT5000,
+  accuspanning.
+- WiFi-AP + WebSocket-protocol met begroeting en hartslag (#20).
+- Simulatiemodus — encoders nadoen zonder motoren (#23).
+- Native unit tests (`pio test -e native`, #24).
+- Nep-rover + pytest (`groundstation/sim_rover.py`, #25).
+- Ground station: `ws_test.py` + live dashboard met CSV (`dashboard.py`, #19).
+- Documentatie: bouwgids, bestellijst (BOM), wiring, pinout, PID-tuning,
+  bordopdruk, printbare referentiekaart.
+
+### Gewijzigd
+- `main.cpp` opgesplitst in modules (#32); pure logica in `control_logic.h`.
+
+### Opgelost
+- Obstakel-rem in auto/PID-modus werd omzeild door integraal-windup (#26).
+- Motoren gingen niet aan bij rijden via `T`/`S` (STBY), #37.
+- PID rekende door in handmatige modus → slechte overgang naar auto (#38).
+
+### Veiligheid
+- Richtingbewuste obstakelstop (#17) en 500 ms-commando-timeout.
+
+### Licenties
+- Code GPL-3.0 · hardware CERN-OHL-S v2 · docs CC BY-SA 4.0 · beeldmerk merk
+  voorbehouden (zie `NOTICE`, `BRANDING.md`).

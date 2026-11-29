@@ -257,7 +257,7 @@ rover-drone/
 
 Bij verbinden stuurt de rover eerst een **begroeting**:
 ```json
-{"hello":1,"estop":false,"sim":false,"up":42}
+{"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0"}
 ```
 
 **Pi → Rover (10-50 Hz):**
@@ -272,12 +272,12 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 
 **Rover → Pi (50 Hz):**
 ```json
-{"t":12345,"up":42,"cl":1,"dF":45,"dR":120,"bat":11.3,
+{"t":12345,"up":42,"cl":1,"fw":"0.1.0","dF":45,"dR":120,"bat":11.3,
  "imu":{"r":1,"p":-2,"y":0},"enc":{"L":450,"R":448},
  "spd":{"L":450,"R":448,"setL":450,"setR":450,"pwmL":0,"pwmR":0,"outL":500,"outR":500},
  "line":0.0,"mode":1,"estop":false,"sim":false,"obst":{"F":false,"R":false,"on":true}}
 ```
-- `up` uptime (s) · `cl` aantal verbonden clients
+- `up` uptime (s) · `cl` aantal verbonden clients · `fw` firmwareversie
 - `dF`/`dR` afstand voor/achter (cm) · `bat` accuspanning (V)
 - `imu` roll/pitch/yaw (graden) · `enc` encoder-tellers
 - `spd` gemeten snelheid, setpoint, toegepaste PWM en **PID-uitgave** (`outL/R`)

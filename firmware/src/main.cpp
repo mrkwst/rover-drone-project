@@ -36,6 +36,7 @@
 #include "control.h"
 #include "safety.h"
 #include "comms.h"
+#include "version.h"
 
 // ==================== CORE 0 TASK: REAL-TIME LOOP ====================
 void core0_task(void *pvParameters) {
@@ -115,6 +116,7 @@ void setup() {
   Serial.begin(115200);
   delay(100);
   Serial.println("\n\n=== ESP32 ROVER STARTING ===");
+  Serial.printf("Firmware versie: %s\n", FW_VERSION);
   
   // ==================== PIN INIT ====================
   // Motor driver

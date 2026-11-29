@@ -110,6 +110,24 @@ For hardware modifications:
 - **Comments**: Explain *why*, not *what*
 - **Safety comments**: Prefix with `SAFETY:`
 
+## Releasing (versiebeheer)
+
+- **Versienummer:** [SemVer](https://semver.org). `FW_VERSION` in
+  `firmware/src/version.h` is de **bron van waarheid** en verschijnt in de
+  telemetrie als `fw` (issue #36).
+- **Changelog:** houd `CHANGELOG.md` bij ([Keep a Changelog](https://keepachangelog.com/)).
+- **Checklist om te taggen:**
+  1. CI groen
+  2. `FW_VERSION` gelijk aan het tagnummer (bv. beide `0.1.0`)
+  3. `CHANGELOG.md` bijgewerkt (`Unreleased` → versie + datum)
+  4. Status-tabel in de README klopt
+- **Tag + release:**
+  ```bash
+  git tag -a v0.1.0 -m "v0.1.0"
+  git push origin v0.1.0
+  gh release create v0.1.0 --generate-notes
+  ```
+
 ## Testing
 
 Before PR:
