@@ -81,6 +81,7 @@ gaan soms verloren, en dan zou een gemiste toets de verkeerde toestand geven).
 | `p` | PID-**ramp** starten (= `{"ramp":1}`) |
 | `s` | PID-**stap** naar 200 mm/s (= `{"step":200}`) |
 | `q` | test **stoppen** |
+| `l` / `L` | **lijnsensoren**: 2 Hz ruwe waarden + min/max per kanaal (voor #18) |
 | `i` / `o` | IMU-debug aan / uit |
 | `C` | IMU **kalibreren** (binnen 3 s na boot) |
 

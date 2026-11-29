@@ -107,10 +107,13 @@
 
 // ADC instellingen
 #define LINE_ADC_ATTEN      ADC_11db  // 0-3.3V range
-// Gemeten op de bank (2026-11-29): niets/zwart = 0, wit papier = ~3540-3568.
-// De firmware inverteert (4095 - raw), dus zwart = ~4095 en wit = ~535.
-// LINE_THRESHOLD 2000 zit daar ruim tussen. Let op: de module slaat praktisch
-// binair om - er zijn geen grijswaarden. Zie docs/wiring.md.
+// Twee keer gemeten op 2026-11-29:
+//   1) op ~2 cm:   wit ~3540-3568, zwart/niets 0
+//   2) op MONTAGEHOOGTE (issue #18): wit 3583-3734, donker 17-297
+// De firmware inverteert (4095 - raw), dus wit = ~580 en donker = ~4045.
+// LINE_THRESHOLD 2000 zit met ~1400 marge aan beide kanten -> geen aanpassing.
+// Let op: de module slaat praktisch binair om - er zijn geen grijswaarden.
+// Zie docs/wiring.md -> TCRT5000.
 #define LINE_THRESHOLD      2000      // Gevalideerd 2026-11-29 (0-4095)
 
 // ==================== BATTERIJ MONITORING ====================

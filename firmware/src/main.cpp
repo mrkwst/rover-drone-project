@@ -57,6 +57,12 @@ float accel_scale[3] = {1, 1, 1};   // versterking (1.0 = ideaal)
 
 volatile bool imu_debug = false;    // 'i' op de seriele poort: 1 Hz IMU-print
 
+// Lijnsensor-debug (issue #18): 'l' aan, 'L' uit. Houdt min/max per kanaal bij
+// zodat je het bereik op de ECHTE montagehoogte (3-5 mm) kunt bepalen.
+volatile bool line_debug = false;
+int line_min[4] = {4095, 4095, 4095, 4095};
+int line_max[4] = {0, 0, 0, 0};
+
 // ==================== MOTOR CONTROL ====================
 struct MotorState {
   int pwm_L = 0;      // -MOTOR_MAX_DUTY..MOTOR_MAX_DUTY (716)
@@ -424,6 +430,24 @@ void read_line_sensors() {
   sensors.line_raw[1] = analogRead(PIN_LINE_L1);  // GPIO39 - Linksbinnen
   sensors.line_raw[2] = analogRead(PIN_LINE_R1);  // GPIO34 - Rechtsbinnen
   sensors.line_raw[3] = analogRead(PIN_LINE_R2);  // GPIO35 - Rechtsbuiten
+
+  // 'l' op de seriele poort: min/max bijhouden om het bereik op de ECHTE
+  // montagehoogte te bepalen (issue #18). Zie docs/wiring.md.
+  if (line_debug) {
+    for (int i = 0; i < 4; i++) {
+      if (sensors.line_raw[i] < line_min[i]) line_min[i] = sensors.line_raw[i];
+      if (sensors.line_raw[i] > line_max[i]) line_max[i] = sensors.line_raw[i];
+    }
+    static uint32_t last_line_dbg = 0;
+    if (millis() - last_line_dbg > 500) {
+      last_line_dbg = millis();
+      Serial.printf("LINE %4d %4d %4d %4d | min %4d %4d %4d %4d | max %4d %4d %4d %4d\n",
+                    sensors.line_raw[0], sensors.line_raw[1],
+                    sensors.line_raw[2], sensors.line_raw[3],
+                    line_min[0], line_min[1], line_min[2], line_min[3],
+                    line_max[0], line_max[1], line_max[2], line_max[3]);
+    }
+  }
   
   // Gewogen gemiddelde voor lijnpositie (-1.0 .. +1.0)
   // Gewichten: L2=-1.5, L1=-0.5, R1=+0.5, R2=+1.5
@@ -1360,6 +1384,13 @@ void loop() {
     } else if (c == 'b' || c == 'B') {
       Serial.println("Serieel: achteruit (T=-60, PID)");
       handle_ws_command("{\"T\":-60,\"S\":0,\"M\":1}");
+    } else if (c == 'l') {
+      line_debug = true;                           // issue #18 (idempotent)
+      for (int i = 0; i < 4; i++) { line_min[i] = 4095; line_max[i] = 0; }
+      Serial.println("LIJNSENSOR-DEBUG: AAN (min/max op 0 gezet)");
+    } else if (c == 'L') {
+      line_debug = false;
+      Serial.println("LIJNSENSOR-DEBUG: uit");
     } else if (c == 'z') {
       obst_stop_enabled = true;                    // issue #17 (idempotent)
       Serial.println("OBSTAKEL-REM: AAN");

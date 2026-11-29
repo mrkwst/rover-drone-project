@@ -553,6 +553,38 @@ Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample,
 - De vier liggen binnen **30 counts** van elkaar → geen uitschieter, geen slechte soldering
 - `LINE_THRESHOLD 2000` is **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
 
+### ✅ Ook op montagehoogte getest (issue #18)
+
+Dezelfde vier kanalen, maar nu met het array **dicht bij een oppervlak** — dus op de
+hoogte waar ze straks onder de rover hangen. Dit is de test die er echt toe doet: bij
+3-5 mm kan **zwart te veel reflecteren**.
+
+Gemeten met `l` op de seriele poort (de firmware houdt min/max per kanaal bij):
+
+| Kanaal | GPIO | Donker | Wit | Marge |
+|---|---|---|---|---|
+| L2 | 36 | **25** | **3617** | 3592 |
+| L1 | 39 | **38** | **3619** | 3581 |
+| R1 | 34 | **297** | **3734** | 3437 |
+| R2 | 35 | **17** | **3583** | 3566 |
+
+**Conclusie: geen aanpassing nodig.** Zwart blijft laag (17-300) en wit zit tegen de
+verzadiging (3580-3730). Geïnverteerd: wit ~580, zwart ~4045 → `LINE_THRESHOLD 2000`
+zit met ~1400 marge aan beide kanten.
+
+> **Waarom dit geen verrassing is, maar wel goed om te weten:** de sensor zat op
+> 2 cm al tegen zijn maximum. Dichter bij de grond kan er alleen maar méér licht
+> terugkomen — en dat verandert niets meer. Het risico zat aan de **donkere** kant,
+> en daar blijft de waarde ruim onder de drempel.
+
+> ⚠️ **R1 (GPIO34) heeft een hogere donkerwaarde: ~300 i.p.v. ~20-40.** Geen probleem
+> voor de drempel, maar het is een lichte onbalans tussen de vier modules. In
+> schemerig licht zou R1 eerder "lijn" kunnen zien. Onthouden bij het lijnvolgen.
+
+> **Kanttekening:** de exacte hoogte is niet gemeten. De marges zijn zo groot dat dat
+> niet uitmaakt, maar bij montage op het echte dek is een korte hercontrole verstandig
+> — met de rover op een **witte vloer met zwarte tape**.
+
 > ⚠️ **De uitgang is praktisch binair.** Van de 314 samples per kanaal zat er
 > **geen enkele** tussen 200 en 3000: de module slaat volledig om (0 of ~3560).
 > Voor lijndetectie is dat geen probleem — zwart/wit onderscheiden is alles wat we
