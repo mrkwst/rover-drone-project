@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_transparent.png">
+  <img src="images/logo.png" alt="Projectlogo" width="300">
+</picture>
+
 # 🔖 ESP32 DevKitC — de opdruk op JOUW bord
 
 > **Waarom dit bestand bestaat:** de bordopdruk wijkt af van de blote GPIO-nummers.

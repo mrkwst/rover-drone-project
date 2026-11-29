@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_transparent.png">
+  <img src="images/logo.png" alt="Projectlogo" width="300">
+</picture>
+
 # 🎛️ PID tunen — voorbereiding en procedure (issue #15)
 
 > **Status:** de firmware is **klaar om te tunen** (test-modi + telemetrie).

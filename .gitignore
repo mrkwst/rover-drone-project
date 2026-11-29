@@ -51,6 +51,9 @@ groundstation/venv/
 docs/_build/
 docs/.doctrees/
 
+# Art work
+art_work/
+
 # CAD exports (large files)
 cad/*.stl
 cad/*.step

@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_transparent.png">
+  <img src="images/logo.png" alt="Projectlogo" width="360">
+</picture>
+
 # Rover Wiring Diagram & Pinout Reference
 
 ## 📌 Overzicht Alle Verbindingen
@@ -5,7 +10,8 @@
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
 │                         ESP32 DevKitC V1 (USB-C)                            │
-│                        (38-pin, WROOM-32, 3.3V logic)                       │
+│                   (30-pin, WROOM-32, 3.3V logic)                            │
+│        ⚠️ bordopdruk wijkt af — zie docs/esp32_header_labels.md             │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 

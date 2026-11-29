@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_transparent.png">
+  <img src="images/logo.png" alt="Projectlogo" width="300">
+</picture>
+
 # ESP32 Rover - Pinout Reference Card
 **Print deze pagina (A6 formaat) en houd bij de build**
 

@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo_transparent.png">
+  <img src="docs/images/logo.png" alt="Projectlogo" width="400">
+</picture>
+
 # Rover → Drone Project (Familie Project)
 
 **Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, alle sensoren geverifieerd) · **onderweg:** Romi-aandrijflijn + accu-onderdelen · **bestelling compleet**
