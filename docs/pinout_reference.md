@@ -8,8 +8,10 @@
 |        docs/esp32_header_labels.md                                 |
 +--------------------------------------------------------------------+
 
-  RIJ 1:  VN(5V) GND D13 D12 D14 D27 D26 D25 D33 D32 D35 D34 VN(39) VP(36)
+  RIJ 1:  VIN GND D13 D12 D14 D27 D26 D25 D33 D32 D35 D34 VN(39) VP(36) EN
   RIJ 2:  3V3 GND D15  D2  D4 D16 D17  D5 D18 D19 D21 RX0 TX0 D22 D23
+
+  BOOT-knop (GPIO 0 = noodstop) zit NIET op een header - alleen op het bord
 
   LEGENDA:  ● = gebruikt
 ```

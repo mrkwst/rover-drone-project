@@ -1,44 +1,54 @@
 # 🔖 ESP32 DevKitC — de opdruk op JOUW bord
 
 > **Waarom dit bestand bestaat:** de bordopdruk wijkt af van de blote GPIO-nummers.
-> Sommige pinnen heten anders dan je verwacht (`VP` = 36, `VN` = 39 of 5 V,
-> `RX0` = 3, `TX0` = 1). Dit is vastgelegd zodat we bij het aansluiten niet
-> hoeven te gokken. **Opgegeven door de eigenaar op 2026-11-29.**
+> Sommige pinnen heten anders dan je verwacht (`VP` = 36, `VN` = 39, `VIN` = 5 V,
+> `RX0` = 3, `TX0` = 1). Dit is vastgelegd zodat we bij het aansluiten niet hoeven
+> te gokken. **Opgegeven door de eigenaar op 2026-11-29.**
+
+**Bord: 30-pins DevKitC (15 pinnen per rij).**
 
 ---
 
-## De twee rijen zoals opgegeven
+## De twee rijen — VOLLEDIG
 
 ```
-RIJ 1:  VN   GND  D13  D12  D14  D27  D26  D25  D33  D32  D35  D34  VN   VP
+RIJ 1:  VIN  GND  D13  D12  D14  D27  D26  D25  D33  D32  D35  D34  VN   VP   EN
 RIJ 2:  3V3  GND  D15  D2   D4   D16  D17  D5   D18  D19  D21  RX0  TX0  D22  D23
 ```
 
-> ⚠️ De **richting** (welk uiteinde links is) is niet vastgelegd. Tel het na bij
-> het aansluiten — zie "Te verifiëren" onderaan.
+> De eigenaar las de eerste pin als `VN`, maar hij staat **naast `GND`** — en daar
+> hoort op dit bord **`VIN` (5 V)**. Vrijwel zeker een leesfoutje van `VIN` → `VN`.
+> Meet het na voor je er iets op zet (zie onderaan).
 
 ---
 
-## ⚠️ De twee valkuilen
+## ⚠️ De valkuilen
 
-### 1. `VN` staat er TWEE keer — en het zijn verschillende pinnen
+### 1. `VN` vs `VIN` — 3 V-verschil, en het staat er bijna hetzelfde
 
-| Waar | Is | Gebruik |
+| Opdruk | Is | Gebruik |
 |---|---|---|
-| **`VN` aan het begin van rij 1** (naast GND, bij 3V3/EN) | **VIN = 5 V** (ingang) | HC-SR04 `VCC`, encoderprintjes `VCC` |
-| **`VN` aan het eind van rij 1** (naast `VP`) | **GPIO 39** | Lijnsensor L1 (ADC1) |
+| **`VIN`** (eerste pin, naast `GND`) | **5 V ingang** | HC-SR04 `VCC`, encoderprintjes `VCC` |
+| **`VN`** (naast `VP`) | **GPIO 39** | Lijnsensor L1 (ADC1, 3,3 V, input-only) |
 
-Zet hier niets op 3V3 en gebruik niet per ongeluk de verkeerde — de ene is
-**5 V** en de andere is een **3,3 V-ADC-pin**.
+De ene is **5 V**, de andere een **3,3 V-ADC-pin**. Verwisselen = de HC-SR04 krijgt
+3,3 V (werkt niet) of een ADC-pin krijgt 5 V (kan de ESP32 slopen).
 
-### 2. `VP` en `VN` zijn geen `D36`/`D39`
-
-Ze bestaan alleen als `VP`/`VN`:
+### 2. `VP` / `VN` zijn geen `D36` / `D39`
 
 | Opdruk | GPIO | ADC |
 |---|---|---|
 | **`VP`** | **36** | ADC1_CH0 |
-| **`VN`** (de laatste) | **39** | ADC1_CH3 |
+| **`VN`** | **39** | ADC1_CH3 |
+
+### 3. `GPIO 0` zit NIET op een header 🔴
+
+`D0` staat op **geen van beide rijen** (beide rijen zijn compleet: 15 + 15 = 30).
+Er is alleen het **zwarte `BOOT`-knopje naast de USB-C**.
+
+**Gevolg voor de noodstop:** die draait op GPIO 0, dus **alleen via dat knopje**.
+Een externe knop (#16) kan niet zomaar op een header — dat vraagt een draad
+rechtstreeks aan het `BOOT`-knopje solderen. Zie issue #16.
 
 ---
 
@@ -47,8 +57,9 @@ Ze bestaan alleen als `VP`/`VN`:
 | Opdruk | GPIO | Onze functie | Opmerking |
 |---|---|---|---|
 | `3V3` | 3V3 | voeding | **Uitgang** naar de sensoren |
-| `VN` (eerste) | **5 V (VIN)** | voeding | HC-SR04 + encoderprintjes |
+| `VIN` | **5 V** | voeding | HC-SR04 + encoderprintjes |
 | `GND` | GND | massa | meerdere, allemaal gelijk |
+| `EN` | — | reset | niet gebruiken |
 | `D13` | 13 | US voor `Trig` | |
 | `D12` | 12 | US voor `Echo` | ⚠️ strapping — via 1k/2k deler |
 | `D14` | 14 | Encoder LA | via 1k/2k deler |
@@ -60,7 +71,7 @@ Ze bestaan alleen als `VP`/`VN`:
 | `D35` | 35 | Lijnsensor R2 | ADC1, input-only |
 | `D34` | 34 | Lijnsensor R1 | ADC1, input-only |
 | `VP` | **36** | Lijnsensor L2 | ADC1, input-only |
-| `VN` (laatste) | **39** | Lijnsensor L1 | ADC1, input-only |
+| `VN` | **39** | Lijnsensor L1 | ADC1, input-only |
 | `D15` | 15 | US achter `Echo` | ⚠️ strapping — via 1k/2k deler |
 | `D2` | 2 | US achter `Trig` | |
 | `D4` | 4 | Motor STBY | |
@@ -70,25 +81,22 @@ Ze bestaan alleen als `VP`/`VN`:
 | `D18` | 18 | Motor AIN2 | |
 | `D19` | 19 | Motor PWMA | |
 | `D21` | 21 | Motor BIN1 | |
-| `RX0` | **3** | — | ⚠️ **UART RX** — nooit als input! Zie gotcha 22 |
+| `RX0` | **3** | — | ⚠️ **UART RX** — nooit als input! Gotcha 22 |
 | `TX0` | **1** | — | ⚠️ **UART TX** — niet als input |
 | `D22` | 22 | Motor BIN2 | |
 | `D23` | 23 | Motor PWMB | |
+| *(geen pin)* | **0** | **Noodstop** | Alleen het onboard `BOOT`-knopje |
 
 ---
 
-## ❓ Te verifiëren (bij het aansluiten)
+## ✅ Controleer dit één keer (30 seconden)
 
-- [ ] **Tel de pinnen per rij.** Rij 1 heeft er hier 14, rij 2 heeft er 15. Een
-      30-pins bord heeft 15 per rij — dus er mist waarschijnlijk één (bijv. `EN`
-      of een extra `GND`). Herlees de opdruk en vul aan.
-- [ ] **Waar zit `D0` / `BOOT`?** Die staat **niet** in de opgegeven lijst, maar we
-      gebruiken GPIO 0 voor de **noodstop**. Is die pin op een header naar buiten
-      gebracht, of zit hij alleen als knop op het bord?
-      - Alleen de knop → dan kan #16 (externe knop) niet zonder te solderen
-      - Wel op een header → daar kan de externe knop op (#16)
-- [ ] **Welk uiteinde is links?** Leg het bord met de USB-poort naar beneden en
-      lees rij 1 van boven naar beneden; vul de volgorde hier in.
+- [ ] **Zet het bord aan met USB** en meet met de multimeter tussen de **eerste pin
+      van rij 1** en een `GND`-pin. Verwacht: **~5 V**.
+      → Is het ~5 V: dat is `VIN` (jouw "VN" was een leesfoutje) ✅
+      → Is het iets anders: meld het, dan passen we dit bestand aan.
+- [ ] Meet tussen de **`VN` naast `VP`** en `GND`: dat is GPIO 39 (ADC) → daar hoort
+      **geen vaste 5 V** te staan.
 
 ---
 
@@ -100,9 +108,10 @@ Ze bestaan alleen als `VP`/`VN`:
 | `TX0` (GPIO 1) | UART-zenden — idem |
 | `D12` (GPIO 12) | strapping: **moet laag** bij boot (deler doet dat) |
 | `D15` (GPIO 15) | strapping: laag bij boot onderdrukt de ROM-banner |
-| `D0` (GPIO 0) | strapping: **niet ingedrukt** tijdens het opstarten |
+| `BOOT` (GPIO 0) | strapping: **niet ingedrukt** tijdens het opstarten |
+| `EN` | reset-knop |
 
 ---
 
 ## Referentie
-`docs/pinout_reference.md` (functie-overzicht) · `docs/wiring.md` (pinout-tabel + gotchas) · `pinout.h` (de definities)
+`docs/pinout_reference.md` (functie-overzicht) · `docs/wiring.md` (pinout-tabel + gotchas) · `firmware/src/pinout.h`
