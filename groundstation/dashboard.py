@@ -17,6 +17,9 @@ Gebruik:
     # Op een Pi zonder scherm (SSH): geen GUI, wel CSV + statusregels
     python3 dashboard.py --headless --pid-ramp
 
+    # Grafiek als PNG opslaan (geen scherm nodig, bv. voor een verslag)
+    python3 dashboard.py --pid-ramp --duration 18 --save-png grafiek.png
+
 Het CSV-bestand staat standaard in ./logs/ met een tijdstempel.
 """
 
@@ -195,6 +198,72 @@ def run_headless(store, args):
     store.stop = True
 
 
+def draw_panels(fig, axes, store, args, full_history=False):
+    """Teken de 3 panelen. Geeft False terug als er nog geen data is."""
+    ax1, ax2, ax3 = axes
+    t, d, last = store.snapshot()
+    if not t:
+        return False
+    t_end = t[-1]
+    t0 = t[0] if full_history else max(t[0], t_end - args.window)
+
+    ax1.clear(); ax2.clear(); ax3.clear()
+    ax1.axhline(0, color="#888", lw=0.6)
+    ax1.plot(t, d["setL"], "--", color="#1f77b4", lw=1.2, label="set L")
+    ax1.plot(t, d["L"], "-", color="#1f77b4", lw=1.8, label="L")
+    ax1.plot(t, d["setR"], "--", color="#d62728", lw=1.2, label="set R")
+    ax1.plot(t, d["R"], "-", color="#d62728", lw=1.8, label="R")
+    ax1.set_ylabel("snelheid [mm/s]")
+    ax1.legend(loc="upper left", ncol=4, fontsize=8)
+    ax1.grid(alpha=0.3)
+
+    ax2.axhline(0, color="#888", lw=0.6)
+    ax2.plot(t, d["pwmL"], color="#1f77b4", lw=1.2, label="pwm L")
+    ax2.plot(t, d["pwmR"], color="#d62728", lw=1.2, label="pwm R")
+    ax2.set_ylabel("PWM [-]")
+    ax2.legend(loc="upper left", ncol=2, fontsize=8)
+    ax2.grid(alpha=0.3)
+
+    ax3.plot(t, d["dF"], color="#2ca02c", lw=1.2, label="dF")
+    ax3.plot(t, d["dR"], color="#ff7f0e", lw=1.2, label="dR")
+    ax3.set_ylabel("afstand [cm]")
+    ax3.set_xlabel("tijd [s]")
+    ax3.legend(loc="upper left", ncol=2, fontsize=8)
+    ax3.grid(alpha=0.3)
+
+    es = "  ESTOP!" if last["estop"] else ""
+    mode = "AUTO" if last["mode"] == 1 else "MAN"
+    fig.suptitle(f"ESP32 Rover — {mode}{es}   |   {status_line(last, d, t_end, args.window)}",
+                 fontsize=9)
+    for ax in (ax1, ax2, ax3):
+        ax.set_xlim(t0, t_end)
+    return True
+
+
+def run_save_png(store, args, path):
+    """Verzamel N seconden en schrijf de grafiek als PNG (geen scherm nodig)."""
+    import matplotlib
+    matplotlib.use("Agg")           # geen GUI
+    import matplotlib.pyplot as plt
+
+    wait = args.duration or 12.0
+    print(f"⏳ {wait:.0f} s verzamelen, daarna grafiek opslaan...")
+    t0 = time.time()
+    while (time.time() - t0) < wait and not store.stop:
+        time.sleep(0.5)
+
+    fig, axes = plt.subplots(3, 1, sharex=True, figsize=(11, 7.5))
+    if not draw_panels(fig, axes, store, args, full_history=True):
+        print("⚠️ Geen data ontvangen — geen grafiek.")
+        plt.close(fig)
+        return
+    fig.tight_layout()
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    fig.savefig(path, dpi=110)
+    plt.close(fig)
+    print(f"🖼️  Grafiek opgeslagen: {path}")
+
+
 def run_plot(store, args):
     import matplotlib
     # Betrouwbaarder dan naar DISPLAY kijken: matplotlib kiest zelf Agg als er
@@ -218,42 +287,7 @@ def run_plot(store, args):
         if args.duration and (time.time() - t_start) >= args.duration:
             plt.close(fig)
             return
-        t, d, last = store.snapshot()
-        if not t:
-            return
-        t_end = t[-1]
-        t0 = t_end - args.window
-
-        ax1.clear(); ax2.clear(); ax3.clear()
-        ax1.axhline(0, color="#888", lw=0.6)
-        ax1.plot(t, d["setL"], "--", color="#1f77b4", lw=1.2, label="set L")
-        ax1.plot(t, d["L"], "-", color="#1f77b4", lw=1.8, label="L")
-        ax1.plot(t, d["setR"], "--", color="#d62728", lw=1.2, label="set R")
-        ax1.plot(t, d["R"], "-", color="#d62728", lw=1.8, label="R")
-        ax1.set_ylabel("snelheid [mm/s]")
-        ax1.legend(loc="upper left", ncol=4, fontsize=8)
-        ax1.grid(alpha=0.3)
-
-        ax2.axhline(0, color="#888", lw=0.6)
-        ax2.plot(t, d["pwmL"], color="#1f77b4", lw=1.2, label="pwm L")
-        ax2.plot(t, d["pwmR"], color="#d62728", lw=1.2, label="pwm R")
-        ax2.set_ylabel("PWM [-]")
-        ax2.legend(loc="upper left", ncol=2, fontsize=8)
-        ax2.grid(alpha=0.3)
-
-        ax3.plot(t, d["dF"], color="#2ca02c", lw=1.2, label="dF")
-        ax3.plot(t, d["dR"], color="#ff7f0e", lw=1.2, label="dR")
-        ax3.set_ylabel("afstand [cm]")
-        ax3.set_xlabel("tijd [s]")
-        ax3.legend(loc="upper left", ncol=2, fontsize=8)
-        ax3.grid(alpha=0.3)
-
-        es = "  ⛔ ESTOP" if last["estop"] else ""
-        mode = "AUTO" if last["mode"] == 1 else "MAN"
-        fig.suptitle(f"ESP32 Rover — {mode}{es}   |   {status_line(last, d, t_end, args.window)}",
-                     fontsize=9)
-        for ax in (ax1, ax2, ax3):
-            ax.set_xlim(t0, t_end)
+        draw_panels(fig, (ax1, ax2, ax3), store, args)
 
     ani = FuncAnimation(fig, update, interval=args.interval, cache_frame_data=False)
     # ani moet blijven leven
@@ -290,6 +324,9 @@ def main():
                     help="Geen GUI: alleen statusregels + CSV (voor SSH/Pi zonder scherm)")
     ap.add_argument("--duration", type=float, default=0.0,
                     help="Stop automatisch na N seconden (0 = tot Ctrl+C)")
+    ap.add_argument("--save-png", metavar="FILE",
+                    help="Verzamel --duration seconden en schrijf de grafiek als PNG "
+                         "(geen scherm nodig — ook voor de presentatie)")
     args = ap.parse_args()
 
     csv_path = args.csv or os.path.join(
@@ -302,7 +339,9 @@ def main():
 
     print(f"💾 CSV: {csv_path}")
     try:
-        if args.headless:
+        if args.save_png:
+            run_save_png(store, args, args.save_png)
+        elif args.headless:
             run_headless(store, args)
         else:
             run_plot(store, args)

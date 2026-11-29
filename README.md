@@ -54,9 +54,17 @@ python3 ws_test.py --interactive        # rijden met toetsenbord
 python3 dashboard.py                    # meekijken (read-only)
 python3 dashboard.py --pid-step 200     # PID-stap + live grafiek
 python3 dashboard.py --pid-ramp --headless   # op een Pi zonder scherm
+python3 dashboard.py --pid-ramp --duration 18 --save-png grafiek.png
 ```
 Toont setpoint vs gemeten snelheid, PWM, afstanden en accu; schrijft alles naar
 `groundstation/logs/*.csv`. Zie `docs/pid_tuning.md`.
+
+![Dashboard preview](docs/images/dashboard_preview.png)
+
+> Voorbeeld (PID-ramp, gesimuleerde rover): **setpoint** (streeplijn) loopt van 0
+> naar 350 mm/s, de **gemeten** snelheid volgt met een kleine vertraging. PWM en
+> afstanden eronder. `--save-png` maakt zo'n plaatje zonder scherm — handig voor
+> een verslag of presentatie.
 
 ### 3. WiFi verbinden
 - Telefoon/laptop/pi connecten met: **Rover_AP** / **rover123**
