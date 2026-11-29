@@ -78,7 +78,7 @@ VOEDING
    houder2 - ──────────────┴── P-                     │
                                                       ▼
    ── TB6612FNG VM (direct, max 70% duty = 5,9V)
-   ── XL4015 Buck IN ──▶ 5.0V OUT ──▶ ESP32 5V pin
+   ── MP1584 Buck IN ──▶ 5.06V OUT ──▶ ESP32 5V pin
                   │
                   ├─▶ TB6612FNG VCC (via 3.3V reg)
                   ├─▶ HC-SR04 VCC (5V)
@@ -88,8 +88,9 @@ VOEDING
 
 ALLE GND VERBINDEN (sterpuntsbreiding op perboard)!
 
-Buck XL4015: schroefklemmen IN+/IN-/OUT+/OUT-, geen EN, min 1.25V
-              OUT- en IN- zijn beide GND (onderling verbonden)
+Buck MP1584: VAST 5V (geen potmeter, gemeten 5,06V), soldeereilandjes
+              IN 4,5-28V · max 3A piek (~1,5-2A continu) · wij ~0,5A
+              NOOIT USB + buck tegelijk · geen ompoolbeveiliging
 Accu: 2 losse houders in SERIE; BMS BM op middenpunt; laden in externe lader
       (cellen zijn onbeschermd - nooit kortsluiten of mixen)
 
@@ -156,7 +157,7 @@ VEILIGHEID
 ☐ Nooit direct aan een 18650 solderen
 ☐ Laden in de EXTERNE lader, cellen buiten de rover
 ☐ Beide cellen altijd samen, zelfde lading
-☐ Buck converter EERST op 5.0V instellen (met multimeter)
+☐ Buck converter nameten (MP1584 vast 5V, gedaan: 5,06V)
 ☐ Spanningsdelers HC-SR04 Echo GEEN 5V op ESP32!
 ☐ Noodstop knop (GPIO 3) getest
 ☐ Batterij < 6.6V = hard stop in firmware

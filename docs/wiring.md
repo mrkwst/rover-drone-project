@@ -76,10 +76,10 @@
               ┌─────────────────┼─────────────────┐
               ▼                 ▼                 ▼
        ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
-       │  TB6612FNG  │   │ XL4015 Buck │   │ Spannings-  │
-       │  VM (motor) │   │  Converter  │   │ deler (bat) │
+       │  TB6612FNG  │   │ MP1584 Buck │   │ Spannings-  │
+       │  VM (motor) │   │  (vast 5V)  │   │ deler (bat) │
        │  ~7.4V      │   │  IN: ~7.4V  │   │  210k/10k   │
-       └──────┬──────┘   │  OUT: 5.0V  │   └──────┬──────┘
+       └──────┬──────┘   │  OUT: 5.06V │   └──────┬──────┘
               │          └──────┬──────┘          │
               ▼                 ▼                 ▼
        ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
@@ -143,19 +143,31 @@ buiten het huidige budget.
 
 ---
 
-## 🔌 Buck Converter — XL4015 (`OT2004-A113`)
+## 🔌 Buck Converter — MP1584 (vast 5 V, **in bezit**)
 
 > **Geschiedenis:** de oorspronkelijk bestelde **XH957** (`OT253-B47`) bleek **defect**
-> (geen uitgang, ook niet met 12 V in en `EN` hoog). Vervangen door de **XL4015**.
-> Zie het projectplan §2E.
+> (geen uitgang, ook niet met 12 V in en `EN` hoog). Daarna stond de **XL4015** op de
+> bestellijst — maar er bleek een **MP1584-module** in voorraad te liggen. Die is
+> **vast op 5 V** en op **2026-11-29 gemeten op 5,06 V** (12 V in). De XL4015 is
+> daarmee van de bestellijst. Zie het projectplan §2E.
 
-| | |
+| | MP1584 |
 |---|---|
-| Klemmen | **schroefklemmen**: `IN+` / `IN−` en `OUT+` / `OUT−` |
-| Ingang | 4–38 V |
-| Uitgang | 1,25–36 V via potmeter |
-| Stroom | 0–5 A, tot 75 W (kortsluit- en thermische beveiliging) |
-| Afmeting | 54 × 24,5 × 17 mm (bijgeleverde koelplaat los) |
+| Chip | `MP1584EN` |
+| Ingang | 4,5–28 V |
+| Uitgang | **vast 5 V** — geen potmeter. Gemeten: **5,06 V** |
+| Stroom | 3 A piek, praktisch ~1,5–2 A continu zonder koelplaat (wij: ~0,5 A) |
+| Rimpel | < 30 mV |
+| Afmeting | 22 × 17 × 6 mm |
+| Aansluiting | **soldeereilandjes / pinheader** — geen schroefklemmen |
+
+### ✅ Vast 5 V is hier een voordeel
+
+De XL4015 was instelbaar van **1,25–36 V via een potmeter**. Eén verkeerde stand en er
+staat 20 V op de ESP32. Deze module kan dat niet: er is niets om te verstellen.
+Gemeten 5,06 V is ruim binnen spec voor de ESP32-regelaar, de HC-SR04's en de
+TB6612-logica.
+
 
 ### Aansluiten
 
@@ -168,17 +180,26 @@ ESP32 5V-pin ◄────────────── OUT+  │
 ```
 
 - **`OUT−` en `IN−` zijn allebei GND** en zijn onderling doorverbonden — sluit beide aan op de common-GND-rail.
-- **Geen `EN`-pin, geen jumpers** — dit bord heeft één potmeter en verder niets.
-- **Potmeter is meerturns**: draai rustig en meet na elke slag. Bereik 1,25–36 V, dus klein stapjes.
-- Schroefklemmen — geen soldeerwerk. Gebruik aders van 0,5–1,5 mm².
+- **Geen `EN`-pin, geen jumpers, geen potmeter** — alleen in en uit.
+- Geen schroefklemmen: soldeer aders aan de eilandjes of gebruik een pinheader.
+- Gebruik aders van 0,5–1,5 mm².
 
-> **Waarom 5 A ruim genoeg is:** de buck voedt alleen ESP32 + sensoren (~250 mA).
-> De motoren hangen **direct aan de accu** via de TB6612, niet aan de buck.
-> De koelplaat is bij 250 mA niet nodig.
+> **Waarom 3 A ruim genoeg is:** de buck voedt alleen ESP32 + sensoren + encoderprintjes
+> (~0,5 A samen). De motoren hangen **direct aan de accu** via de TB6612, niet aan de buck.
+> Koeling is bij 0,5 A niet nodig.
 
-### ⚠️ Voor het eerst inschakelen
-Stel eerst af op **5,00 V ± 0,05 V** (multimeter op `OUT+` vs `OUT−`) **voordat** je de
-ESP32 aansluit. Zet daarna pas `OUT+` op de ESP32 `5V`-pin.
+### ⚠️ Twee regels die blijven gelden
+
+**1. Nooit USB én buck tegelijk.**
+De buck voedt de `5V`-pin, USB doet dat ook. Bij 5,06 V loopt er stroom **terug je
+USB-poort in**. Op accu = USB eruit · aan het programmeren = buck los.
+
+**2. Geen ompoolbeveiliging.**
+Accu verkeerd om = module dood, en mogelijk de ESP32 erachter. Dit geldt voor vrijwel
+elke buck. Controleer `IN+` / `IN−` twee keer voordat je inschakelt.
+
+### ✅ Eerste test — gedaan
+12 V op `IN`, multimeter op `OUT+` vs `OUT−` → **5,06 V**. Module is goedgekeurd.
 
 ---
 
@@ -565,7 +586,7 @@ offset van ~8,7 °/s op Z.
 |------|----------|-----------|
 | **Accu-pack na BMS** | **6,0–8,4V** | Multimeter op `P+` vs `P−`, schakelaar aan |
 | **Accu-draden geen sluiting** | ∞ Ω | Continuïteit `P+`–`P−` **vóór** aansluiten |
-| Buck converter OUT | 5.0V ±0.05V | Multimeter op buck OUT vs GND |
+| Buck converter OUT | 5,0 V ±0,1 V (gemeten 5,06 V) | Multimeter op buck OUT vs GND — al gedaan, zie §2E |
 | ESP32 5V pin | 5.0V | Multimeter op ESP32 5V pin |
 | ESP32 3.3V pin | 3.3V | Multimeter op ESP32 3.3V pin |
 | TB6612FNG VCC | 3.3V | Multimeter op TB6612 VCC pin |
@@ -606,7 +627,7 @@ offset van ~8,7 °/s op Z.
 7. **GPIO 32, 33, 34, 35, 36, 39**: ADC1 pinnen - **werken NORMAAL met WiFi** (geen ADC2 workaround meer!).
 8. **I²C op Wire1 (GPIO 16/17)**: Wire0 (GPIO 21/22) conflict met motor driver!
 9. **TB6612FNG STBY (GPIO 4)**: Moet HIGH voor motoren werken. Default LOW = motors vrij.
-10. **Buck converter**: **EERST instellen op 5.0V** met multimeter VOOR ESP32 aansluiten!
+10. **Buck converter**: MP1584 is **vast 5 V** (geen potmeter) — nagemeten 5,06 V. **Nooit USB + buck tegelijk** op de ESP32, en let op de polariteit van de accu (geen ompoolbeveiliging).
 11. **Motorspanning**: 2S vol = 8,4 V op motoren van 3-6 V. De firmware begrenst op 70 % duty; nooit `MOTOR_MAX_DUTY` verhogen zonder de motoren te vervangen.
 12. **Extended backshaft**: het Romi-motorasje moet aan de achterkant uitsteken, anders past de encodermagneet niet. Direct bij uitpakken controleren.
 13. **Romi bodemvrijheid ≈ 10 mm**: de TCRT5000's moeten **onder** de bodemplaat, 3-5 mm boven de grond. Niet op het dek monteren.

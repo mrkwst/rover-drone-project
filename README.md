@@ -1,6 +1,6 @@
 # Rover → Drone Project (Familie Project)
 
-**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest) · **onderweg:** Romi-aandrijflijn · **nog bestellen:** XL4015-buck, 2× 18650-houders, 2S BMS, lader
+**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, alle sensoren geverifieerd) · **onderweg:** Romi-aandrijflijn · **nog bestellen:** 2× 18650-houders, 2S BMS, lader
 
 ---
 
@@ -18,7 +18,7 @@
 | 18650 single battery holder met contacten (2x) | OTRONIC | 🛒 **Bestellen** |
 | 2S BMS laad/beveiliging (`OT3681`) | OTRONIC | 🛒 **Bestellen** |
 | Lader 2× 18650 (`OT6229`) | OTRONIC | 🛒 **Bestellen** |
-| Buck Converter — XL4015 (**vervangt defecte XH957**) | OTRONIC | 🛒 **Bestellen** |
+| Buck Converter — **MP1584** (vast 5 V, gemeten 5,06 V) | in voorraad | ✅ In bezit |
 | Mini Breadboard 170 | OTRONIC | ✅ Besteld |
 | 40-pin Headers (2x) | OTRONIC | ✅ Besteld |
 | M3 200-set Standoff/Screw/Nut | OTRONIC | ✅ Besteld |
@@ -108,7 +108,7 @@ rover-drone/
 
 ## ⚡ Belangrijke Hardware Gotchas
 
-1. **Buck converter EERST instellen op 5.0V** (met multimeter) **VOOR** ESP32 aansluiten!
+1. **Buck converter nagemeten** vóór aansluiten — MP1584 is vast 5 V (5,06 V gemeten). **Nooit USB + buck tegelijk** op de ESP32.
 2. **HC-SR04 Echo pins** MOETEN via 1k/2k spanningsdeler (5V → 3.3V)
 3. **MPU6050 op Wire1** (GPIO 16/17), niet Wire0 (conflict motor driver BIN1/BIN2 op 21/22)
 4. **Encoders op GPIO 14, 25, 26, 27** - alleen kanaal A (14, 26) voor snelheid, B (25, 27) voor richting. **Alle kanalen via 1k/2k deler** (encoderprintje draait op 5V)
@@ -130,7 +130,7 @@ rover-drone/
 | Stap | Wat | Hoe |
 |------|-----|-----|
 | 1 | Headers solderen | TB6612, MPU6050, 4x TCRT, 2x HC-SR04 |
-| 2 | Buck converter | Instellen 5.0V, meten met multimeter |
+| 2 | Buck converter | MP1584 vast 5 V — nameten met multimeter (gedaan: 5,06 V) |
 | 3 | Breadboard opbouw | Voeding, spanningsdelers, signalen |
 | 4 | Chassis montage | Romi: motoren in clips, wielen, caster, zelfgemaakt sensordek |
 | 5 | Encoders monteren | Magneet op achteras, printje solderen (VCC/GND/A/B) |
@@ -195,7 +195,7 @@ rover-drone/
 | Apparaten tonen geen enkel netwerk | **Locatievoorzieningen uit** — Windows én Android tonen de WiFi-lijst alleen met Locatie aan | Instellingen → Privacy → Locatie aan (Windows: `ms-settings:privacy-location`) |
 | ESP32 niet herkend (geen `/dev/ttyUSB`) | CH340 op de **USB 1.1-controller** van een VM | VM op **USB 3.0/3.1** zetten; de CH340 komt dan op xHCI. Zie plan §2F |
 | Netwerk verdwijnt uit de lijst zodra je verbindt | Normaal gedrag van je OS | Je zit erop — het staat dan bij "verbonden"/"huidige verbinding" |
-| Geen WiFi AP | Voeding instabiel | Buck converter checken, 5V meten |
+| Geen WiFi AP | Voeding instabiel | Buck converter checken, 5 V nameten (MP1584: 5,06 V) |
 | Motor draait niet | STBY laag, PWM 0, VM geen spanning | `digitalWrite(STBY,HIGH)`, buck→VM check |
 | Encoder telt niet / dubbel | Pull-up ontbreekt, 1k/2k deler vergeten, beide kanalen geteld | `INPUT_PULLUP`, deler op 14/26, alleen kanaal A tellen |
 | Encoder telt half/onregelmatig | Magneet niet goed op de as, luchtspleet te groot | Magneet opnieuw persen, printje dichter bij de as |
