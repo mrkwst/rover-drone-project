@@ -584,11 +584,58 @@ offset van ~8,7 °/s op Z.
 - roll/pitch staan er een paar graden naast (accel-offsets)
 - **yaw loopt weg** — zichtbaar in de telemetrie: `y` blijft oplopen terwijl het bord stil ligt
 
-**Aanpak (sprint 2):**
-1. **Gyro-offset**: bij stilstand N metingen middelen → offset opslaan → van elke meting aftrekken
-2. **Accel-offsets**: bord in meerdere standen meten (minimaal plat + op zijn kop, liefst 6 standen) → offsets per as
-3. Offsets in **NVS** opslaan zodat ze een reboot overleven
-4. Kalibratie starten via een WS-commando (bijv. `{"cal":1}`), niet automatisch bij boot (want dan moet het bord stil liggen)
+**✅ Geïmplementeerd in de firmware (2026-11-29, issue #12)**
+
+De firmware meet beide soorten offsets en past ze toe vóór het complementaire
+filter. De waarden staan in **NVS** en overleven dus een reboot.
+
+**Hoe het werkt — 6-standen-methode (zelf-detecterend):**
+
+```
+1. Zet het bord op de bank, spanning erop.
+2. Stuur binnen 3 s een 'C' over de seriele poort.
+3. Draai het bord rustig langs deze 6 standen en HOU ELKE STAND ~2 s STIL:
+      plat chip boven · plat chip onder · rechterzijde · linkerzijde
+      rechtop vooruit   · rechtop achteruit
+   Het bord herkent de dominante as zelf - je hoeft niets te drukken.
+4. Het bord print elke opgenomen stand en slaat daarna de offsets op.
+```
+
+Uit het **paar** (+as omlaag / −as omlaag) volgen ZOWEL de offset als de
+**versterking** per as:
+
+```
+scale = (plus - min) / 2        off = (plus + min) / 2
+```
+
+Dat is nodig omdat de fout niet alleen een offset is: de gemeten
+zwaartekrachtlengte was 0,85 g (plat) vs 1,09 g (verticaal) — dat kan alleen als
+er een pure offset óf een versterkingsfout in zit. De 6 standen scheiden die
+twee.
+
+**Gyro:** tijdens elke rustperiode worden samples gemiddeld → `gyro_off[]`.
+De constante Z-offset van ~−8,7 °/s verdwijnt daarmee.
+
+**Verifiëren:** stuur een **`i`** over de seriele poort. De firmware print dan
+1× per seconde:
+
+```
+IMU r=   0.2 p=  -0.4 y=    0.1 | acc +0.00 +0.00 +1.00 (len 1.00 g) | gyro +0.1 -0.2 +0.3 d/s
+```
+
+| Check | Verwacht |
+|---|---|
+| Vectorlengte (`len`) | **1,00 g ± 0,02** (was 0,85–1,09) |
+| Gyro bij stilstand | **~0 d/s** op alle assen (was −8,7 op Z) |
+| `y` (yaw) bij stilstand | loopt **niet** meer op |
+
+> **Opnieuw kalibreren** kan altijd opnieuw met 'C'. De oude waarden worden
+> overschreven.
+
+**Waarom niet via een WS-commando (zoals eerst gepland):** de ESP32 moet
+**stil liggen** tijdens de gyro-meting, en de WiFi/WS-kant draait pas ná de
+kalibratie. Via de seriele poort kan het in `setup()`, vóór de Core-0-lus
+begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 
 ---
 

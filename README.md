@@ -209,8 +209,9 @@ rover-drone/
 | Afstand springt tussen 2 en 20 cm | **Valse echo's** van de HC-SR04 (losse uitschieters). Opgelost met `median3()` — mediaan over 3 metingen |
 | `SAFETY: Front obstacle` herhaalt zich | **Opgelost**: hysterese (10 cm trigger / 15 cm release) + mediaanfilter. Zonder dat kantelt elke losse uitschieter de noodstop |
 | MPU6050 niet gevonden | I²C adres, verkeerde Wire | `Wire1.begin(16,17)`, I2C scanner draaien |
-| Yaw loopt weg bij stilstand | Ongekalibreerde **gyro-offset** (~−8,7 °/s op deze module) | Kalibreren — zie `docs/wiring.md` → MPU6050 kalibratie |
-| Roll/pitch staan er een paar graden naast | **Accel-offsets** (vectorlengte 0,85 g i.p.v. 1,00 g) | Idem — accel-offsets bepalen |
+| Yaw loopt weg bij stilstand | Ongekalibreerde **gyro-offset** (~−8,7 °/s op deze module) | Kalibreren: stuur **`C`** over de seriele poort binnen 3 s na boot, draai langs 6 standen — zie `docs/wiring.md` → MPU6050 kalibratie |
+| Roll/pitch staan er een paar graden naast | **Accel-offsets + versterking** (vectorlengte 0,85 g i.p.v. 1,00 g) | Idem — dezelfde 6-standen-kalibratie |
+| Wil je de IMU live zien | — | Stuur **`i`** over de seriele poort → 1 Hz print met vectorlengte en gyro |
 | HC-SR04 meet niet | Echo pin 5V op ESP32 | **Spanningsdeler 1k/2k!** |
 | Bat 0V | Divider 21:1? GPIO 33 (ADC1) | Check spanningsdeler, ADC pin 33 |
 | WiFi instabiel / disconnect | ADC2 lezing tijdens WiFi | **Opgelost:** alle sensors nu op ADC1 |

@@ -23,6 +23,7 @@
 #include <Wire.h>
 #include <MPU6050.h>
 #include <PID_v1.h>
+#include <Preferences.h>   // NVS - voor IMU-kalibratie (issue #12)
 #include <esp_task_wdt.h>  // Task Watchdog Timer
 
 // ==================== FORWARD DECLARATIONS ====================
@@ -35,6 +36,26 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
 AsyncWebServer server(WS_PORT);
 AsyncWebSocket ws("/ws");
 MPU6050 mpu(MPU6050_DEFAULT_ADDRESS, &Wire1);  // Use Wire1 (GPIO 16/17)
+
+// ==================== IMU-KALIBRATIE (issue #12) ====================
+// De module heeft offsets: de accel-vectorlengte is 0,85 g (plat) vs 1,09 g
+// (verticaal) i.p.v. altijd 1,00 g, en de gyro-Z heeft een constante offset
+// van ~-8,7 graden/s. Zonder correctie loopt de yaw weg.
+//
+// Aanpak:
+//  - Accel: 6 standen (elke as een keer + en een keer - omlaag). Uit dat paar
+//    volgen ZOWEL de offset als de versterking per as:
+//        scale = (plus - min) / 2      off = (plus + min) / 2
+//    (bij een perfecte sensor: plus=+1, min=-1 -> scale=1, off=0)
+//  - Gyro: gemiddelde tijdens stilstand -> offset
+//  - Opgeslagen in NVS, dus ze overleven een reboot
+Preferences imu_prefs;
+
+float gyro_off[3]    = {0, 0, 0};   // graden/s
+float accel_off[3]   = {0, 0, 0};   // g
+float accel_scale[3] = {1, 1, 1};   // versterking (1.0 = ideaal)
+
+volatile bool imu_debug = false;    // 'i' op de seriele poort: 1 Hz IMU-print
 
 // ==================== MOTOR CONTROL ====================
 struct MotorState {
@@ -327,18 +348,169 @@ float read_battery_voltage() {
   return v_adc * BAT_DIVIDER_RATIO;
 }
 
+// ==================== IMU-KALIBRATIE: functies ====================
+void load_imu_cal() {
+  imu_prefs.begin("imu", true);   // readonly
+  gyro_off[0]    = imu_prefs.getFloat("gx", 0);
+  gyro_off[1]    = imu_prefs.getFloat("gy", 0);
+  gyro_off[2]    = imu_prefs.getFloat("gz", 0);
+  accel_off[0]   = imu_prefs.getFloat("ax", 0);
+  accel_off[1]   = imu_prefs.getFloat("ay", 0);
+  accel_off[2]   = imu_prefs.getFloat("az", 0);
+  accel_scale[0] = imu_prefs.getFloat("sx", 1);
+  accel_scale[1] = imu_prefs.getFloat("sy", 1);
+  accel_scale[2] = imu_prefs.getFloat("sz", 1);
+  imu_prefs.end();
+}
+
+void save_imu_cal() {
+  imu_prefs.begin("imu", false);  // read-write
+  imu_prefs.putFloat("gx", gyro_off[0]);
+  imu_prefs.putFloat("gy", gyro_off[1]);
+  imu_prefs.putFloat("gz", gyro_off[2]);
+  imu_prefs.putFloat("ax", accel_off[0]);
+  imu_prefs.putFloat("ay", accel_off[1]);
+  imu_prefs.putFloat("az", accel_off[2]);
+  imu_prefs.putFloat("sx", accel_scale[0]);
+  imu_prefs.putFloat("sy", accel_scale[1]);
+  imu_prefs.putFloat("sz", accel_scale[2]);
+  imu_prefs.end();
+}
+
+// Korte piepjes op de buzzer (kanaal 15, motor gebruikt 0 en 1)
+void imu_beep(int n) {
+  ledcAttachChannel(PIN_BUZZER, 2200, 8, 15);
+  for (int i = 0; i < n; i++) {
+    ledcWriteTone(15, 2200);
+    delay(70);
+    ledcWriteTone(15, 0);
+    delay(90);
+  }
+}
+
+// Zelf-detecterende kalibratie: de gebruiker draait het bord rustig langs 6
+// standen en houdt elke stand ~2 s stil. Het bord herkent de dominante as
+// zelf, dus er hoeft niets gedrukt te worden. Duurt max 120 s.
+bool run_imu_calibration() {
+  Serial.println();
+  Serial.println("=== IMU-KALIBRATIE (issue #12) ===");
+  Serial.println("Draai het bord rustig langs 6 standen en HOU ELKE STAND ~2 s STIL:");
+  Serial.println("   1) plat, chip boven   2) plat, chip onder (op zijn kop)");
+  Serial.println("   3) op zijn rechterzijde   4) op zijn linkerzijde");
+  Serial.println("   5) rechtop (bovenkant vooruit)   6) rechtop (bovenkant achteruit)");
+  Serial.println("Je hoeft niets te drukken - elke stand wordt automatisch herkend.");
+  Serial.println("Bezig...");
+  Serial.println();
+
+  bool  have_p[3] = {false, false, false};
+  bool  have_m[3] = {false, false, false};
+  float val_p[3]  = {0, 0, 0};
+  float val_m[3]  = {0, 0, 0};
+  double gyro_sum[3] = {0, 0, 0};
+  long   gyro_n = 0;
+
+  int   captured = 0;
+  float avg[3] = {0, 0, 0};   // exponentieel voortschrijdend gemiddelde
+  int   steady = 0;           // aantal opeenvolgende "rustige" samples
+
+  uint32_t t0 = millis();
+  while (captured < 6 && (millis() - t0) < 120000) {
+    int16_t ax, ay, az, gx, gy, gz;
+    mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
+    float a[3] = {ax / 16384.0f, ay / 16384.0f, az / 16384.0f};
+
+    // Stilstand-detectie met EMA: sample moet dicht bij het gemiddelde liggen.
+    // (Ruwe vector-vergelijking faalde op sensornruis: d > 0,05 werd te vaak
+    //  overschreden, waardoor de teller steeds opnieuw begon.)
+    for (int i = 0; i < 3; i++) avg[i] = 0.9f * avg[i] + 0.1f * a[i];
+    bool close = fabsf(a[0] - avg[0]) < 0.06f &&
+                 fabsf(a[1] - avg[1]) < 0.06f &&
+                 fabsf(a[2] - avg[2]) < 0.06f;
+    steady = close ? steady + 1 : 0;
+
+    // Dominante as bepalen
+    int   k = 0;
+    float m = fabsf(a[0]);
+    for (int i = 1; i < 3; i++) {
+      if (fabsf(a[i]) > m) { m = fabsf(a[i]); k = i; }
+    }
+    bool pos = (a[k] > 0);
+
+    if (steady > 20 && m > 0.5f) {   // ~0,4 s stil bij 20 ms per sample
+      // Gyro verzamelen zolang het bord stil ligt
+      gyro_sum[0] += gx / 131.0; gyro_sum[1] += gy / 131.0; gyro_sum[2] += gz / 131.0;
+      gyro_n++;
+
+      if (pos && !have_p[k]) {
+        have_p[k] = true; val_p[k] = a[k]; captured++;
+        Serial.printf("  opgenomen: +%c  (%+.2f g)  [%d/6]\n", "XYZ"[k], a[k], captured);
+        imu_beep(1);
+        steady = 0;   // pas weer tellen na een nieuwe rustperiode
+      } else if (!pos && !have_m[k]) {
+        have_m[k] = true; val_m[k] = a[k]; captured++;
+        Serial.printf("  opgenomen: -%c  (%+.2f g)  [%d/6]\n", "XYZ"[k], a[k], captured);
+        imu_beep(1);
+        steady = 0;
+      }
+    }
+    delay(20);   // 50 Hz bemonstering
+  }
+
+  if (captured < 6) {
+    Serial.printf("\nKALIBRATIE ONVOLLEDIG - maar %d/6 standen opgenomen.\n", captured);
+    for (int i = 0; i < 3; i++) {
+      if (!have_p[i]) Serial.printf("  mist: +%c\n", "XYZ"[i]);
+      if (!have_m[i]) Serial.printf("  mist: -%c\n", "XYZ"[i]);
+    }
+    Serial.println("Probeer het opnieuw (stuur 'C' en draai langs alle 6 standen).");
+    imu_beep(3);
+    return false;
+  }
+
+  // Offset + versterking per as
+  bool sane = true;
+  for (int i = 0; i < 3; i++) {
+    accel_scale[i] = (val_p[i] - val_m[i]) / 2.0f;
+    accel_off[i]   = (val_p[i] + val_m[i]) / 2.0f;
+    if (fabsf(accel_scale[i]) < 0.5f || fabsf(accel_scale[i]) > 1.5f) sane = false;
+  }
+  if (gyro_n > 0) {
+    for (int i = 0; i < 3; i++) gyro_off[i] = gyro_sum[i] / gyro_n;
+  }
+
+  Serial.println();
+  Serial.println("--- RESULTAAT ---");
+  Serial.printf("accel offset [g]   : %+7.4f %+7.4f %+7.4f\n", accel_off[0], accel_off[1], accel_off[2]);
+  Serial.printf("accel schaal       : %7.4f %7.4f %7.4f  (ideaal 1.000)\n", accel_scale[0], accel_scale[1], accel_scale[2]);
+  Serial.printf("gyro offset [d/s]  : %+7.2f %+7.2f %+7.2f  (ideaal 0.00)\n", gyro_off[0], gyro_off[1], gyro_off[2]);
+  Serial.printf("gyro-samples       : %ld\n", gyro_n);
+
+  if (!sane) {
+    Serial.println("WAARSCHUWING: een schaal wijkt sterk af (>0,5) - controleer de standen.");
+    imu_beep(3);
+    return false;
+  }
+
+  save_imu_cal();
+  Serial.println("Opgeslagen in NVS. Het bord herstart nu...");
+  imu_beep(2);
+  return true;
+}
+
 // ==================== MPU6050 ====================
 void read_mpu6050() {
   int16_t ax, ay, az, gx, gy, gz;
   mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
   
-  // Converteer naar fysieke eenheden
-  sensors.accel_x = ax / 16384.0;  // +-2g range
-  sensors.accel_y = ay / 16384.0;
-  sensors.accel_z = az / 16384.0;
-  sensors.gyro_x = gx / 131.0;     // +-250 deg/s range
-  sensors.gyro_y = gy / 131.0;
-  sensors.gyro_z = gz / 131.0;
+  // Converteer naar fysieke eenheden EN pas de kalibratie toe (issue #12).
+  // Zonder correctie is de accel-vectorlengte 0,85-1,09 g i.p.v. 1,00 g en
+  // loopt de yaw weg door de gyro-offset.
+  sensors.accel_x = ((ax / 16384.0f) - accel_off[0]) / accel_scale[0];  // +-2g
+  sensors.accel_y = ((ay / 16384.0f) - accel_off[1]) / accel_scale[1];
+  sensors.accel_z = ((az / 16384.0f) - accel_off[2]) / accel_scale[2];
+  sensors.gyro_x = (gx / 131.0f) - gyro_off[0];     // +-250 deg/s
+  sensors.gyro_y = (gy / 131.0f) - gyro_off[1];
+  sensors.gyro_z = (gz / 131.0f) - gyro_off[2];
   
   // Eenvoudige complementaire filter voor roll/pitch
   // (voor yaw heb je magnetometer nodig)
@@ -349,9 +521,23 @@ void read_mpu6050() {
   const float alpha = 0.98;
   sensors.roll = alpha * (sensors.roll + sensors.gyro_x * dt) + (1 - alpha) * acc_roll;
   sensors.pitch = alpha * (sensors.pitch + sensors.gyro_y * dt) + (1 - alpha) * acc_pitch;
-  sensors.yaw += sensors.gyro_z * dt;  // Drift!
+  sensors.yaw += sensors.gyro_z * dt;  // met gyro-offset gecorrigeerd -> minder drift
   
   sensors.imu_last_ms = millis();
+
+  // 'i' op de seriele poort -> 1 Hz IMU-waarden (verificatie kalibratie)
+  static uint32_t last_dbg = 0;
+  if (imu_debug && (millis() - last_dbg) > 1000) {
+    last_dbg = millis();
+    float len = sqrtf(sensors.accel_x*sensors.accel_x +
+                      sensors.accel_y*sensors.accel_y +
+                      sensors.accel_z*sensors.accel_z);
+    Serial.printf("IMU r=%6.1f p=%6.1f y=%7.1f | acc %+5.2f %+5.2f %+5.2f (len %.2f g)"
+                  " | gyro %+6.1f %+6.1f %+6.1f d/s\n",
+                  sensors.roll, sensors.pitch, sensors.yaw,
+                  sensors.accel_x, sensors.accel_y, sensors.accel_z, len,
+                  sensors.gyro_x, sensors.gyro_y, sensors.gyro_z);
+  }
 }
 
 // ==================== PID SPEED CONTROL ====================
@@ -671,6 +857,30 @@ void setup() {
     mpu.setFullScaleAccelRange(MPU6050_ACCEL_FS_2);
     mpu.setFullScaleGyroRange(MPU6050_GYRO_FS_250);
     mpu.setDLPFMode(MPU6050_DLPF_BW_20);  // 20Hz low-pass
+
+    // Kalibratie uit NVS laden en tonen
+    load_imu_cal();
+    Serial.printf("IMU-cal: gyro(%+.2f %+.2f %+.2f) d/s  accel(%+.3f %+.3f %+.3f) g  scale(%.3f %.3f %.3f)\n",
+                  gyro_off[0], gyro_off[1], gyro_off[2],
+                  accel_off[0], accel_off[1], accel_off[2],
+                  accel_scale[0], accel_scale[1], accel_scale[2]);
+
+    // Nieuwe kalibratie starten: stuur binnen 3 s een 'C' over de seriele poort.
+    // (Kan niet tijdens normaal bedrijf - de Core-0-lus leest de I2C dan ook.)
+    Serial.println("Stuur 'C' binnen 3 s om te kalibreren, of wacht...");
+    uint32_t t_wait = millis();
+    bool do_cal = false;
+    while ((millis() - t_wait) < 3000) {
+      int c = Serial.available() ? Serial.read() : -1;
+      if (c == 'C' || c == 'c') { do_cal = true; break; }
+      delay(10);
+    }
+    if (do_cal) {
+      run_imu_calibration();
+      delay(500);
+      ESP.restart();   // herstart zodat de nieuwe waarden uit NVS worden geladen
+    }
+    Serial.println("Door naar normale werking.");
   }
   
   // PID setup
@@ -728,7 +938,16 @@ void setup() {
 
 void loop() {
   // Core 1: WiFi, WebSocket, Telemetrie, OTA
-  
+
+  // Seriele commando's: 'i' = IMU-debug aan/uit
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == 'i' || c == 'I') {
+      imu_debug = !imu_debug;
+      Serial.printf("IMU-debug: %s\n", imu_debug ? "AAN" : "UIT");
+    }
+  }
+
   // Telemetrie sturen (50Hz = elke 20ms)
   if (millis() - last_telemetry_ms >= 20) {
     last_telemetry_ms = millis();
