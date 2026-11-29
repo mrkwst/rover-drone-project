@@ -25,9 +25,9 @@
 | PWMB | Motor driver | **GPIO 23** | PWM (LEDc Ch 1) | 20kHz PWM |
 | **Encoders (Pololu magnetisch, 12 CPR, 120:1)** | | | | |
 | Enc LA | Linker encoder A | **GPIO 14** | Input, interrupt | Kanaal A - snelheid, **via 1k/2k deler** |
-| Enc LB | Linker encoder B | **GPIO 25** | Input, interrupt | Kanaal B - richting (niet gebruikt) |
+| Enc LB | Linker encoder B | **GPIO 25** | Input | Kanaal B - **RICHTING** (verplicht!), via 1k/2k deler |
 | Enc RA | Rechter encoder A | **GPIO 26** | Input, interrupt | Kanaal A - snelheid, **via 1k/2k deler** |
-| Enc RB | Rechter encoder B | **GPIO 27** | Input, interrupt | Kanaal B - richting (niet gebruikt) |
+| Enc RB | Rechter encoder B | **GPIO 27** | Input | Kanaal B - **RICHTING** (verplicht!), via 1k/2k deler |
 | **Ultrasonic (HC-SR04)** | | | | |
 | US Front Trig | Voor sensor | **GPIO 13** | Output | |
 | US Front Echo | Voor sensor | **GPIO 12** | Input | **met 1k/2k spanningsdeler!** |
@@ -443,7 +443,7 @@ Encoderprintje (VCC / GND / A / B):
   VCC → 5V (buck)                      (printje mag 2,7-18V)
   GND → common GND
   A   → 1k/2k deler → GPIO 14 (links) / GPIO 26 (rechts)
-  B   → 1k/2k deler → GPIO 25 (links) / GPIO 27 (rechts)  [niet gebruikt]
+  B   → 1k/2k deler → GPIO 25 (links) / GPIO 27 (rechts)  [VERPLICHT!]
 
 WAAROM DE DELER:
   Het printje wordt op 5V gevoed en zet zijn uitgang dus ook op 5V.
@@ -453,9 +453,19 @@ WAAROM DE DELER:
               │
               └──▶ ESP32 GPIO (3,33V)
 
-Alleen kanaal A (GPIO 14, 26) wordt geteld voor snelheid, met een
-CHANGE-interrupt: beide flanken -> 2x resolutie.
-Kanaal B (GPIO 25, 27) is optioneel voor richtingsdetectie in de toekomst.
+A (GPIO 14, 26) levert de pulsen, met een CHANGE-interrupt: beide flanken
+-> 2x resolutie. B (GPIO 25, 27) bepaalt de RICHTING.
+
+WAAROM B NU VERPLICHT IS (issue #14):
+  De teller is MET TEKEN: vooruit = +, achteruit = -. Zonder B liep hij altijd
+  op, en dan kan de PID niet achteruit regelen en klopt de snelheid bij draaien
+  niet. Op elke A-flank: A==B -> -1, A!=B -> +1.
+
+  ⚠️ Alleen A aansluiten werkt NIET: B blijft dan hoog (pull-up) en de teller
+     telt per cyclus +1 en -1 -> netto 0 -> de rover meet 0 snelheid.
+
+  Draai een wiel met de hand VOORUIT -> spd moet POSITIEF zijn. Meet hij
+  achterstevoren, draai dan het teken in de ISR om (of verwissel A/B).
 ```
 
 ### Resolutie
@@ -469,6 +479,7 @@ Kanaal B (GPIO 25, 27) is optioneel voor richtingsdetectie in de toekomst.
 | Wielomtrek | π × 70 = 219,9 mm |
 | **Resolutie** | **13,10 ticks/mm** |
 | Verificatie | 10 wielomwentelingen met de hand = **28.800 ticks** |
+| Richting | wiel vooruit → `spd` **positief**; achteruit → **negatief** |
 
 ---
 
@@ -713,7 +724,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 6. **Alle GND** samen (sterpuntsbreiding op perboard)
 7. **Signaal draden** ESP32 → breakouts (check pinout tabel!)
 8. **Motor draden** TB6612 AO1/AO2/BO1/BO2 → motoren (Romi: direct op de motorpennen)
-9. **Encoder draden** encoderprintje A/B → 1k/2k deler → ESP32 GPIO 14/26 (A) en 25/27 (B)
+9. **Encoder draden** encoderprintje A/B → 1k/2k deler → ESP32 GPIO 14/26 (A) en 25/27 (B). **A én B allebei** — B is verplicht voor de richting (#14)
 10. **Visuele inspectie** + multimeter check (incl. geen sluiting op `P+`–`P−`)
 11. **Eerste power-on** met USB (geen batterij), check 3.3V/5V rails
 

@@ -127,14 +127,30 @@ uint32_t last_cmd_ms = 0;
 const uint32_t CMD_TIMEOUT_MS = 500;  // Noodstop na 500ms geen commando
 
 // ==================== ENCODER ISRs ====================
-// Alleen kanaal A gebruiken voor snelheid (geen double-count op A+B).
-// CHANGE-interrupt: zowel opgaande als neergaande flank -> 2x resolutie.
-// Kanaal B kan voor richting worden gebruikt maar is niet nodig voor snelheid.
-// millis()/micros() NIET in ISR gebruiken - alleen teller ophogen.
-void IRAM_ATTR enc_isr_LA() { enc_count_L = enc_count_L + 1; }
-void IRAM_ATTR enc_isr_LB() { /* Richting detectie - niet gebruikt voor snelheid */ }
-void IRAM_ATTR enc_isr_RA() { enc_count_R = enc_count_R + 1; }
-void IRAM_ATTR enc_isr_RB() { /* Richting detectie - niet gebruikt voor snelheid */ }
+// Kwadratuur-decoding (x2): we tellen BEIDE flanken van kanaal A (CHANGE) en
+// bepalen de RICHTING uit het niveau van kanaal B. Daardoor is de teller
+// MET TEKEN: vooruit = +, achteruit = -.
+//
+// Zonder dit liep de teller altijd op, kon de PID niet achteruit regelen en
+// klopte de gemeten snelheid bij draaien niet -> zie issue #14.
+//
+// Op elke A-flank geldt (voor de aanname "A==B is achteruit"):
+//     A == B  ->  -1   (achteruit)
+//     A != B  ->  +1   (vooruit)
+//
+// ❗ Meet de rover straks de verkeerde kant op: draai dan hier het teken om
+//    (of verwissel A/B op het encoderprintje). Verifieer bij #10 door een wiel
+//    met de hand vooruit te draaien -> spd moet POSITIEF zijn.
+//
+// millis()/micros() NIET in ISR gebruiken - alleen de teller bijwerken.
+void IRAM_ATTR enc_isr_LA() {
+  enc_count_L += (gpio_get_level((gpio_num_t)PIN_ENC_LA) ==
+                  gpio_get_level((gpio_num_t)PIN_ENC_LB)) ? -1 : 1;
+}
+void IRAM_ATTR enc_isr_RA() {
+  enc_count_R += (gpio_get_level((gpio_num_t)PIN_ENC_RA) ==
+                  gpio_get_level((gpio_num_t)PIN_ENC_RB)) ? -1 : 1;
+}
 
 // ==================== MOTOR HELPERS ====================
 void motor_set_pwm(int pwm_L, int pwm_R) {
@@ -663,7 +679,8 @@ void update_pid_speed() {
   float dt = elapsed_us / 1000000.0;
   last_sample_us = now_us;
 
-  // Ticks -> mm/s (TICKS_PER_MM uit pinout.h: 13.10 ticks/mm)
+  // Ticks -> mm/s MET TEKEN (TICKS_PER_MM uit pinout.h: 13.10 ticks/mm).
+  // Negatief = achteruit (kanaal B bepaalt de richting, zie de ISR's / #14).
   speed_L = (delta_L / TICKS_PER_MM) / dt;
   speed_R = (delta_R / TICKS_PER_MM) / dt;
 

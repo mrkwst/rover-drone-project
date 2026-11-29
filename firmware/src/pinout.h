@@ -36,6 +36,10 @@
 // Encoder A en B per motor (quadrature)
 // Gebruik GPIO met interrupt capability
 // VERPLAATST naar vrije pinnen om ADC1 vrij te maken voor line sensors + battery
+//
+// ⚠️ ALLE VIER de kanalen zijn nu VERPLICHT: A levert de pulsen (CHANGE-interrupt),
+//    B de RICHTING (zie de ISR's). Alleen A aansluiten = teller netto 0 = rover
+//    meet 0 snelheid. Zie issue #14.
 #define PIN_ENC_LA          14   // Encoder Linker A (GPIO14 - free, interrupt OK)
 #define PIN_ENC_LB          25   // Encoder Linker B (GPIO25 - free, interrupt OK, ADC2 but digital)
 #define PIN_ENC_RA          26   // Encoder Rechter A (GPIO26 - free, interrupt OK, ADC2 but digital)
@@ -56,8 +60,8 @@
 #define TICKS_PER_WHEEL_REV (ENCODER_PPR * ENCODER_EDGES * GEAR_RATIO)
 #define TICKS_PER_MM        (TICKS_PER_WHEEL_REV / WHEEL_CIRCUMFERENCE_MM)
 
-// Alleen kanaal A gebruiken voor snelheid (geen double-count op A+B)
-// Richting kan via kanaal B worden bepaald indien nodig
+// A = pulsen (beide flanken, CHANGE), B = richting (x2 kwadratuur) -> teller met
+// teken. Zie de ISR's in main.cpp en issue #14. NIET A+B tellen (dubbele count).
 
 // ==================== HC-SR04 ULTRASONIC SENSORS ====================
 // Voor + Achter
