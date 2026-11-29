@@ -19,6 +19,19 @@ voorbehouden**.
 - De indruk wekken dat jouw build of project door ons is **goedgekeurd** of
   gesponsord.
 
+## Waar dit op van toepassing is
+
+Dit merkbeleid geldt voor **alle uitingen waarin het beeldmerk is verwerkt**,
+óók buiten deze repo:
+
+- de logobestanden en de sociale preview in de repo (`docs/images/logo_mini*.png`,
+  `docs/images/social_preview.png`);
+- de **presentaties/slides** (Marp) die **buiten de repo** staan (in `../slides/`);
+- sociale-media-kaarten, video's of artikelen waarin het beeldmerk is verwerkt.
+
+Verwijs je naar het project of toon je een foto van je eigen build, dan mag dat
+met de naam "mini" — maar het **logobestand zelf** hergebruik je niet.
+
 ## Waarom "logo in alle publicaties"?
 
 De wens dat het beeldmerk in publicaties terugkomt is een **attributie-/
