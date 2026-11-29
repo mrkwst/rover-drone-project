@@ -216,6 +216,7 @@ vergeet, en het dashboard toont `AUTO/SIM` in de titel.
 | Schiet naar **vol vermogen** | Ki te hoog | Ki omlaag |
 | **Overshoot** (piekt boven setpoint) | Kd te laag | Kd omhoog |
 | `pwm` blijft op **±716** | verzadiging / windup | setpoint te hoog of Ki lager |
+| **Terugduwen** bij omschakelen manual → auto | regelaar had in handmatige modus doorgerekend (verouderd setpoint) | Opgelost (#38): in manual staat de PID in **MANUAL**; auto begint met een schone integraal |
 
 ---
 

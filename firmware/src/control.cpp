@@ -119,12 +119,24 @@ void update_pid_speed() {
   pid_input_L = speed_L;
   pid_input_R = speed_R;
 
-  pid_L.Compute();
-  pid_R.Compute();
-
-  // PID output direct toepassen op motoren (alleen in auto mode)
+  // Alleen in AUTO (mode 1) laten rekenen en toepassen (issue #38).
+  // In handmatige modus NIET doorrekenen: het setpoint is dan verouderd (nog
+  // van een vorige auto-run) terwijl pid_input de echte snelheid volgt, dus de
+  // integraal loopt op -> bij het omschakelen naar auto schiet de rover eerst
+  // verkeerd. Door de regelaar in MANUAL te houden (en de uitgave op 0) begint
+  // de overgang naar AUTO via Initialize() met een SCHONE integraal:
+  //   outputSum = *myOutput = 0, lastInput = huidige snelheid.
   if (cmd.mode == 1) {
+    pid_L.SetMode(AUTOMATIC);
+    pid_R.SetMode(AUTOMATIC);
+    pid_L.Compute();
+    pid_R.Compute();
     apply_pid_output();
+  } else {
+    pid_L.SetMode(MANUAL);
+    pid_R.SetMode(MANUAL);
+    pid_output_L = 0;
+    pid_output_R = 0;
   }
 
   // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
