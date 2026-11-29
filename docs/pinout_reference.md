@@ -2,37 +2,33 @@
 **Print deze pagina (A6 formaat) en houd bij de build**
 
 ```
-┌────────────────────────────────────────────────────────────────────┐
-│                    ESP32 DevKitC V1 (38-pin)                       │
-│                         PINOUT OVERZICHT                           │
-└────────────────────────────────────────────────────────────────────┘
++--------------------------------------------------------------------+
+|   ESP32 DevKitC (30-pin)                                           |
+|   De OPDRIJK van dit bord (VP / VN / RX0 / TX0) staat in:          |
+|        docs/esp32_header_labels.md                                 |
++--------------------------------------------------------------------+
 
-  ┌── USB-C ──────────────────────────────────────────────────────┐
-  │  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  │
-  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │
-  │ 3V3 VP  VN  34  35  36  39  25  26  27  14  12  13  GND 5V  │
-  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │  │
-  │ GND 23  22  21  19  18  5   4   0   2   15  2   4   16  17  │
-  │  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  ○  │
-  └────────────────────────────────────────────────────────────────┘
+  RIJ 1:  VN(5V) GND D13 D12 D14 D27 D26 D25 D33 D32 D35 D34 VN(39) VP(36)
+  RIJ 2:  3V3 GND D15  D2  D4 D16 D17  D5 D18 D19 D21 RX0 TX0 D22 D23
 
-  LEGENDA:  ● = gebruikt   ○ = vrij   ⚠ = let op!
+  LEGENDA:  ● = gebruikt
+```
 
-⚠ De ESP32 past NIET in een breadboard - verbind met jumperdraden.
+⚠ **De ESP32 past NIET in een breadboard** — verbind met jumperdraden.
 
 ════════════════════════════════════════════════════════════════════════
 MOTOR DRIVER (TB6612FNG)                    ENCODERS (Pololu 12 CPR, 120:1)
 ════════════════════════════════════════════════════════════════════════
 STBY    → GPIO 4        ●                   Enc LA   → GPIO 14  ● (via 1k/2k deler)
-AIN1    → GPIO 5        ●                   Enc LB   → GPIO 25  ● (richting, optioneel)
+AIN1    → GPIO 5        ●                   Enc LB   → GPIO 25  ● (RICHTING, verplicht!)
 AIN2    → GPIO 18       ●                   Enc RA   → GPIO 26  ● (via 1k/2k deler)
-PWMA    → GPIO 19       ● (LEDc Ch 0)       Enc RB   → GPIO 27  ● (richting, optioneel)
+PWMA    → GPIO 19       ● (LEDc Ch 0)       Enc RB   → GPIO 27  ● (RICHTING, verplicht!)
 BIN1    → GPIO 21       ●
 BIN2    → GPIO 22       ●
 PWMB    → GPIO 23       ● (LEDc Ch 1)
 
 PWM: 20kHz, 10-bit. Clamp: MOTOR_MAX_DUTY 716 = 70% → 5,9V bij 8,4V accu
-Alleen kanaal A (14, 26) voor snelheid, CHANGE-interrupt (2 flanken)
+A (14, 26) = pulsen (CHANGE, 2 flanken); B (25, 27) = RICHTING (verplicht, #14)
 2880 ticks/wielomwenteling = 13,10 ticks/mm (70mm wiel, 120:1, 12 CPR)
 
 ═════════════════════════════════════════════════════════════════════════
@@ -141,8 +137,10 @@ TROUBLESHOOTING QUICK
 ═════════════════════════════════════════════════════════════════════════
 Geen WiFi AP      → Buck 5V checken, ESP32 3.3V checken
 Motor draait niet → STBY HIGH? PWM >0? VM spanning?
-Encoder 0         → INPUT_PULLUP? 1k/2k deler? GPIO 14/26 (kanaal A)?
+Encoder 0         → kanaal B aangesloten? (25/27) - zonder B telt hij netto 0!
+                    1k/2k deler op alle 4? GPIO 14/26 (A) + 25/27 (B)?
                     10 wielomwentelingen met de hand = 28.800 ticks
+                    Vooruit draaien moet spd POSITIEF geven (#14)
 MPU6050 niet      → Wire1 (16/17)? I²C scanner draaien?
 US meet niet      → Echo spanningsdeler? Trig puls 10µs?
 Bat 0V            → Divider 21:1? GPIO 33 (ADC1)?
