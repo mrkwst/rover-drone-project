@@ -71,7 +71,7 @@ Buzzer          → GPIO 32   ● (PWM capable, geen boot conflict)
 ═════════════════════════════════════════════════════════════════════════
 VOEDING
 ═════════════════════════════════════════════════════════════════════════
-2S 18650 pack (⚠ ONBESCHERMD) ──▶ 2S BMS (OT3681) ──▶ schakelaar
+2S 18650 pack (⚠ ONBESCHERMD) ──▶ 2S BMS (OT3681) ──▶ schakelaar (KCD1 6A)
    houder1 + ──────────────┐                          │
    houder1 - ──┐           │  BM = middenpunt         │
    houder2 + ──┘           │                          │

@@ -364,6 +364,18 @@ om te laden.
              [-] ●────────────────● P− ────────────────────► GND
 ```
 
+**Hoofdschakelaar:** tuimelschakelaar **KCD1 ON/OFF, 6 A/250 V, 2-pin** (`OT3785`,
+€1,99). SPST, paneelmontage, 21 × 15 × 13 mm. De BMS mag max **5 A** leveren, dus
+deze 6 A-schakelaar heeft genoeg marge (de motoren trekken samen ~3 A bij stall).
+Zet hem in de **`P+`-lijn**, ná de BMS.
+
+| Onderdeel | SKU | Prijs |
+|---|---|---|
+| 18650 single houder (×2) | `OT2095-B111` | €1,00/st |
+| 2S BMS | `OT3681` | €2,00 |
+| Tuimelschakelaar KCD1 6 A | `OT3785` | €1,99 |
+| Lader 2× 18650 (flat top ✅) | `OT6229` | €15,00 |
+
 - **`BM` moet exact tussen de twee cellen.** Dat is het balanceerpunt. Verkeerd
   aangesloten = de BMS werkt niet of wordt beschadigd.
 - Gebruik **twee losse 18650-houders met contacten**, niet de dubbele houder:
@@ -605,7 +617,7 @@ offset van ~8,7 °/s op Z.
 1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
 2. **Spanningsdelers** op perboard/breadboard (1k/2k voor US + encoders, 100k/100k/10k voor bat)
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
-4. **Hoofdvoeding**: `P+` (via schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND
+4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND
 5. **Buck OUT** → ESP32 5V pin, TB6612 VCC (via 3.3V reg), sensoren VCC
 6. **Alle GND** samen (sterpuntsbreiding op perboard)
 7. **Signaal draden** ESP32 → breakouts (check pinout tabel!)
