@@ -568,6 +568,11 @@ Montage: Plat op chassis, chip naar boven.
 Let op: Geen magnetometer → yaw drift!
 ```
 
+> ⚠️ **Deze tekening is nog een aanname.** De module heeft inmiddels **haakse headers**
+> en kan dus **niet plat op het dek liggen**. Welke as straks "vooruit", "rechts" en
+> "boven" is, hangt van de montage af en moet nog worden vastgelegd — zie **issue #13**.
+> De kalibratie-offsets (issue #12) blijven geldig; alleen de as-mapping verandert.
+
 ### ⚠️ Kalibratie nodig — deze module heeft offsets (gemeten 2026-11-28)
 
 | Meting (stilstand) | Waarde | Hoort |
