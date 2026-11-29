@@ -100,7 +100,7 @@ rover-drone/
 | Line R2 (rechtsbuiten) | 35 | ADC1_CH7 | Werkt met WiFi |
 | Battery ADC | 33 | ADC1_CH5 | Werkt met WiFi, divider 21:1 |
 | Buzzer | 32 | Output, PWM | Geen boot conflict |
-| Emergency Stop | 3 | Input, pull-up | Active LOW, GPIO3 (RX0) |
+| Emergency Stop | 0 | Input, pull-up | Active LOW = de **BOOT-knop**. **Niet GPIO3** — dat is RX0 |
 
 > **Status-LED vervallen:** GPIO2 was dubbel bezet (onboard LED én US Rear Trig).
 > De achterste ultrasoon wint. Zie `firmware/src/pinout.h`.
@@ -118,7 +118,7 @@ rover-drone/
 7. **Alle GND** verbinden (sterpuntsbreiding op perboard)
 8. **TB6612FNG STBY** (GPIO 4) moet HIGH voor motoren werken
 9. **Buzzer op GPIO 32** (niet GPIO 0 - boot strapping conflict)
-10. **Emergency stop op GPIO 3** (niet GPIO 1 - TX0 serial conflict)
+10. **Emergency stop op GPIO 0** = de BOOT-knop (niet GPIO 3/RX0 en niet GPIO 1/TX0 — die slopen de seriele poort)
 11. **Romi extended backshaft**: motorasje moet achteraan uitsteken, anders past de encodermagneet niet - direct bij uitpakken checken
 12. **TCRT5000 onder de bodemplaat** (Romi-bodemvrijheid ~10mm), 3-5mm boven de grond
 13. ⚠️ **De ESP32 past NIET in een standaard breadboard** (eigen opgave OTRONIC). Gebruik **jumperdraden** naar het bord i.p.v. hem erin te prikken.
@@ -204,6 +204,7 @@ rover-drone/
 | Lijnsensor leest **0** op alle kanalen | **Normaal** als er niets voor de lens is — geen reflectie = 0 V, geen fout. Hand of papier ervoor → ~3560. Pas bij 0 **met** een wit oppervlak 3–5 mm ervoor is er een probleem |
 | Lijnsensor geeft geen verschil tussen zwart en wit | Montagehoogte verkeerd (te hoog/te laag) of IR-LED stuk — check met telefooncamera of de LED brandt |
 | **Beide HC-SR04's TIMEOUT** | **VCC op 3,3 V i.p.v. 5 V** — dan wordt het knooppunt 2,2 V en dat is onder de 2,5 V-drempel van de ESP32. Zet VCC op `VN` (VIN) |
+| Seriele commando's werken alleen direct na het opstarten | **GPIO3 (RX0) als input gebruikt** (bv. de oude noodstop). `pinMode()` erop sloopt de UART-ontvangst — de tekens die al in de buffer stonden worden nog gelezen, later niet meer | Zet niets op GPIO1/GPIO3. Noodstop zit nu op GPIO0 |
 | HC-SR04 TIMEOUT, VCC = 5 V | 1 kΩ en 2 kΩ omgewisseld (knooppunt 1,67 V) of Echo-draad niet op de deler |
 | ROM-banner (`ets Jul 29…`) verdwenen uit de bootlog | **Normaal** — GPIO 15 (achter-Echo) is laag bij boot. Onze eigen output blijft werken |
 | Afstand springt tussen 2 en 20 cm | **Valse echo's** van de HC-SR04 (losse uitschieters). Opgelost met `median3()` — mediaan over 3 metingen |

@@ -65,7 +65,7 @@ HC-SR04 moet 5V - Echo verplicht via 1k/2k deler.
 STATUS & CONTROL
 ═════════════════════════════════════════════════════════════════════════
 ~~Status LED     → GPIO 2~~    ⚠ VERVALLEN (GPIO2 = US Rear Trig)
-Emergency Stop  → GPIO 3    ● (input pull-up, active LOW, was RX0)
+Emergency Stop  → GPIO 0    ● (input pull-up, active LOW = BOOT-knop)
 Buzzer          → GPIO 32   ● (PWM capable, geen boot conflict)
 
 ═════════════════════════════════════════════════════════════════════════
@@ -146,7 +146,7 @@ Encoder 0         → INPUT_PULLUP? 1k/2k deler? GPIO 14/26 (kanaal A)?
 MPU6050 niet      → Wire1 (16/17)? I²C scanner draaien?
 US meet niet      → Echo spanningsdeler? Trig puls 10µs?
 Bat 0V            → Divider 21:1? GPIO 33 (ADC1)?
-Noodstop werkt niet → GPIO 3 (pull-up, active LOW)?
+Noodstop werkt niet → GPIO 0 (pull-up, active LOW - NIET GPIO3=RX0)?
 
 ═════════════════════════════════════════════════════════════════════════
 VEILIGHEID
@@ -159,7 +159,7 @@ VEILIGHEID
 ☐ Beide cellen altijd samen, zelfde lading
 ☐ Buck converter nameten (MP1584 vast 5V, gedaan: 5,06V)
 ☐ Spanningsdelers HC-SR04 Echo GEEN 5V op ESP32!
-☐ Noodstop knop (GPIO 3) getest
+☐ Noodstop knop (GPIO 0) getest
 ☐ Batterij < 6.6V = hard stop in firmware
 ☐ MOTOR_MAX_DUTY op 716 (70%) laten staan - motoren zijn 3-6V
 ☐ Alle GND verbonden voordat voeding aan

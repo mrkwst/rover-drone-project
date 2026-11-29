@@ -388,33 +388,69 @@ void imu_beep(int n) {
   }
 }
 
-// Zelf-detecterende kalibratie: de gebruiker draait het bord rustig langs 6
-// standen en houdt elke stand ~2 s stil. Het bord herkent de dominante as
-// zelf, dus er hoeft niets gedrukt te worden. Duurt max 120 s.
-bool run_imu_calibration() {
-  Serial.println();
-  Serial.println("=== IMU-KALIBRATIE (issue #12) ===");
-  Serial.println("Draai het bord rustig langs 6 standen en HOU ELKE STAND ~2 s STIL:");
-  Serial.println("   1) plat, chip boven   2) plat, chip onder (op zijn kop)");
-  Serial.println("   3) op zijn rechterzijde   4) op zijn linkerzijde");
-  Serial.println("   5) rechtop (bovenkant vooruit)   6) rechtop (bovenkant achteruit)");
-  Serial.println("Je hoeft niets te drukken - elke stand wordt automatisch herkend.");
-  Serial.println("Bezig...");
-  Serial.println();
+// Deelresultaat van de kalibratie bewaren, zodat een volgende ronde alleen de
+// ontbrekende standen hoeft. mask: bit (i*2) = +as i, bit (i*2+1) = -as i.
+void save_cal_partial(int mask, const float *vp, const float *vm) {
+  imu_prefs.begin("imu", false);
+  imu_prefs.putInt("cmask", mask);
+  imu_prefs.putFloat("vp0", vp[0]); imu_prefs.putFloat("vp1", vp[1]); imu_prefs.putFloat("vp2", vp[2]);
+  imu_prefs.putFloat("vm0", vm[0]); imu_prefs.putFloat("vm1", vm[1]); imu_prefs.putFloat("vm2", vm[2]);
+  imu_prefs.end();
+}
 
+void clear_cal_partial() {
+  imu_prefs.begin("imu", false);
+  imu_prefs.putInt("cmask", 0);
+  imu_prefs.end();
+}
+
+// Zelf-detecterende kalibratie: de gebruiker laat het bord op elk van zijn 6
+// vlakken rusten; het bord herkent de dominante as zelf. Wat al gelukt is wordt
+// bewaard, zodat je niet steeds alle 6 opnieuw hoeft te doen.
+bool run_imu_calibration() {
+  // --- bestaande deelresultaten uit NVS laden ---
   bool  have_p[3] = {false, false, false};
   bool  have_m[3] = {false, false, false};
   float val_p[3]  = {0, 0, 0};
   float val_m[3]  = {0, 0, 0};
+  imu_prefs.begin("imu", true);
+  int mask = imu_prefs.getInt("cmask", 0);
+  val_p[0] = imu_prefs.getFloat("vp0", 0); val_p[1] = imu_prefs.getFloat("vp1", 0); val_p[2] = imu_prefs.getFloat("vp2", 0);
+  val_m[0] = imu_prefs.getFloat("vm0", 0); val_m[1] = imu_prefs.getFloat("vm1", 0); val_m[2] = imu_prefs.getFloat("vm2", 0);
+  imu_prefs.end();
+  for (int i = 0; i < 3; i++) {
+    have_p[i] = (mask & (1 << (i * 2))) != 0;
+    have_m[i] = (mask & (1 << (i * 2 + 1))) != 0;
+  }
+  int captured = 0;
+  for (int i = 0; i < 3; i++) { if (have_p[i]) captured++; if (have_m[i]) captured++; }
+
+  Serial.println();
+  Serial.println("=== IMU-KALIBRATIE (issue #12) ===");
+  if (captured > 0) {
+    Serial.printf("Al %d/6 standen opgenomen in een vorige ronde - die hoef je NIET opnieuw.\n", captured);
+        Serial.print("Nog nodig:");
+    for (int i = 0; i < 3; i++) {
+      if (!have_p[i]) Serial.printf(" +%c", "XYZ"[i]);
+      if (!have_m[i]) Serial.printf(" -%c", "XYZ"[i]);
+    }
+    Serial.println();
+  } else {
+    Serial.println("Laat het bord op ELK VAN ZIJN 6 VLAKKEN rusten en hou elke stand ~2 s stil:");
+    Serial.println("   1) plat, chip naar boven      2) plat, chip naar beneden (omdraaien)");
+    Serial.println("   3) op zijn lange zijkant links   4) op zijn lange zijkant rechts");
+    Serial.println("   5) op zijn korte zijkant (naar je toe)  6) op zijn korte zijkant (van je af)");
+  }
+  Serial.println("Elke stand wordt automatisch herkend - je hoeft niets te drukken.");
+  Serial.println();
+
   double gyro_sum[3] = {0, 0, 0};
   long   gyro_n = 0;
-
-  int   captured = 0;
   float avg[3] = {0, 0, 0};   // exponentieel voortschrijdend gemiddelde
   int   steady = 0;           // aantal opeenvolgende "rustige" samples
 
   uint32_t t0 = millis();
-  while (captured < 6 && (millis() - t0) < 120000) {
+  while (captured < 6 && (millis() - t0) < 300000) {   // ruime limiet, geen haast
     int16_t ax, ay, az, gx, gy, gz;
     mpu.getMotion6(&ax, &ay, &az, &gx, &gy, &gz);
     float a[3] = {ax / 16384.0f, ay / 16384.0f, az / 16384.0f};
@@ -443,35 +479,87 @@ bool run_imu_calibration() {
 
       if (pos && !have_p[k]) {
         have_p[k] = true; val_p[k] = a[k]; captured++;
+        mask |= (1 << (k * 2));
+        save_cal_partial(mask, val_p, val_m);
         Serial.printf("  opgenomen: +%c  (%+.2f g)  [%d/6]\n", "XYZ"[k], a[k], captured);
         imu_beep(1);
         steady = 0;   // pas weer tellen na een nieuwe rustperiode
       } else if (!pos && !have_m[k]) {
         have_m[k] = true; val_m[k] = a[k]; captured++;
+        mask |= (1 << (k * 2 + 1));
+        save_cal_partial(mask, val_p, val_m);
         Serial.printf("  opgenomen: -%c  (%+.2f g)  [%d/6]\n", "XYZ"[k], a[k], captured);
         imu_beep(1);
         steady = 0;
       }
     }
+
+    // Elke 15 s laten zien wat er nog ontbreekt (geen tijdsdruk)
+    static uint32_t last_msg = 0;
+    if (millis() - last_msg > 15000) {
+      last_msg = millis();
+      Serial.printf("  ... nog nodig (%d/6):", captured);
+      for (int i = 0; i < 3; i++) {
+        if (!have_p[i]) Serial.printf(" +%c", "XYZ"[i]);
+        if (!have_m[i]) Serial.printf(" -%c", "XYZ"[i]);
+      }
+      Serial.printf("   [%lus]\n", (millis() - t0) / 1000);
+    }
+
     delay(20);   // 50 Hz bemonstering
   }
 
+  // Bepaal of we kunnen afronden. Volledig (6/6) is ideaal. Is er precies EEN
+  // richting van EEN as niet opgenomen (maar de tegenrichting wel), dan vullen
+  // we die aan met een aanname: de schaal is het gemiddelde van de twee andere
+  // assen (bij deze module allebei ~1,00). Dat is verantwoord en beter dan
+  // eindeloos op één stand te blijven hangen.
+  bool assumed = false;
+  int  miss_axis = -1;
+
   if (captured < 6) {
-    Serial.printf("\nKALIBRATIE ONVOLLEDIG - maar %d/6 standen opgenomen.\n", captured);
+    int miss_cnt = 0;
     for (int i = 0; i < 3; i++) {
-      if (!have_p[i]) Serial.printf("  mist: +%c\n", "XYZ"[i]);
-      if (!have_m[i]) Serial.printf("  mist: -%c\n", "XYZ"[i]);
+      bool p = have_p[i], m = have_m[i];
+      if (p != m) { miss_axis = i; miss_cnt++; }        // precies één richting mist
+      else if (!p && !m) { miss_cnt += 2; }             // hele as mist
     }
-    Serial.println("Probeer het opnieuw (stuur 'C' en draai langs alle 6 standen).");
-    imu_beep(3);
-    return false;
+
+    if (miss_cnt != 1) {
+      Serial.printf("\nNOG NIET COMPLEET - %d/6 standen opgenomen.\n", captured);
+      for (int i = 0; i < 3; i++) {
+        if (!have_p[i]) Serial.printf("  mist: +%c\n", "XYZ"[i]);
+        if (!have_m[i]) Serial.printf("  mist: -%c\n", "XYZ"[i]);
+      }
+      Serial.println("Deze standen zijn BEWAARD. Stuur opnieuw 'C' en doe alleen wat er nog mist.");
+      imu_beep(3);
+      return false;   // deelresultaat blijft in NVS staan
+    }
+    assumed = true;
   }
 
-  // Offset + versterking per as
+  // Offset + versterking per as (alle assen waar beide richtingen bekend zijn)
   bool sane = true;
+  float scale_sum = 0; int scale_n = 0;
   for (int i = 0; i < 3; i++) {
-    accel_scale[i] = (val_p[i] - val_m[i]) / 2.0f;
-    accel_off[i]   = (val_p[i] + val_m[i]) / 2.0f;
+    if (have_p[i] && have_m[i]) {
+      accel_scale[i] = (val_p[i] - val_m[i]) / 2.0f;
+      accel_off[i]   = (val_p[i] + val_m[i]) / 2.0f;
+      scale_sum += accel_scale[i]; scale_n++;
+    }
+  }
+  if (assumed) {
+    float s = (scale_n > 0) ? (scale_sum / scale_n) : 1.0f;
+    accel_scale[miss_axis] = s;
+    accel_off[miss_axis]   = have_p[miss_axis] ? (val_p[miss_axis] - s)
+                                               : (val_m[miss_axis] + s);
+    Serial.printf("\nLET OP: richting %s%c is niet opgenomen.\n",
+                  have_p[miss_axis] ? "-" : "+", "XYZ"[miss_axis]);
+    Serial.printf("  Schaal %c aangenomen als gemiddelde van de andere assen: %.4f\n",
+                  "XYZ"[miss_axis], s);
+    Serial.println("  (opnieuw kalibreren MÉT die richting geeft een nauwkeuriger resultaat)");
+  }
+  for (int i = 0; i < 3; i++) {
     if (fabsf(accel_scale[i]) < 0.5f || fabsf(accel_scale[i]) > 1.5f) sane = false;
   }
   if (gyro_n > 0) {
@@ -481,7 +569,8 @@ bool run_imu_calibration() {
   Serial.println();
   Serial.println("--- RESULTAAT ---");
   Serial.printf("accel offset [g]   : %+7.4f %+7.4f %+7.4f\n", accel_off[0], accel_off[1], accel_off[2]);
-  Serial.printf("accel schaal       : %7.4f %7.4f %7.4f  (ideaal 1.000)\n", accel_scale[0], accel_scale[1], accel_scale[2]);
+  Serial.printf("accel schaal       : %7.4f %7.4f %7.4f  (ideaal 1.000)%s\n", accel_scale[0], accel_scale[1], accel_scale[2],
+                assumed ? "  <- deels aangenomen" : "");
   Serial.printf("gyro offset [d/s]  : %+7.2f %+7.2f %+7.2f  (ideaal 0.00)\n", gyro_off[0], gyro_off[1], gyro_off[2]);
   Serial.printf("gyro-samples       : %ld\n", gyro_n);
 
@@ -492,7 +581,14 @@ bool run_imu_calibration() {
   }
 
   save_imu_cal();
-  Serial.println("Opgeslagen in NVS. Het bord herstart nu...");
+  if (assumed) {
+    // Deelresultaat bewaren: een latere ronde met de ontbrekende richting
+    // maakt de kalibratie exact (dan wordt alles opnieuw berekend).
+    Serial.println("Opgeslagen in NVS (deels aangenomen). Deelresultaat bewaard voor een latere ronde.");
+  } else {
+    clear_cal_partial();   // volledig: deelresultaat opruimen
+    Serial.println("Opgeslagen in NVS. Het bord herstart nu...");
+  }
   imu_beep(2);
   return true;
 }
@@ -841,6 +937,7 @@ void setup() {
   digitalWrite(PIN_BUZZER, LOW);
   
   // Emergency stop (active LOW with pull-up)
+  // Noodstop op GPIO0 (BOOT-knop). NIET op GPIO3/RX0 - dat sloopt de UART-RX.
   pinMode(PIN_EMERGENCY_STOP, INPUT_PULLUP);
   
   // I2C voor MPU6050 (op alternatieve pinnen - Wire1)
@@ -873,13 +970,23 @@ void setup() {
     while ((millis() - t_wait) < 3000) {
       int c = Serial.available() ? Serial.read() : -1;
       if (c == 'C' || c == 'c') { do_cal = true; break; }
+      if (c == 'R' || c == 'r') {          // 'R' = deelresultaat wissen, opnieuw beginnen
+        clear_cal_partial();
+        Serial.println("Deelresultaten gewist - begin bij stand 1.");
+        do_cal = true; break;
+      }
       delay(10);
     }
     if (do_cal) {
-      run_imu_calibration();
-      delay(500);
-      ESP.restart();   // herstart zodat de nieuwe waarden uit NVS worden geladen
+      bool ok = run_imu_calibration();
+      if (ok) {
+        delay(500);
+        ESP.restart();   // herstart zodat de nieuwe waarden uit NVS worden geladen
+      } else {
+        Serial.println("Deelresultaat BEWAARD. Bij de volgende ronde hoef je alleen te doen wat nog mist.");
+      }
     }
+
     Serial.println("Door naar normale werking.");
   }
   
@@ -939,12 +1046,18 @@ void setup() {
 void loop() {
   // Core 1: WiFi, WebSocket, Telemetrie, OTA
 
-  // Seriele commando's: 'i' = IMU-debug aan/uit
+  // Seriele commando's: 'i' = IMU-debug AAN, 'o' = UIT
+  // (geen toggle: dan is de uitkomst niet afhankelijk van hoeveel keer ik 'i' stuur)
   while (Serial.available()) {
     char c = Serial.read();
     if (c == 'i' || c == 'I') {
-      imu_debug = !imu_debug;
-      Serial.printf("IMU-debug: %s\n", imu_debug ? "AAN" : "UIT");
+      imu_debug = true;
+      Serial.println("IMU-debug: AAN");
+    } else if (c == 'o' || c == 'O') {
+      imu_debug = false;
+      Serial.println("IMU-debug: UIT");
+    } else if (c != '\n' && c != '\r') {
+      Serial.printf("onbekend commando: 0x%02X ('c'=kalibreren bij boot, 'i'=IMU, 'o'=uit)\n", (unsigned)c);
     }
   }
 

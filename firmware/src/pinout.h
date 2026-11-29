@@ -133,7 +133,16 @@
 #define PIN_BUZZER          32   // GPIO32 (free, PWM capable, geen boot conflict)
 
 // ==================== NOODSTOP ====================
-#define PIN_EMERGENCY_STOP  3    // GPIO3 (RX0, free met USB_CDC_ON_BOOT, input pull-up)
+// ⚠️ GEEN GPIO3 (RX0)! Die pin is de UART0-ontvangstlijn: zodra de firmware
+// hem als input instelt, werkt de seriele RX niet meer (bewezen 2026-11-29).
+// Daardoor kon de kalibratie alleen starten met tekens die al in de UART-buffer
+// stonden - een valkuil.
+//
+// GPIO0 is de BOOT-knop die al op de DevKitC zit (externe pull-up, actief LOW).
+// Geen conflict met de UART, en je hebt meteen een fysieke knop. Let op: GPIO0
+// is een strapping-pin, dus niet ingedrukt houden tijdens het opstarten
+// (dan gaat het bord in download-modus).
+#define PIN_EMERGENCY_STOP  0    // GPIO0 (BOOT-knop, input pull-up, actief LOW)
 
 // ==================== WIFI / WEBSOCKET ====================
 #define WIFI_AP_SSID        "Rover_AP"

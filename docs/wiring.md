@@ -47,7 +47,7 @@
 | Bat Voltage | 2S 18650 via divider | **GPIO 33** | ADC1_CH5 | **ADC1 - werkt met WiFi!** |
 | **Status & Control** | | | | |
 | ~~Status LED~~ | ~~Onboard~~ | ~~GPIO 2~~ | — | **Vervallen**: GPIO2 = US Rear Trig |
-| Emergency Stop | Noodstop knop | **GPIO 3** | Input pull-up | Active LOW, was RX0 |
+| Emergency Stop | Noodstop (BOOT-knop) | **GPIO 0** | Input pull-up | Actief LOW. **NIET GPIO 3** — dat is RX0 |
 | Buzzer | Piezo | **GPIO 32** | Output, PWM | Geen boot conflict |
 | **I²C (Wire0 - standaard)** | Vrij voor toekomst | **GPIO 21, 22** | | Wordt NIET gebruikt (conflict motor) |
 
@@ -574,11 +574,14 @@ Let op: Geen magnetometer → yaw drift!
 |---|---|---|
 | Accel plat (Z naar beneden) | `0.08, -0.01, 0.85` → lengte **0,85 g** | 1,00 g |
 | Accel verticaal (X naar beneden) | `1.06, -0.01, -0.25` → lengte **1,09 g** | 1,00 g |
-| Gyro Z | **−8,7 °/s** (constant) | ~0 °/s |
+| Gyro | **−8,7 / −0,8 / −1,4 °/s** (constant) | ~0 °/s |
 
 De vectorlengte van de zwaartekracht hoort altijd **1,00 g** te zijn. Het verschil tussen
-de assen (0,85 vs 1,09) betekent **per-as offsets**. En de gyro heeft een constante
-offset van ~8,7 °/s op Z.
+de assen (0,85 vs 1,09) betekent **per-as offsets**.
+
+> **Correctie (2026-11-29):** de grote gyro-offset van −8,7 °/s zit op de **X-as**, niet op
+> Z. Dat is juist de as die de **roll**hoek aandrijft — dus zonder kalibratie dreef de
+> roll met 8,3 °/s weg. De Z-as (die de yaw aandrijft) had maar −1,14 °/s.
 
 **Gevolgen zonder correctie:**
 - roll/pitch staan er een paar graden naast (accel-offsets)
@@ -614,7 +617,11 @@ er een pure offset óf een versterkingsfout in zit. De 6 standen scheiden die
 twee.
 
 **Gyro:** tijdens elke rustperiode worden samples gemiddeld → `gyro_off[]`.
-De constante Z-offset van ~−8,7 °/s verdwijnt daarmee.
+
+**Deelresultaten worden bewaard:** mis je een stand, dan hoef je de volgende
+ronde alleen te doen wat nog mist (niet alle 6 opnieuw). Mist er precies één
+richting, dan rondt de firmware af met de aanname `schaal = gemiddelde van de
+andere assen` — dat staat er dan expliciet bij.
 
 **Verifiëren:** stuur een **`i`** over de seriele poort. De firmware print dan
 1× per seconde:
@@ -623,11 +630,34 @@ De constante Z-offset van ~−8,7 °/s verdwijnt daarmee.
 IMU r=   0.2 p=  -0.4 y=    0.1 | acc +0.00 +0.00 +1.00 (len 1.00 g) | gyro +0.1 -0.2 +0.3 d/s
 ```
 
-| Check | Verwacht |
-|---|---|
-| Vectorlengte (`len`) | **1,00 g ± 0,02** (was 0,85–1,09) |
-| Gyro bij stilstand | **~0 d/s** op alle assen (was −8,7 op Z) |
-| `y` (yaw) bij stilstand | loopt **niet** meer op |
+| Check | Verwacht | Gemeten na kalibratie |
+|---|---|---|
+| Vectorlengte (`len`) | **1,00 g ± 0,02** | **1,00 g** (was 0,85–1,09) ✅ |
+| Gyro bij stilstand | **~0 d/s** | **−0,5 / +0,4 / 0,0** (was −8,3 op X) ✅ |
+| `y` (yaw) bij stilstand | loopt niet op | **0,6 °/min** ✅ |
+
+### ✅ Resultaat (2026-11-29)
+
+```
+accel offset [g]   : +0.0566  -0.0275  -0.1669
+accel schaal       :  1.0084   0.9902   1.0289   (ideaal 1.000)
+gyro offset [d/s]  :   -8.27    -1.32    -1.14
+```
+
+**Conclusie:** de schaal was bijna perfect 1,00 — de hele fout zat in **offsets**.
+Vooral Z had **−0,167 g**, en dat verklaart precies de 0,85 g die plat gemeten werd
+(1,00 − 0,167 = 0,83).
+
+### ⚠️ Valkuil: het bord moet wel echt van stand veranderen
+
+Twee keer achter elkaar werd alleen `-X` niet opgenomen — de gebruiker deed wel 6
+bewegingen, maar één daarvan leverde geen nieuwe richting op (waarschijnlijk omdat
+de USB-stekker of de draadjes die ene stand in de weg zitten). Met de
+deelresultaat-opslag hoefde daarna alleen `-X` nog.
+
+### ⚠️ Valkuil: GPIO3 = RX0 kan NIET als noodsstop
+
+Zie de noodsstop-sectie verderop — dit kostte bijna de hele kalibratie.
 
 > **Opnieuw kalibreren** kan altijd opnieuw met 'C'. De oude waarden worden
 > overschreven.
@@ -677,9 +707,9 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 
 ## ⚠️ Waarschuwingen & Gotchas
 
-1. **GPIO 0**: NIET meer gebruikt voor buzzer (verplaatst naar GPIO 32). Laat los tijdens boot!
-2. **GPIO 1**: NIET meer gebruikt voor noodstop (verplaatst naar GPIO 3).
-3. **GPIO 3 (Emergency stop)**: Is RX0. Werkt na boot met USB_CDC_ON_BOOT=1. Active LOW met pull-up.
+1. **⚠️ GPIO 0 = NOODSTOP** (de BOOT-knop op de DevKitC). Input pull-up, actief LOW. **Niet ingedrukt houden tijdens het opstarten** — GPIO0 is een strapping-pin, dan gaat het bord in download-modus.
+2. **⚠️ GPIO 1 (TX0)** en **GPIO 3 (RX0)** zijn de UART: **niet als gewone input gebruiken.** GPIO3 als input instellen sloopt de seriele ontvangst (bewezen 2026-11-29 — kostte bijna de hele IMU-kalibratie). Daarom zit de noodstop nu op GPIO0.
+3. **GPIO 3 (RX0)**: vrij voor de UART. Wordt NIET meer als noodstop gebruikt.
 4. **GPIO 12 (US Front Echo)**: Is strapping pin (MTDI). Werkt na boot, maar **moet laag zijn tijdens boot**! Spanningsdeler zorgt ervoor.
 5. **GPIO 15 (US Rear Echo)**: Is strapping pin (MTDO). Moet laag zijn tijdens boot.
 6. **GPIO 14, 25, 26, 27**: Encoder pinnen - input met pull-up. **Alle signalen via 1k/2k deler** (encoderprintje draait op 5V). GPIO 34-39 zijn de enige echt input-only pinnen.
@@ -698,3 +728,4 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 19. **⚠️ De ESP32 past NIET in een standaard breadboard** — eigen opgave van OTRONIC. Verbind hem met **jumperdraden** naar de opstelling i.p.v. hem erin te prikken.
 20. **⚠️ Lijnsensoren op 3V3** (of 1k/2k deler per kanaal). GPIO 34/35/36/39 zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
 21. **⚠️ WiFi-taak prioriteit**: de WiFi-taak van de ESP32 draait op **prioriteit 23**. Een eigen taak met hogere prioriteit die blokkeert (zoals `pulseIn`) verhongert de WiFi → het AP wordt onzichtbaar. Onze Core-0-taak staat daarom op **5**.
+22. **⚠️ GPIO3 (RX0) nooit als input** — zodra de firmware hem met `pinMode()` instelt, werkt de seriele **ontvangst** niet meer; alleen zenden blijft werken. Dit is extra gemeen omdat het *niet meteen* opvalt: tekens die al in de UART-buffer stonden worden nog gelezen, dus het lijkt te werken. Symptoom: commando's die direct bij het opstarten komen werken, commando's later niet. Zet nooit een knop/sensor op GPIO1 of GPIO3.
