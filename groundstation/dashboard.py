@@ -83,8 +83,13 @@ class Store:
             self.d["dR"].append(d.get("dR", -1))
             self.d["line"].append(d.get("line", 0.0))
             self.d["bat"].append(d.get("bat", 0.0))
+            ob = d.get("obst") or {}
             self.last = {"mode": d.get("mode", 0), "estop": d.get("estop", False),
-                         "sim": d.get("sim", False), "t": d.get("t", 0)}
+                         "sim": d.get("sim", False),
+                         "obstF": bool(ob.get("F", False)),
+                         "obstR": bool(ob.get("R", False)),
+                         "obstOn": bool(ob.get("on", True)),
+                         "t": d.get("t", 0)}
             self.count += 1
 
     def snapshot(self):
@@ -182,7 +187,14 @@ class CsvWriter:
 def status_line(last, d, t_end, window):
     mode = "AUTO" if last["mode"] == 1 else "MAN"
     es = "ESTOP!" if last["estop"] else "ok"
-    return (f"t={t_end:8.2f}s  {mode:4} {es:7} "
+    obst = ""
+    if last.get("obstF"):
+        obst += " OBST-voor"
+    if last.get("obstR"):
+        obst += " OBST-achter"
+    if not last.get("obstOn", True):
+        obst += " (obst-rem uit)"
+    return (f"t={t_end:8.2f}s  {mode:4} {es:7}{obst} "
             f"| set {d['setL'][-1] if d['setL'] else 0:4}/{d['setR'][-1] if d['setR'] else 0:4}"
             f"  meet {d['L'][-1] if d['L'] else 0:4}/{d['R'][-1] if d['R'] else 0:4} mm/s"
             f"  pwm {d['pwmL'][-1] if d['pwmL'] else 0:4}/{d['pwmR'][-1] if d['pwmR'] else 0:4}"

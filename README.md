@@ -70,9 +70,14 @@ Toont setpoint vs gemeten snelheid, PWM, afstanden en accu; schrijft alles naar
 
 Eén teken via de seriële monitor — handig als de AP even niet bereikbaar is:
 
+Kleine letter = **aan**, hoofdletter = **uit** (bewust geen toggle: losse tekens
+gaan soms verloren, en dan zou een gemiste toets de verkeerde toestand geven).
+
 | Toets | Effect |
 |---|---|
-| `x` | **simulatiemodus** aan/uit (encoders nadoen, geen motoren!) — zie `docs/pid_tuning.md` |
+| `x` / `X` | **simulatiemodus** aan / uit (encoders nadoen, geen motoren!) — `docs/pid_tuning.md` |
+| `z` / `Z` | **obstakel-rem** aan / uit (`Z` is nodig op de bank: er staat altijd iets binnen 10 cm) |
+| `w` / `b` | rijden: **vooruit** / **achteruit** (PID-modus, T=±60) |
 | `p` | PID-**ramp** starten (= `{"ramp":1}`) |
 | `s` | PID-**stap** naar 200 mm/s (= `{"step":200}`) |
 | `q` | test **stoppen** |
@@ -251,6 +256,8 @@ rover-drone/
 | ROM-banner (`ets Jul 29…`) verdwenen uit de bootlog | **Normaal** — GPIO 15 (achter-Echo) is laag bij boot. Onze eigen output blijft werken |
 | Afstand springt tussen 2 en 20 cm | **Valse echo's** van de HC-SR04 (losse uitschieters). Opgelost met `median3()` — mediaan over 3 metingen |
 | `SAFETY: Front obstacle` herhaalt zich | **Opgelost**: hysterese (10 cm trigger / 15 cm release) + mediaanfilter. Zonder dat kantelt elke losse uitschieter de noodstop |
+| Je kunt niet **vooruit** (of niet achteruit) terwijl de wielen vrij zijn | **Obstakel-rem** actief: er zit iets binnen 10 cm aan die kant. Je kunt altijd wegrijden/wegdraaien (alleen díe richting blokkeert). Op de bank: **`Z`** om de rem uit te zetten |
+| Rover **stopt niet** voor een muur tijdens rijden | Obstakel-rem uitgeschakeld (`obst.on:false` in de telemetrie) — zet hem aan met **`z`** |
 | MPU6050 niet gevonden | I²C adres, verkeerde Wire | `Wire1.begin(16,17)`, I2C scanner draaien |
 | Yaw loopt weg bij stilstand | Ongekalibreerde **gyro-offset** (~−8,7 °/s op deze module) | Kalibreren: stuur **`C`** over de seriele poort binnen 3 s na boot, draai langs 6 standen — zie `docs/wiring.md` → MPU6050 kalibratie |
 | Roll/pitch staan er een paar graden naast | **Accel-offsets + versterking** (vectorlengte 0,85 g i.p.v. 1,00 g) | Idem — dezelfde 6-standen-kalibratie |

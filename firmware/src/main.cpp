@@ -143,6 +143,12 @@ bool emergency_stop = false;
 uint32_t last_cmd_ms = 0;
 const uint32_t CMD_TIMEOUT_MS = 500;  // Noodstop na 500ms geen commando
 
+// Obstakel-vlaggen (issue #17). Gezet door safety_check() op Core 0, gelezen
+// door de commando-afhandeling op Core 1 -> daarom volatile.
+volatile bool obst_front = false;     // iets binnen US_STOP_CM voor de rover
+volatile bool obst_rear  = false;     // idem achter
+bool obst_stop_enabled = true;        // 'z' / {"obst":0} om uit te zetten (bank)
+
 // ==================== ENCODER ISRs ====================
 // Kwadratuur-decoding (x2): we tellen BEIDE flanken van kanaal A (CHANGE) en
 // bepalen de RICHTING uit het niveau van kanaal B. Daardoor is de teller
@@ -205,6 +211,27 @@ void motor_enable(bool en) {
   if (!en) motor_set_pwm(0, 0);
 }
 
+// ==================== OBSTAKEL-REMMEN (issue #17) ====================
+// Richtingbewust: alleen de richting waarin het obstakel zit wordt geblokkeerd.
+// Zo kun je altijd WEGRIJDEN of WEGDRAAIEN - je zit nooit vast.
+//
+// We clampen hier in de COMMANDO-weg (motor_drive / motor_drive_pid) en NIET in
+// motor_set_pwm: de ramp-/staptests (#15) zetten de setpoints rechtstreeks en
+// moeten op de bank kunnen blijven werken (daar staat altijd iets binnen 10 cm).
+int clamp_obstacle_pwm(int pwm) {
+  if (!obst_stop_enabled) return pwm;
+  if (obst_front && pwm > 0) return 0;
+  if (obst_rear  && pwm < 0) return 0;
+  return pwm;
+}
+
+double clamp_obstacle_sp(double mm_s) {
+  if (!obst_stop_enabled) return mm_s;
+  if (obst_front && mm_s > 0) return 0;
+  if (obst_rear  && mm_s < 0) return 0;
+  return mm_s;
+}
+
 // Differential drive: throttle + steer (open-loop, for manual mode)
 void motor_drive(int throttle, int steer) {
   // throttle: -100..100, steer: -100..100
@@ -214,8 +241,9 @@ void motor_drive(int throttle, int steer) {
   // Schaal naar PWM range (max MOTOR_MAX_DUTY = 70%, zie pinout.h)
   left = map(constrain(left, -200, 200), -200, 200, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
   right = map(constrain(right, -200, 200), -200, 200, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY);
-  
-  motor_set_pwm(left, right);
+
+  // Richtingbewust obstakel-remmen (#17)
+  motor_set_pwm(clamp_obstacle_pwm(left), clamp_obstacle_pwm(right));
 }
 
 // PID speed control: converteer throttle + steer naar snelheid setpoints
@@ -224,9 +252,11 @@ void motor_drive_pid(int throttle, int steer) {
   float base = (throttle / 100.0) * MAX_SPEED_MM_S;
   float turn = (steer / 100.0) * MAX_TURN_MM_S;
 
-  // Additief (niet multiplicatief): T=0 + S=100 moet op de plaats draaien
-  pid_setpoint_L = constrain(base + turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S);
-  pid_setpoint_R = constrain(base - turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S);
+  // Additief (niet multiplicatief): T=0 + S=100 moet op de plaats draaien.
+  // Richtingbewust obstakel-remmen (#17): alleen de kant van het obstakel wordt
+  // geblokkeerd, dus draaien en wegrijden kan altijd.
+  pid_setpoint_L = clamp_obstacle_sp(constrain(base + turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S));
+  pid_setpoint_R = clamp_obstacle_sp(constrain(base - turn, -MAX_SPEED_MM_S, MAX_SPEED_MM_S));
 
   // De PID rekent op 100 Hz in update_pid_speed() en zet daar de motoren;
   // hier alleen de setpoints aanpassen.
@@ -832,24 +862,37 @@ void safety_check() {
     // Alleen waarschuwing via telemetrie
   }
 
-  // 3. Ultrasonic noodstop (te dichtbij) - met HYSTERESE
+  // 3. Obstakel-detectie: voor EN achter apart, met HYSTERESE (issue #17).
   //    Trigger onder US_STOP_CM, pas vrijgeven boven US_RELEASE_CM.
-  //    Zonder hysterese flikkert de log zodra de afstand op de grens staat
-  //    (9, 10, 10, 9, ...): elke keer dat hij de drempel raakt triggert hij opnieuw.
+  //    Zonder hysterese flikkert de log zodra de afstand op de grens staat.
   //    Bij een timeout (-1) houden we de vorige toestand vast: fail-safe.
-  static bool front_blocked = false;
+  //
+  //    LET OP: dit REMT NIET zelf. Het zet alleen de vlaggen; het remmen
+  //    gebeurt richtingbewust in motor_drive_pid() / motor_drive(), zodat je
+  //    altijd WEG kunt rijden van het obstakel.
   if (sensors.dist_front > 0) {
-    if (!front_blocked && sensors.dist_front < US_STOP_CM) {
-      Serial.printf("SAFETY: Front obstacle %dcm (< %dcm)\n",
+    if (!obst_front && sensors.dist_front < US_STOP_CM) {
+      obst_front = true;
+      Serial.printf("SAFETY: obstakel VOOR %dcm (< %dcm) - niet meer vooruit\n",
                     sensors.dist_front, US_STOP_CM);
-      front_blocked = true;
-    } else if (front_blocked && sensors.dist_front > US_RELEASE_CM) {
-      Serial.printf("SAFETY: Front clear %dcm (> %dcm)\n",
+    } else if (obst_front && sensors.dist_front > US_RELEASE_CM) {
+      obst_front = false;
+      Serial.printf("SAFETY: voor vrij %dcm (> %dcm)\n",
                     sensors.dist_front, US_RELEASE_CM);
-      front_blocked = false;
     }
   }
-  
+  if (sensors.dist_rear > 0) {
+    if (!obst_rear && sensors.dist_rear < US_STOP_CM) {
+      obst_rear = true;
+      Serial.printf("SAFETY: obstakel ACHTER %dcm (< %dcm) - niet meer achteruit\n",
+                    sensors.dist_rear, US_STOP_CM);
+    } else if (obst_rear && sensors.dist_rear > US_RELEASE_CM) {
+      obst_rear = false;
+      Serial.printf("SAFETY: achter vrij %dcm (> %dcm)\n",
+                    sensors.dist_rear, US_RELEASE_CM);
+    }
+  }
+
   // 4. Emergency stop pin wordt in core0_task gecheckt (1kHz)
 }
 
@@ -896,6 +939,17 @@ void handle_ws_command(const char* json_str) {
   cmd.timestamp = doc["t"] | millis();
   
   last_cmd_ms = millis();
+
+  // ---- Obstakel-rem aan/uit (issue #17) ----
+  // {"obst":0} om hem uit te zetten (nodig op de bank: er staat altijd iets
+  // binnen 10 cm, dus vooruit rijden zou anders geblokkeerd worden).
+  if (doc["obst"].is<int>() || doc["obst"].is<bool>()) {
+    bool on = doc["obst"].is<bool>() ? doc["obst"].as<bool>() : (doc["obst"].as<int>() != 0);
+    if (on != obst_stop_enabled) {
+      obst_stop_enabled = on;
+      Serial.printf("OBSTAKEL-REM: %s\n", obst_stop_enabled ? "AAN" : "uit");
+    }
+  }
 
   // ---- Simulatiemodus (issue #23) ----
   // {"sim":1} / {"sim":0}. Doet de encoders na; geen motoren nodig.
@@ -985,6 +1039,9 @@ void send_telemetry() {
   doc["mode"] = cmd.mode;
   doc["estop"] = emergency_stop;
   doc["sim"] = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
+  doc["obst"]["F"] = obst_front; // issue #17: obstakel voor/achter
+  doc["obst"]["R"] = obst_rear;
+  doc["obst"]["on"] = obst_stop_enabled;
   
   String out;
   serializeJson(doc, out);
@@ -1259,13 +1316,30 @@ void loop() {
     } else if (c == 'q' || c == 'Q') {
       Serial.println("Serieel: test STOP");
       handle_ws_command("{\"step\":0}");
-    } else if (c == 'x' || c == 'X') {
-      sim_enabled = !sim_enabled;          // issue #23
-      sim_v_L = sim_v_R = 0;
-      Serial.printf("SIMULATIE: %s%s\n", sim_enabled ? "AAN" : "uit",
-                    sim_enabled ? "  <-- encoders zijn NEP, motoren niet aansluiten!" : "");
+    } else if (c == 'x') {
+      // Idempotent (geen toggle): kleine letter = AAN, hoofdletter = uit.
+      // Reden: losse seriele tekens gaan soms verloren, en met een toggle zou
+      // een gemiste of dubbele toets de verkeerde toestand geven.
+      sim_enabled = true; sim_v_L = sim_v_R = 0;
+      Serial.println("SIMULATIE: AAN  <-- encoders zijn NEP, motoren niet aansluiten!");
+    } else if (c == 'X') {
+      sim_enabled = false;
+      Serial.println("SIMULATIE: uit");
+    } else if (c == 'w' || c == 'W') {
+      Serial.println("Serieel: vooruit (T=60, PID)");
+      handle_ws_command("{\"T\":60,\"S\":0,\"M\":1}");
+    } else if (c == 'b' || c == 'B') {
+      Serial.println("Serieel: achteruit (T=-60, PID)");
+      handle_ws_command("{\"T\":-60,\"S\":0,\"M\":1}");
+    } else if (c == 'z') {
+      obst_stop_enabled = true;                    // issue #17 (idempotent)
+      Serial.println("OBSTAKEL-REM: AAN");
+    } else if (c == 'Z') {
+      obst_stop_enabled = false;
+      Serial.println("OBSTAKEL-REM: uit  (nodig op de bank: er staat altijd iets binnen 10 cm)");
     } else if (c != '\n' && c != '\r') {
-      Serial.printf("onbekend: 0x%02X  ('i'=IMU, 'o'=IMU uit, 'p'=ramp, 's'=stap, 'q'=stop, 'x'=sim)\n",
+      Serial.printf("onbekend: 0x%02X  ('i'/'o'=IMU, 'p'=ramp, 's'=stap, 'q'=stop, "
+                    "'w'/'b'=vooruit/achteruit, 'x'/'X'=sim aan/uit, 'z'/'Z'=obstakel-rem)\n",
                     (unsigned)c);
     }
   }
