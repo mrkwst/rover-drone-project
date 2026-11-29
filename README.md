@@ -191,7 +191,7 @@ rover-drone/
 | Probleem | Oorzaak | Oplossing |
 |----------|---------|-----------|
 | ESP32 boot niet | GPIO 0/2/12/15 hoog tijdens boot | Check strapping pins, spanningsdelers (buzzer nu op GPIO 32) |
-| AP start (`softAP()` OK) maar niet zichtbaar | **Eigen taak verhongert de WiFi** — de WiFi-taak van de ESP32 draait op **prioriteit 23**; een eigen taak met hogere prioriteit die blokkeert (bv. `pulseIn`) sloopt de beacons | Taakprioriteit **onder 23** zetten (nu 5). Zie plan §2G |
+| AP start (`softAP()` OK) maar niet zichtbaar | **Eigen taak verhongert de WiFi** — de WiFi-taak van de ESP32 draait op **prioriteit 23**; een eigen taak met hogere prioriteit die blokkeert (bv. `pulseIn`) sloopt de beacons | Taakprioriteit **onder 23** zetten (nu 5). Zie plan §2G. Sinds 2026-11-29 is de ultrasoon **non-blocking** (interrupt op beide flanken), dus dit risico is structureel weg |
 | Apparaten tonen geen enkel netwerk | **Locatievoorzieningen uit** — Windows én Android tonen de WiFi-lijst alleen met Locatie aan | Instellingen → Privacy → Locatie aan (Windows: `ms-settings:privacy-location`) |
 | ESP32 niet herkend (geen `/dev/ttyUSB`) | CH340 op de **USB 1.1-controller** van een VM | VM op **USB 3.0/3.1** zetten; de CH340 komt dan op xHCI. Zie plan §2F |
 | Netwerk verdwijnt uit de lijst zodra je verbindt | Normaal gedrag van je OS | Je zit erop — het staat dan bij "verbonden"/"huidige verbinding" |

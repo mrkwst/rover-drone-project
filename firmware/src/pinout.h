@@ -70,6 +70,8 @@
 
 #define US_TIMEOUT_US       30000  // 30ms timeout (~5m max)
 #define US_MAX_DIST_CM      400    // Max afstand in cm
+#define US_INTERVAL_MS      40     // Om de 40ms een meting, sensoren wisselen af
+                                   // -> elke sensor elke 80ms (datasheet: >=60ms)
 
 // Obstakel-noodstop met HYSTERESE.
 // Zonder hysterese flikkert de log zodra de afstand op de grens staat

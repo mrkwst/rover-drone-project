@@ -295,6 +295,24 @@ Een losse uitschieter verdwijnt, en 2 van 3 timeouts komen er nog steeds door
 **15 cm**. Zonder hysterese flikkert de melding zodra de afstand op de grens
 staat.
 
+### ✅ Non-blocking sinds 2026-11-29
+
+De sensoren worden **niet meer met `pulseIn`** gelezen. Dat blokkeerde Core 0 tot
+**2 × 30 ms per 10 ms-cyclus** — de 1 kHz-loop stond stil, en dat was eerder de
+oorzaak van het onzichtbare AP (plan §2G).
+
+Nu:
+
+| | |
+|---|---|
+| **Trigger** | 10 µs puls — de enige blokkade die overblijft |
+| **Meten** | interrupt op **beide flanken** van de Echo (`micros()` op rising/falling) |
+| **Timeout** | bewaakt in de 1 kHz-loop, niet met een blokkerende wachtlus |
+| **Volgorde** | sensoren wisselen elkaar af (`US_INTERVAL_MS 40`) → elk om de 80 ms, boven de 60 ms die de datasheet voorschrijft |
+
+Geverifieerd: dezelfde afstanden als met `pulseIn` (voor 11–13 cm, achter 6 cm),
+zonder één valse melding.
+
 ---
 
 ## 🔋 Accu, BMS en laden — **de cellen zijn ONBESCHERMD**

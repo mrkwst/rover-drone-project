@@ -188,10 +188,41 @@ void apply_pid_output() {
   motor_set_pwm(pwm_L, pwm_R);
 }
 
-// ==================== ULTRASONIC ====================
+// ==================== ULTRASONIC (non-blocking) ====================
+// De HC-SR04 werd met pulseIn gelezen. Dat blokkeerde Core 0 tot 2 x 30 ms per
+// 10 ms-cyclus: de 1 kHz-loop stond stil en dat verhongerde eerder de WiFi-taak.
+// Nu triggeren we en meten we de echo-puls met een interrupt op BEIDE flanken.
+// De loop blijft dus gewoon doorlopen.
+//
+// De twee sensoren wisselen elkaar af (US_INTERVAL_MS) zodat ze elkaar niet
+// horen. Elke sensor komt daardoor om de 80 ms aan de beurt.
+
+volatile uint32_t us_rise_us[2];
+volatile uint32_t us_width_us[2];
+volatile bool     us_ready[2];
+
+bool     us_measuring[2];
+uint32_t us_started_us[2];
+int      us_buf[2][3] = {{-1, -1, -1}, {-1, -1, -1}};
+int      us_dist[2]   = {-1, -1};
+
+const uint8_t US_TRIG[2] = {PIN_US_FRONT_TRIG, PIN_US_REAR_TRIG};
+const uint8_t US_ECHO[2] = {PIN_US_FRONT_ECHO, PIN_US_REAR_ECHO};
+
+void IRAM_ATTR us_isr(uint8_t i) {
+  if (gpio_get_level((gpio_num_t)US_ECHO[i])) {
+    us_rise_us[i] = micros();          // opgaande flank: begin van de echo
+  } else {
+    us_width_us[i] = micros() - us_rise_us[i];
+    us_ready[i] = true;
+  }
+}
+
+void IRAM_ATTR us_isr_front() { us_isr(0); }
+void IRAM_ATTR us_isr_rear()  { us_isr(1); }
+
 // Mediaan van 3: onderdrukt losse uitschieters van de HC-SR04.
-// De sensor meet stabiel (bijv. 11-12cm) maar geeft af en toe een valse echo
-// van 2-3cm of 20cm+. Zonder filter kantelt zo'n losse waarde de noodstop.
+// De sensor meet stabiel maar geeft af en toe een valse echo van 2-3cm of 20cm+.
 // Een timeout (-1) telt gewoon mee: 2 van 3 timeouts komen er dus wél door.
 int median3(int a, int b, int c) {
   if (a > b) { int t = a; a = b; b = t; }
@@ -200,18 +231,60 @@ int median3(int a, int b, int c) {
   return b;
 }
 
-int read_ultrasonic(int trig_pin, int echo_pin) {
-  digitalWrite(trig_pin, LOW);
-  delayMicroseconds(2);
-  digitalWrite(trig_pin, HIGH);
+// 10us trig-puls. Enige blokkade die overblijft: 10 microseconden.
+void us_start(uint8_t i) {
+  us_ready[i] = false;
+  digitalWrite(US_TRIG[i], HIGH);
   delayMicroseconds(10);
-  digitalWrite(trig_pin, LOW);
-  
-  unsigned long duration = pulseIn(echo_pin, HIGH, US_TIMEOUT_US);
-  if (duration == 0) return -1;
-  
-  int dist_cm = duration * 0.0343 / 2;  // cm
-  return constrain(dist_cm, 2, US_MAX_DIST_CM);
+  digitalWrite(US_TRIG[i], LOW);
+  us_started_us[i] = micros();
+  us_measuring[i] = true;
+}
+
+void us_poll(uint8_t i) {
+  if (!us_measuring[i]) return;
+
+  noInterrupts();
+  bool ready = us_ready[i];
+  uint32_t w = us_width_us[i];
+  if (ready) us_ready[i] = false;
+  interrupts();
+
+  int cm = -1;
+  bool got = false;
+
+  if (ready) {
+    us_measuring[i] = false;
+    got = true;
+    if (w > 0 && w <= US_TIMEOUT_US) {
+      cm = constrain((int)(w * 0.0343f / 2.0f), 2, US_MAX_DIST_CM);
+    }
+  } else if ((uint32_t)(micros() - us_started_us[i]) > US_TIMEOUT_US) {
+    us_measuring[i] = false;   // geen echo: timeout
+    got = true;
+  }
+
+  if (got) {
+    us_buf[i][0] = us_buf[i][1];
+    us_buf[i][1] = us_buf[i][2];
+    us_buf[i][2] = cm;
+    us_dist[i] = median3(us_buf[i][0], us_buf[i][1], us_buf[i][2]);
+  }
+}
+
+// Elke 1 ms aanroepen vanuit de 1 kHz-loop
+void us_service() {
+  us_poll(0);
+  us_poll(1);
+
+  static uint32_t next_ms = 0;
+  static uint8_t  turn = 0;
+  uint32_t now = millis();
+  if (now >= next_ms) {
+    next_ms = now + US_INTERVAL_MS;
+    if (!us_measuring[turn]) us_start(turn);
+    turn ^= 1;
+  }
 }
 
 // ==================== LINE SENSORS ====================
@@ -478,20 +551,19 @@ void core0_task(void *pvParameters) {
   for (;;) {
     // Feed watchdog every loop
     esp_task_wdt_reset();
+
+    // Ultrasoon: non-blocking state machine (elke 1ms)
+    us_service();
     
     // 1. Sensor polling (100Hz)
     static uint32_t sensor_counter = 0;
     if (++sensor_counter >= 10) {  // elke 10ms = 100Hz
       sensor_counter = 0;
       // Mediaan van 3 onderdrukt losse valse echo's (zie median3)
-      static int fbuf[3] = {-1, -1, -1};
-      static int rbuf[3] = {-1, -1, -1};
-      fbuf[0] = fbuf[1]; fbuf[1] = fbuf[2];
-      fbuf[2] = read_ultrasonic(PIN_US_FRONT_TRIG, PIN_US_FRONT_ECHO);
-      rbuf[0] = rbuf[1]; rbuf[1] = rbuf[2];
-      rbuf[2] = read_ultrasonic(PIN_US_REAR_TRIG, PIN_US_REAR_ECHO);
-      sensors.dist_front = median3(fbuf[0], fbuf[1], fbuf[2]);
-      sensors.dist_rear  = median3(rbuf[0], rbuf[1], rbuf[2]);
+      // Ultrasoon wordt non-blocking bijgehouden door us_service() (1 kHz);
+      // hier alleen het laatste gefilterde resultaat overnemen.
+      sensors.dist_front = us_dist[0];
+      sensors.dist_rear  = us_dist[1];
 
       read_line_sensors();
       read_mpu6050();
@@ -562,6 +634,9 @@ void setup() {
   pinMode(PIN_US_REAR_ECHO, INPUT);
   digitalWrite(PIN_US_FRONT_TRIG, LOW);
   digitalWrite(PIN_US_REAR_TRIG, LOW);
+  // Non-blocking: meet de echo-puls op beide flanken i.p.v. met pulseIn
+  attachInterrupt(digitalPinToInterrupt(PIN_US_FRONT_ECHO), us_isr_front, CHANGE);
+  attachInterrupt(digitalPinToInterrupt(PIN_US_REAR_ECHO),  us_isr_rear,  CHANGE);
   
   // Line sensors (ADC)
   analogReadResolution(12);  // 0-4095
