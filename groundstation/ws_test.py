@@ -7,6 +7,11 @@ Gebruik:
     python3 ws_test.py                    # Interactieve test
     python3 ws_test.py --auto             # Auto test sequence
     python3 ws_test.py --joystick         # Joystick control (vereist pygame)
+
+PID tunen (issue #15):
+    python3 ws_test.py --pid-step 200             # setpoint springt naar 200 mm/s
+    python3 ws_test.py --pid-ramp --seconds 10    # setpoint loopt op
+    python3 ws_test.py --pid-step 200 --csv run1.csv
 """
 
 import asyncio
@@ -30,17 +35,27 @@ WS_PATH = "/ws"
 WS_URL = f"ws://{ROVER_IP}:{ROVER_PORT}{WS_PATH}"
 
 # ==================== COMMAND HELPERS ====================
-def make_command(throttle: int = 0, steer: int = 0, mode: int = 0, estop_clear: bool = False) -> str:
-    """Maak JSON commando: {'T': throttle, 'S': steer, 'M': mode, 'E': estop_clear}
+def make_command(throttle: int = 0, steer: int = 0, mode: int = 0,
+                 estop_clear: bool = False, ramp: bool = False,
+                 step: Optional[int] = None) -> str:
+    """Maak JSON commando.
+
     M: 0=manual, 1=auto (PID), 2=clear emergency stop
-    E: true to clear emergency stop (alternative to M=2)
+    E: true om de noodstop te wissen (alternatief voor M=2)
+    ramp: True -> {"ramp":1}, setpoint loopt op (issue #15)
+    step: mm/s -> {"step":N}, setpoint springt direct (issue #15)
     """
-    return json.dumps({
+    payload = {
         "T": max(-100, min(100, throttle)),
         "S": max(-100, min(100, steer)),
         "M": mode,
-        "E": estop_clear
-    })
+        "E": estop_clear,
+    }
+    if ramp:
+        payload["ramp"] = 1
+    if step is not None:
+        payload["step"] = int(step)
+    return json.dumps(payload)
 
 def parse_telemetry(json_str: str) -> dict:
     """Parse telemetrie JSON van rover"""
@@ -279,6 +294,65 @@ async def joystick_control(ws):
         await ws.send(make_command(0, 0))
         pygame.quit()
 
+# ==================== PID TEST (issue #15) ====================
+async def pid_test(ws, step_mm_s: Optional[int] = None, ramp: bool = False,
+                   seconds: float = 8.0, csv_path: Optional[str] = None):
+    """Stuur een stap of ramp (~10 Hz) en log setpoint vs gemeten snelheid.
+
+    De ~10 Hz herhaling is nodig omdat de firmware de motoren na 500 ms zonder
+    commando stopt (veiligheids-timeout).
+    """
+    await ws.send(make_command(0, 0, 2))       # noodstop wissen
+    await asyncio.sleep(0.2)
+
+    mode_txt = "RAMP" if ramp else f"STAP naar {step_mm_s} mm/s"
+    print(f"\n▶ PID-test: {mode_txt}  ({seconds:.0f} s)\n")
+    print(f"{'t [s]':>6} {'setL':>6} {'L':>6} {'setR':>6} {'R':>6} {'pwmL':>6} {'pwmR':>6}")
+    print("-" * 48)
+
+    rows = []
+    t0 = time.time()
+    last_send = 0.0
+    while time.time() - t0 < seconds:
+        now = time.time() - t0
+        if now - last_send > 0.1:              # ~10 Hz commando herhalen
+            last_send = now
+            await ws.send(make_command(0, 0, 1, ramp=ramp, step=step_mm_s))
+        try:
+            msg = await asyncio.wait_for(ws.recv(), timeout=0.2)
+        except asyncio.TimeoutError:
+            continue
+        d = parse_telemetry(msg)
+        s = d.get("spd", {}) or {}
+        row = [round(now, 2), s.get("setL", 0), s.get("L", 0),
+               s.get("setR", 0), s.get("R", 0),
+               s.get("pwmL", 0), s.get("pwmR", 0)]
+        rows.append(row)
+        print(f"{row[0]:6.2f} {row[1]:6} {row[2]:6} {row[3]:6} {row[4]:6} {row[5]:6} {row[6]:6}")
+
+    await ws.send(make_command(0, 0, 1, step=0))   # stoppen
+    await ws.send(make_command(0, 0, 2))           # noodstop wissen (motoren uit)
+    print("\n■ Gestopt")
+
+    if csv_path and rows:
+        with open(csv_path, "w") as f:
+            f.write("t,setL,L,setR,R,pwmL,pwmR\n")
+            for r in rows:
+                f.write(",".join(str(x) for x in r) + "\n")
+        print(f"💾 Weggeschreven: {csv_path} ({len(rows)} samples)")
+
+    # Korte samenvatting: komt de gemeten snelheid op het setpoint?
+    if rows:
+        tail = rows[len(rows) // 2:]          # tweede helft = op toeren
+        sL = sum(r[1] for r in tail) / len(tail)
+        mL = sum(r[2] for r in tail) / len(tail)
+        sR = sum(r[3] for r in tail) / len(tail)
+        mR = sum(r[4] for r in tail) / len(tail)
+        print(f"\nGemiddeld (2e helft):")
+        print(f"  links : set {sL:6.0f}  gemeten {mL:6.0f}  fout {mL - sL:+6.0f} mm/s")
+        print(f"  rechts: set {sR:6.0f}  gemeten {mR:6.0f}  fout {mR - sR:+6.0f} mm/s")
+
+
 # ==================== MAIN ====================
 async def main():
     parser = argparse.ArgumentParser(description="ESP32 Rover WebSocket Test Client")
@@ -287,6 +361,14 @@ async def main():
     parser.add_argument("--auto", action="store_true", help="Run auto test sequence")
     parser.add_argument("--joystick", action="store_true", help="Joystick control")
     parser.add_argument("--interactive", action="store_true", help="Interactive keyboard control")
+    parser.add_argument("--pid-step", type=int, metavar="MM_S",
+                        help="PID-test: setpoint springt naar MM_S mm/s (issue #15)")
+    parser.add_argument("--pid-ramp", action="store_true",
+                        help="PID-test: setpoint loopt op van 0 naar max (issue #15)")
+    parser.add_argument("--seconds", type=float, default=8.0,
+                        help="Duur van de PID-test in seconden (default: 8)")
+    parser.add_argument("--csv", metavar="FILE",
+                        help="Schrijf de PID-test weg als CSV (voor #19)")
     args = parser.parse_args()
     
     ws_url = f"ws://{args.ip}:{args.port}{WS_PATH}"
@@ -303,7 +385,10 @@ async def main():
             except asyncio.TimeoutError:
                 print("⚠️ No initial telemetry received")
             
-            if args.auto:
+            if args.pid_step is not None or args.pid_ramp:
+                await pid_test(ws, step_mm_s=args.pid_step, ramp=args.pid_ramp,
+                               seconds=args.seconds, csv_path=args.csv)
+            elif args.auto:
                 await test_basic_movement(ws)
                 await test_speed_ramp(ws)
                 await test_steering(ws)

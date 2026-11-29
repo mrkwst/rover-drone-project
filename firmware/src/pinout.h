@@ -166,6 +166,14 @@
 #define LOOP_RATE_HZ        1000   // Core 0: 1kHz real-time loop
 #define SENSOR_RATE_HZ      100    // Sensor polling 100Hz
 #define PID_SAMPLE_MS       10     // Snelheidsvenster PID: 10ms = 100Hz
+
+// Snelheidslimieten (mm/s). 350 is haalbaar met de 70% duty-clamp (volle accu
+// ~550 mm/s); hoger laat de I-term tegen de begrenzing aanlopen (windup).
+#define MAX_SPEED_MM_S      350.0f
+#define MAX_TURN_MM_S       200.0f  // differentieel bij volledige stuuruitslag
+
+// Test-modi voor het tunen (issue #15)
+#define RAMP_MM_S_PER_S     100.0f  // setpoint-oploopsnelheid in de ramp-test
 #define TELEMETRY_RATE_HZ   50     // Telemetrie naar Pi 50Hz
 #define WS_HEARTBEAT_MS     1000   // WebSocket heartbeat
 

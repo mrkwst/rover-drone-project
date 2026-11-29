@@ -182,6 +182,7 @@ rover-drone/
 
 - `docs/esp32_header_labels.md` - **De opdruk van JOUW bord** (VP/VN/RX0/TX0 = welke GPIO?)
 - `docs/wiring.md` - Complete schakeling, pinout, testpunten
+- `docs/pid_tuning.md` - **PID tunen**: test-modi, procedure, telemetrie-velden
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - Hoofdprogramma met Core 0/1 taken

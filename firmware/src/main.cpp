@@ -80,8 +80,18 @@ float speed_R = 0.0;
 // Te hoge Ki = motor schiet bij de eerste fout direct naar vol vermogen.
 double pid_setpoint_L = 0, pid_input_L = 0, pid_output_L = 0;
 double pid_setpoint_R = 0, pid_input_R = 0, pid_output_R = 0;
-PID pid_L(&pid_input_L, &pid_output_L, &pid_setpoint_L, 1.0, 0.08, 0.05, DIRECT);
-PID pid_R(&pid_input_R, &pid_output_R, &pid_setpoint_R, 1.0, 0.08, 0.05, DIRECT);
+
+// ==================== PID-GAINS (issue #15) ====================
+// HIER AANPASSEN tijdens het tunen. LET OP: PID_v1 is NIET dt-bewust - de I- en
+// D-term werken PER SAMPLE. Deze waarden horen dus bij de 100 Hz cadans
+// (PID_SAMPLE_MS = 10). Te hoge Ki = de motor schiet bij de eerste fout direct
+// naar vol vermogen. Startwaarden - nog niet op hardware getuned.
+#define PID_KP  1.0
+#define PID_KI  0.08
+#define PID_KD  0.05
+
+PID pid_L(&pid_input_L, &pid_output_L, &pid_setpoint_L, PID_KP, PID_KI, PID_KD, DIRECT);
+PID pid_R(&pid_input_R, &pid_output_R, &pid_setpoint_R, PID_KP, PID_KI, PID_KD, DIRECT);
 
 // ==================== SENSORS ====================
 struct SensorData {
@@ -176,6 +186,10 @@ void motor_set_pwm(int pwm_L, int pwm_R) {
     digitalWrite(PIN_MOTOR_BIN2, HIGH);
   }
   ledcWrite(1, abs(pwm_R));
+
+  // Onthouden voor de telemetrie (issue #15: spd.pwm)
+  motor.pwm_L = pwm_L;
+  motor.pwm_R = pwm_R;
 }
 
 void motor_enable(bool en) {
@@ -199,12 +213,7 @@ void motor_drive(int throttle, int steer) {
 
 // PID speed control: converteer throttle + steer naar snelheid setpoints
 void motor_drive_pid(int throttle, int steer) {
-  // Converteer throttle (-100..100) naar snelheid setpoint (mm/s).
-  // 350 mm/s is haalbaar met de 70% duty-clamp (volle accu ~550 mm/s).
-  // Hoger zetten laat de I-term tegen de begrenzing aanlopen (windup).
-  const float MAX_SPEED_MM_S = 350.0;
-  const float MAX_TURN_MM_S  = 200.0;  // differentieel bij volledige stuuruitslag
-
+  // MAX_SPEED_MM_S / MAX_TURN_MM_S staan in pinout.h (issue #15)
   float base = (throttle / 100.0) * MAX_SPEED_MM_S;
   float turn = (steer / 100.0) * MAX_TURN_MM_S;
 
@@ -214,6 +223,50 @@ void motor_drive_pid(int throttle, int steer) {
 
   // De PID rekent op 100 Hz in update_pid_speed() en zet daar de motoren;
   // hier alleen de setpoints aanpassen.
+}
+
+// ==================== TEST-MODI VOOR HET TUNEN (issue #15) ====================
+// Twee manieren om de PID te bekijken zonder handmatig te sturen:
+//
+//   {"ramp":1}          -> setpoint loopt lineair op van 0 naar RAMP-doel
+//   {"step":200}        -> setpoint springt direct naar 200 mm/s (beide wielen)
+//   {"ramp":1,"step":150} -> ramp tot 150 mm/s
+//
+// De ground station herhaalt het commando (~10 Hz) zodat de veiligheids-timeout
+// niet afgaat. Een nieuwe "ramp" start NIET opnieuw zolang er al een loopt.
+bool     test_ramp_active   = false;
+uint32_t test_ramp_start_ms = 0;
+float    test_ramp_target   = 0.0f;
+
+void start_test_ramp(float target_mm_s) {
+  test_ramp_target   = constrain(target_mm_s, 0.0f, MAX_SPEED_MM_S);
+  test_ramp_start_ms = millis();
+  test_ramp_active   = true;
+  Serial.printf("TEST: ramp 0 -> %.0f mm/s @ %.0f mm/s per s\n",
+                test_ramp_target, RAMP_MM_S_PER_S);
+}
+
+// Elke 1 ms vanuit de Core-0-lus, vóór update_pid_speed()
+void update_test_ramp() {
+  if (!test_ramp_active) return;
+  float elapsed = (millis() - test_ramp_start_ms) / 1000.0f;
+  float sp = RAMP_MM_S_PER_S * elapsed;
+  if (sp >= test_ramp_target) {
+    sp = test_ramp_target;
+    test_ramp_active = false;
+    Serial.println("TEST: ramp klaar");
+  }
+  pid_setpoint_L = sp;
+  pid_setpoint_R = sp;
+  last_cmd_ms = millis();   // de ramp houdt zichzelf in leven
+
+  // Voortgang op de seriele poort (2 Hz) - zodat je het ook op de werkbank ziet
+  static uint32_t last_print = 0;
+  if (millis() - last_print > 500) {
+    last_print = millis();
+    Serial.printf("RAMP set=%.0f  links %.0f mm/s (pwm %d)  rechts %.0f mm/s (pwm %d)\n",
+                  sp, speed_L, motor.pwm_L, speed_R, motor.pwm_R);
+  }
 }
 
 // Pas PID output toe op motoren
@@ -783,7 +836,36 @@ void handle_ws_command(const char* json_str) {
   cmd.timestamp = doc["t"] | millis();
   
   last_cmd_ms = millis();
-  
+
+  // ---- Test-modi voor het tunen (issue #15) ----
+  // {"ramp":1} of {"step":200}. Zie docs/pid_tuning.md.
+  // Let op: ArduinoJson converteert 1 NIET automatisch naar bool. Daarom
+  // expliciet op type checken - anders werkt {"ramp":1} niet.
+  bool want_ramp = doc["ramp"].is<bool>() ? doc["ramp"].as<bool>()
+                 : doc["ramp"].is<int>()  ? (doc["ramp"].as<int>() != 0)
+                 : false;
+  bool has_step  = doc["step"].is<int>();   // containsKey() is deprecated
+  int  step_ms   = doc["step"] | 0;
+
+  if (want_ramp || has_step) {
+    emergency_stop = false;
+    motor_enable(true);
+    cmd.mode = 1;                      // PID-modus
+    if (want_ramp) {
+      // Niet opnieuw starten als er al een ramp loopt (de client herhaalt het
+      // commando om de veiligheids-timeout te ontwijken).
+      if (!test_ramp_active) {
+        start_test_ramp((step_ms > 0) ? (float)step_ms : MAX_SPEED_MM_S);
+      }
+    } else {
+      test_ramp_active = false;
+      pid_setpoint_L = constrain((float)step_ms, -MAX_SPEED_MM_S, MAX_SPEED_MM_S);
+      pid_setpoint_R = pid_setpoint_L;
+      Serial.printf("TEST: stap naar %d mm/s\n", step_ms);
+    }
+    return;
+  }
+
   if (cmd.mode == 2 || estop_clear) {
     // Clear emergency stop
     emergency_stop = false;
@@ -791,9 +873,11 @@ void handle_ws_command(const char* json_str) {
     // Don't start motors automatically - wait for next drive command
   } else if (cmd.mode == 0) {
     // Manual mode: direct motor control (open-loop)
+    test_ramp_active = false;   // een gewoon rijcommando stopt een lopende test
     motor_drive(cmd.throttle, cmd.steer);
   } else if (cmd.mode == 1) {
     // Auto mode: PID speed control
+    test_ramp_active = false;
     motor_drive_pid(cmd.throttle, cmd.steer);
   }
   
@@ -817,6 +901,11 @@ void send_telemetry() {
   doc["enc"]["R"] = enc_count_R;
   doc["spd"]["L"] = round(speed_L);
   doc["spd"]["R"] = round(speed_R);
+  // Voor het tunen (#15): setpoint en werkelijke PWM naast de gemeten snelheid
+  doc["spd"]["setL"] = round(pid_setpoint_L);
+  doc["spd"]["setR"] = round(pid_setpoint_R);
+  doc["spd"]["pwmL"] = motor.pwm_L;
+  doc["spd"]["pwmR"] = motor.pwm_R;
   doc["line"] = round(sensors.line_pos * 100) / 100.0;
   doc["mode"] = cmd.mode;
   doc["estop"] = emergency_stop;
@@ -871,13 +960,16 @@ void core0_task(void *pvParameters) {
       sensors.bat_voltage = read_battery_voltage();
     }
     
-    // 2. PID speed control (100Hz - update_pid_speed klokt zichzelf op 10ms)
+    // 2. Test-ramp bijwerken (issue #15) - zet de setpoints vóór de PID rekent
+    update_test_ramp();
+
+    // 3. PID speed control (100Hz - update_pid_speed klokt zichzelf op 10ms)
     update_pid_speed();
     
-    // 3. Safety check (1kHz)
+    // 4. Safety check (1kHz)
     safety_check();
     
-    // 4. Emergency stop pin check (1kHz)
+    // 5. Emergency stop pin check (1kHz)
     if (digitalRead(PIN_EMERGENCY_STOP) == LOW) {  // Active LOW with pull-up
       if (!emergency_stop) {
         Serial.println("SAFETY: Emergency stop button pressed!");
@@ -886,7 +978,7 @@ void core0_task(void *pvParameters) {
       }
     }
     
-    // 5. Encoder snapshot voor telemetrie
+    // 6. Encoder snapshot voor telemetrie
     sensors.enc_L = enc_count_L;
     sensors.enc_R = enc_count_R;
     
@@ -1073,8 +1165,20 @@ void loop() {
     } else if (c == 'o' || c == 'O') {
       imu_debug = false;
       Serial.println("IMU-debug: UIT");
+    } else if (c == 'p' || c == 'P') {
+      // Zelfde pad als het WS-commando {"ramp":1} - handig op de werkbank
+      // (WiFi/AP is niet altijd bereikbaar). Zie docs/pid_tuning.md.
+      Serial.println("Serieel: PID-ramp test START");
+      handle_ws_command("{\"ramp\":1}");
+    } else if (c == 's' || c == 'S') {
+      Serial.println("Serieel: PID-stap naar 200 mm/s");
+      handle_ws_command("{\"step\":200}");
+    } else if (c == 'q' || c == 'Q') {
+      Serial.println("Serieel: test STOP");
+      handle_ws_command("{\"step\":0}");
     } else if (c != '\n' && c != '\r') {
-      Serial.printf("onbekend commando: 0x%02X ('c'=kalibreren bij boot, 'i'=IMU, 'o'=uit)\n", (unsigned)c);
+      Serial.printf("onbekend: 0x%02X  ('i'=IMU, 'o'=IMU uit, 'p'=ramp, 's'=stap, 'q'=stop)\n",
+                    (unsigned)c);
     }
   }
 
