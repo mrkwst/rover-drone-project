@@ -1,0 +1,35 @@
+# Standaard: tekst normaliseren naar LF in de repo (en in de working tree).
+# Reden: het project wordt op Linux én Windows geopend; vaste regeleindes
+# voorkomen "hele bestand gewijzigd"-diffs.
+* text=auto eol=lf
+
+# Tekst expliciet LF
+*.md      text eol=lf
+*.txt     text eol=lf
+*.csv     text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.ini     text eol=lf
+*.py      text eol=lf
+*.sh      text eol=lf
+*.c       text eol=lf
+*.cpp     text eol=lf
+*.h       text eol=lf
+*.hpp     text eol=lf
+LICENSE   text
+
+# Binaire bestanden: niet normaliseren, niet als tekst diffen
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.pdf     binary
+*.stl     binary
+*.step    binary
+*.stp     binary
+*.zip     binary
+
+# GitHub-taalstatistiek: docs en artwork niet als "code" meetellen
+docs/**     linguist-documentation
+art_work/** linguist-documentation
