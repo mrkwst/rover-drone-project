@@ -6,6 +6,9 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl
 > **Let op:** dit is de lijst met wat we *daadwerkelijk gebruiken*. Onderaan staat
 > wat we hebben geprobeerd en **niet** gebruiken, met de reden — zodat je die
 > valkuilen overslaat.
+>
+> 💰 **Goedkopere variant voor verkoop/bouwpakketten:** zie
+> [`bom-cheap.md`](bom-cheap.md).
 
 ---
 

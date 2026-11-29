@@ -303,6 +303,7 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `docs/pid_tuning.md` - **PID tunen**: test-modi, simulatiemodus, procedure, telemetrie
 - `docs/pinout_reference.md` - Printbaar A6-kaartje
 - `docs/bom.md` - **Bestellijst**: leveranciers, links, prijzen + "wat niet werkte"
+- `docs/bom-cheap.md` - **Goedkope variant** (verkoop/bouwpakketten) + firmware-impact
 - `docs/build.md` - **Bouwgids**: stap-voor-stap van onderdelen tot een rijdende rover
 - `firmware/src/pinout.h` - Alle GPIO definities
 - `firmware/src/main.cpp` - `setup()` + `loop()` + `core0_task()`
