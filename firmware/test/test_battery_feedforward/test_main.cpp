@@ -267,6 +267,44 @@ void test_acceptance_less_integral_activity_on_setpoint_step(void) {
   TEST_ASSERT_TRUE(err_ff_on < err_ff_off);
 }
 
+// ==================================================== 7. INTERACTIE feed-forward x obstakel-rem (#26 + #34)
+// Feed-forward kan NOOIT een obstakel-rem omzeilen: de obstakel-clamp knijpt
+// de volledige toegepaste duty (PID + duty_ff) in de geblokkeerde richting tot 0.
+
+void test_feedforward_does_not_override_front_obstacle_stop(void) {
+  const float setpoint = 200.0f;   // vooruit -> duty_ff > 0
+  float duty_ff = battery_feedforward_duty(setpoint, BAT_NOMINAL);
+  TEST_ASSERT_TRUE(duty_ff > 0.0f);                       // feed-forward is positief
+  int pwm = duty_with_feedforward(10.0f, setpoint, BAT_NOMINAL, MOTOR_MAX_DUTY);
+  TEST_ASSERT_TRUE(pwm > 0);
+  // obstakel vóór -> niet vooruit, ook niet door de feed-forward
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(pwm, /*obst_front=*/true, /*obst_rear=*/false, /*enabled=*/true));
+  // wegrijden (achteruit) blijft mogelijk; rem klemt alleen de kant van het obstakel
+  TEST_ASSERT_TRUE(clamp_obstacle_pwm(-pwm, true, false, true) <= 0);
+}
+
+void test_feedforward_does_not_override_rear_obstacle_stop(void) {
+  const float setpoint = -200.0f;  // achteruit -> duty_ff < 0
+  float duty_ff = battery_feedforward_duty(setpoint, BAT_NOMINAL);
+  TEST_ASSERT_TRUE(duty_ff < 0.0f);                       // feed-forward is negatief
+  int pwm = duty_with_feedforward(-10.0f, setpoint, BAT_NOMINAL, MOTOR_MAX_DUTY);
+  TEST_ASSERT_TRUE(pwm < 0);
+  // obstakel achter -> niet achteruit, ook niet door de feed-forward
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(pwm, /*obst_front=*/false, /*obst_rear=*/true, /*enabled=*/true));
+  // wegrijden (vooruit) blijft mogelijk
+  TEST_ASSERT_TRUE(clamp_obstacle_pwm(-pwm, false, true, true) >= 0);
+}
+
+void test_obstacle_stop_applies_after_feedforward_even_when_pid_zero(void) {
+  // setpoint 0: geen duty_ff; alsnog een (klein) positief PID-signaal wordt
+  // door de rem afgeknepen zodra er een obstakel voor is.
+  int pwm = duty_with_feedforward(5.0f, 0.0f, BAT_NOMINAL, MOTOR_MAX_DUTY);
+  TEST_ASSERT_EQUAL_INT(5, pwm);
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(pwm, true, false, true));
+  // rem uit -> ongewijzigd
+  TEST_ASSERT_EQUAL_INT(pwm, clamp_obstacle_pwm(pwm, true, false, false));
+}
+
 // ---------------------------------------------------------------------------
 int main(int argc, char **argv) {
   (void)argc; (void)argv;
@@ -295,6 +333,10 @@ int main(int argc, char **argv) {
 
   RUN_TEST(test_acceptance_speed_constant_when_battery_drops);
   RUN_TEST(test_acceptance_less_integral_activity_on_setpoint_step);
+
+  RUN_TEST(test_feedforward_does_not_override_front_obstacle_stop);
+  RUN_TEST(test_feedforward_does_not_override_rear_obstacle_stop);
+  RUN_TEST(test_obstacle_stop_applies_after_feedforward_even_when_pid_zero);
 
   return UNITY_END();
 }

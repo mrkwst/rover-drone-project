@@ -207,6 +207,11 @@ void send_telemetry() {
   doc["mode"] = cmd.mode;
   doc["estop"] = emergency_stop;
   doc["sim"] = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
+  // issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning,
+  // zodat het effect op feed-forward + motormodel afleesbaar is.
+  if (sim_enabled) {
+    doc["sim_v_bat"] = round(sim_v_bat * 100.0) / 100.0;
+  }
   doc["obst"]["F"] = obst_front; // issue #17: obstakel voor/achter
   doc["obst"]["R"] = obst_rear;
   doc["obst"]["on"] = obst_stop_enabled;

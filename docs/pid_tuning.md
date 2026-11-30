@@ -108,6 +108,10 @@ Daarmee kun je **vóór de accu er fysiek is** bewijzen dat een dalende `v_bat`
 de gemeten snelheid gelijk laat blijven: stap `sim_v_bat` omlaag terwijl je
 `{"step":200}` loopt; `spd.L/R` blijft ~200.
 
+In simulatiemodus **echo't de telemetrie `sim_v_bat`** (`"sim_v_bat":X`, in V,
+afgerond op 0,01) zodat je het effect afleest in het dashboard: `spd.pwmL`/`pwmR`
+schalen mee met `BAT_NOMINAL / sim_v_bat`, `spd.L/R` blijft stabiel.
+
 ---
 
 ## Test-commando's (nieuw, issue #15)
@@ -221,24 +225,30 @@ x  →  s          (simulatie aan, dan een stap naar 200 mm/s)
 Je krijgt dan 2×/seconde een statusregel:
 
 ```
-SIM set= 200/ 200  meet= 196/ 196  uit= 269/ 271
+SIM set= 200/ 200  meet= 196/ 196  uit=   1/   2  pwm= 410/ 412
 ```
 
 | Veld | Betekenis |
 |---|---|
 | `set` | setpoint (mm/s) |
 | `meet` | gesimuleerde gemeten snelheid |
-| `uit` | **PID-uitgave** — wat de regelaar wil doen (exclusief `duty_ff`) |
+| `uit` | **PID-uitgave** — wat de regelaar *zelf* wil doen (**exclusief `duty_ff`**; `spd.outL`/`outR`) |
+| `pwm` | **toegepaste PWM inclusief feed-forward** + obstakel-clamp (= `spd.pwmL`/`pwmR`; `PWM_tot` in de keten hierboven) |
 
-> ⚠️ **`uit`, niet de PWM.** Op de bank is er geen accu, dus de
-> **accu-noodstop** zet de motoren uit en is de toegepaste PWM altijd 0. Wat je
-> wél wilt zien is wat de regelaar *wil*. Daarom staat de PID-uitgave ook in de
-> telemetrie als `spd.outL`/`outR`.
+Bij `{"step":200}` is `uit` klein (een stap-setpoint hoeft nauwelijks
+PID-correctie), terwijl `pwm` ~ `PWM_tot` toont: `duty_ff` ≈ 200/350 · 716 ·
+(`BAT_NOMINAL`/`sim_v_bat`) ≈ 410 bij nominale spanning.
+
+> ⚠️ **`uit` ≠ `pwm`.** `uit` is de PID-uitgave **exclusief `duty_ff`**; `pwm`
+> telt de feed-forward erbij op (en knipt obstakels af). Op de bank (geen accu)
+> kan de **accu-noodstop** daarna de werkelijke motorsturing nog op 0 zetten;
+> de regelaar hoort wel te rekenen. `spd.pwmL`/`pwmR` in de telemetrie toont de
+> toegepaste PWM, `spd.outL`/`outR` de PID-uitgave.
 
 **Belangrijke waarschuwing:** met `sim` aan **nooit de echte motoren aansluiten**
 — de regelaar jaagt dan op verzonnen pulsen. De vlag staat bewust **niet in NVS**:
-een reboot zet hem uit. De telemetrie meldt `"sim":true` zodat je het nooit
-vergeet, en het dashboard toont `AUTO/SIM` in de titel.
+een reboot zet hem uit. De telemetrie meldt `"sim":true` (+ `"sim_v_bat"`) zodat
+je het nooit vergeet, en het dashboard toont `AUTO/SIM` in de titel.
 
 ---
 

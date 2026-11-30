@@ -47,10 +47,16 @@ CMD_TIMEOUT_MS = 500
 US_STOP_CM = 10
 US_RELEASE_CM = 15
 
-# Motormodel (net als de firmware-simulatie, issue #23)
-SIM_MAX_MM_S = 500.0
+# Motormodel (net als de firmware-simulatie, issue #23 + #34)
+# Gelijkgetrokken met firmware (control.cpp / control_logic.h / pinout.h):
+# snelheid ∝ toegepaste duty × accuspanning; volle duty + BAT_NOMINAL ->
+# MAX_SPEED_MM_S; SIM_MAX_MM_S == MAX_SPEED_MM_S; feed-forward duty_ff zoals
+# battery_feedforward_duty; gesimuleerde accuspanning sim_v_bat (default
+# BAT_NOMINAL, zetbaar met {"sim_v_bat":X}; zie comms.cpp).
+SIM_MAX_MM_S = MAX_SPEED_MM_S
 SIM_TAU_L = 0.40
 SIM_TAU_R = 0.55
+BAT_NOMINAL = 7.4                       # pinout.h BAT_NOMINAL (V)
 
 TELEMETRY_HZ = 50
 TELEMETRY_DT = 1.0 / TELEMETRY_HZ
@@ -81,6 +87,65 @@ def clamp_obstacle(mm_s: float, obst_front: bool, obst_rear: bool, enabled: bool
     if obst_rear and mm_s < 0:
         return 0.0
     return mm_s
+
+
+def clamp_obstacle_pwm(pwm: int, obst_front: bool, obst_rear: bool, enabled: bool) -> int:
+    """Richtingbewuste rem op de toegepaste PWM (#26), spiegelt clamp_obstacle_pwm."""
+    if not enabled:
+        return pwm
+    if obst_front and pwm > 0:
+        return 0
+    if obst_rear and pwm < 0:
+        return 0
+    return pwm
+
+
+def battery_feedforward_duty(setpoint_mm_s: float, v_bat: float,
+                             max_speed_mm_s: float = MAX_SPEED_MM_S,
+                             motor_max_duty: int = MOTOR_MAX_DUTY,
+                             bat_nominal: float = BAT_NOMINAL) -> float:
+    """duty_ff = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat).
+
+    Ongeldige/ontbrekende accumeting (<= 0 / NaN) -> geen feed-forward (0),
+    spiegelt battery_feedforward_duty in control_logic.h (issue #34).
+    """
+    if not (v_bat > 0.0):        # NaN -> not True; keert hier ook uit (geen /0)
+        return 0.0
+    duty_ff = (setpoint_mm_s / max_speed_mm_s) * motor_max_duty * (bat_nominal / v_bat)
+    if math.isnan(duty_ff):      # NaN-guard, zoals duty_ff != duty_ff in C
+        return 0.0
+    return duty_ff
+
+
+def duty_with_feedforward(pid_out: float, setpoint_mm_s: float, v_bat: float,
+                          motor_max_duty: int = MOTOR_MAX_DUTY, **kw) -> int:
+    """PWM-duty = PID-restfout + duty_ff, begrensd op +-motor_max_duty, trunceert."""
+    total = pid_out + battery_feedforward_duty(setpoint_mm_s, v_bat, **kw)
+    if math.isnan(total):        # NaN-guard
+        return 0
+    total = _clamp(total, -motor_max_duty, motor_max_duty)
+    return int(total)  # trunceren naar nul, zoals (int) in C
+
+
+def sim_applied_duty(pid_out: float, setpoint_mm_s: float, v_bat: float,
+                     motor_max_duty: int = MOTOR_MAX_DUTY, auto_mode: bool = True) -> int:
+    """Toegepaste duty voor het sim-model; 0 in handmatige modus (sim_applied_duty)."""
+    if not auto_mode:
+        return 0
+    return duty_with_feedforward(pid_out, setpoint_mm_s, v_bat, motor_max_duty)
+
+
+def sim_target_speed_mm_s(applied_duty: float, motor_max_duty: float, v_bat: float,
+                          sim_max_at_nominal_mm_s: float = SIM_MAX_MM_S,
+                          bat_nominal: float = BAT_NOMINAL) -> float:
+    """Spannings-bewust motormodel: snelheid ∝ duty × v_bat (issue #34).
+
+    Volle duty + v_bat == bat_nominal -> sim_max_at_nominal_mm_s; spiegelt
+    sim_target_speed_mm_s in control_logic.h.
+    """
+    if motor_max_duty <= 0.0 or bat_nominal <= 0.0:
+        return 0.0
+    return (applied_duty / motor_max_duty) * sim_max_at_nominal_mm_s * (v_bat / bat_nominal)
 
 
 def ramp_setpoint(elapsed_s: float, rate: float, target: float) -> float:
@@ -123,6 +188,8 @@ class RoverSim:
         self.mode = 0
         self.estop = False
         self.sim = False                    # de firmware "simulatiemodus"-vlag
+        # Gesimuleerde accuspanning (V, issue #34); zetbaar met {"sim_v_bat":X}.
+        self.sim_v_bat = BAT_NOMINAL
         self.obst_stop_enabled = True
         self.obst_front = False
         self.obst_rear = False
@@ -166,6 +233,19 @@ class RoverSim:
         if "sim" in d:
             v = d["sim"]
             self.sim = bool(v) if isinstance(v, bool) else (int(v) != 0)
+
+        # Gesimuleerde accuspanning (#34, spiegelt comms.cpp):
+        # {"sim_v_bat":X}; X in V, numeriek, > 0 en niet NaN -> anders negeren.
+        if "sim_v_bat" in d:
+            v = d["sim_v_bat"]
+            # X numeriek, > 0, niet NaN/inf -> anders negeren (comms.cpp: v > 0.0f)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                try:
+                    vf = float(v)
+                except (ValueError, OverflowError):
+                    vf = float("nan")
+                if vf > 0.0 and math.isfinite(vf):
+                    self.sim_v_bat = vf
 
         # Test-modi (#15)
         want_ramp = bool(d.get("ramp", False))
@@ -238,15 +318,34 @@ class RoverSim:
             self.setpoint_R = sp
             self.last_cmd_ms = self._now_ms()
 
-        # Doelsnelheid per wiel
+        # Doelsnelheid + toegepaste PWM per wiel.
+        # AUTO (mode 1): spannings-bewuste sim zoals firmware update_sim_motor
+        # (issue #34): applied_duty = clamp_obstacle_pwm(duty_with_feedforward(
+        #   pid_out=0, setpoint, sim_v_bat, MOTOR_MAX_DUTY), obst, ...)
+        # snelheid = sim_target_speed_mm_s(applied_duty, ..., sim_v_bat,
+        #   SIM_MAX_MM_S, BAT_NOMINAL). Deze nep-rover heeft geen eigen PID;
+        #   pid_out=0, setpoint wordt exact gevolgd.
+        v_bat = self.sim_v_bat
         if self.estop:
             tgt_L = tgt_R = 0.0
+            applied_L = applied_R = 0
         elif self.mode == 0:
-            tgt_L = (self.pwm_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S
-            tgt_R = (self.pwm_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S
+            # handmatige open-loop PWM (geen feed-forward, net als firmware)
+            applied_L = clamp_obstacle_pwm(int(_clamp(self.pwm_L, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY)),
+                                           self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            applied_R = clamp_obstacle_pwm(int(_clamp(self.pwm_R, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY)),
+                                           self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            tgt_L = (applied_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S
+            tgt_R = (applied_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S
         else:
-            tgt_L = clamp_obstacle(self.setpoint_L, self.obst_front, self.obst_rear, self.obst_stop_enabled)
-            tgt_R = clamp_obstacle(self.setpoint_R, self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            sp_L = clamp_obstacle(self.setpoint_L, self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            sp_R = clamp_obstacle(self.setpoint_R, self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            applied_L = clamp_obstacle_pwm(sim_applied_duty(0.0, sp_L, v_bat, MOTOR_MAX_DUTY, auto_mode=True),
+                                           self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            applied_R = clamp_obstacle_pwm(sim_applied_duty(0.0, sp_R, v_bat, MOTOR_MAX_DUTY, auto_mode=True),
+                                           self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            tgt_L = sim_target_speed_mm_s(applied_L, MOTOR_MAX_DUTY, v_bat, SIM_MAX_MM_S, BAT_NOMINAL)
+            tgt_R = sim_target_speed_mm_s(applied_R, MOTOR_MAX_DUTY, v_bat, SIM_MAX_MM_S, BAT_NOMINAL)
 
         # Eerste-orde motormodel
         self.speed_L += (tgt_L - self.speed_L) * min(1.0, dt / SIM_TAU_L)
@@ -256,14 +355,12 @@ class RoverSim:
         self.enc_L += int(round(self.speed_L * TICKS_PER_MM * dt))
         self.enc_R += int(round(self.speed_R * TICKS_PER_MM * dt))
 
-        # PID-uitgave (proxy) + toegepaste PWM
+        # PID-uitgave (proxy; deze nep-rover heeft geen eigen PID-restfout)
         self.out_L = (tgt_L / SIM_MAX_MM_S) * MOTOR_MAX_DUTY
         self.out_R = (tgt_R / SIM_MAX_MM_S) * MOTOR_MAX_DUTY
-        if self.estop:
-            self.pwm_L = self.pwm_R = 0
-        else:
-            self.pwm_L = int(_clamp(self.out_L, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY))
-            self.pwm_R = int(_clamp(self.out_R, -MOTOR_MAX_DUTY, MOTOR_MAX_DUTY))
+        # Toegepaste PWM inclusief feed-forward + obstakel-clamp (#26/#34)
+        self.pwm_L = int(applied_L)
+        self.pwm_R = int(applied_R)
 
         # Obstakels met hysterese
         if self.front_cm < US_STOP_CM and not self.obst_front:
@@ -307,6 +404,8 @@ class RoverSim:
             "mode": self.mode,
             "estop": self.estop,
             "sim": self.sim,
+            # issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning
+            "sim_v_bat": round(self.sim_v_bat, 2),
             "obst": {"F": self.obst_front, "R": self.obst_rear, "on": self.obst_stop_enabled},
         }
 

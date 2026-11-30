@@ -154,15 +154,17 @@ void update_pid_speed() {
   }
 
   // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
-  // Let op: motor.pwm is op de bank 0 (accu-noodstop); daarom printen we de
-  // PID-uitgave, dat is wat de regelaar wil doen.
+  // `uit` = PID-uitgave (EXCLUSIEF duty_ff; wat de regelaar zelf wil);
+  // `pwm` = toegepaste PWM inclusief feed-forward + obstakel-clamp, net als
+  // spd.pwmL/R. Op de bank (geen accu) kan de accu-noodstop de werkelijke
+  // motorsturing daarna nog op 0 zetten; de regelaar hoort wel te rekenen.
   if (sim_enabled) {
     static uint32_t last_sim = 0;
     if (millis() - last_sim > 500) {
       last_sim = millis();
-      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f\n",
+      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f  pwm=%4d/%4d\n",
                     pid_setpoint_L, pid_setpoint_R, speed_L, speed_R,
-                    pid_output_L, pid_output_R);
+                    pid_output_L, pid_output_R, motor.pwm_L, motor.pwm_R);
     }
   }
 }
