@@ -14,9 +14,13 @@
 
 ```
 commando (T, S)  ──▶  setpoint mm/s  ──▶  PID (100 Hz)  ──▶  PWM  ──▶  motor
-                            ▲                                          │
-                            │                                          ▼
-                        telemetrie  ◀────  encoder (A + B)  ◀─────────┘
+                            ▲                                  ▲        │
+                            │                                  │        ▼
+                        telemetrie  ◀──────── encoder (A + B) ─┘        │
+                                                                        │
+PWM_tot = clamp( PID-uitgave + duty_ff , ±MOTOR_MAX_DUTY )  ────────────┘
+                 duty_ff = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY
+                           * (BAT_NOMINAL / v_bat)          feed-forward (#34)
 ```
 
 De PID regelt **snelheid**, niet PWM. Daarom is de encoder-richting (#14) ook
@@ -33,6 +37,7 @@ belangrijk: zonder teken kan de regelaar niet achteruit.
 | **Draailimiet** | `firmware/src/pinout.h` → `MAX_TURN_MM_S` | `200` mm/s |
 | **Sampletijd** | `firmware/src/pinout.h` → `PID_SAMPLE_MS` | `10` ms (100 Hz) |
 | **Ramp-snelheid** | `firmware/src/pinout.h` → `RAMP_MM_S_PER_S` | `100` mm/s per s |
+| **Nominale accuspanning** | `firmware/src/pinout.h` → `BAT_NOMINAL` | `7.4` V (issue #34) |
 
 > ### ⚠️ Hoe PID_v1 met tijd omgaat (belangrijk!)
 >
@@ -61,6 +66,51 @@ belangrijk: zonder teken kan de regelaar niet achteruit.
 > **Verander je `PID_SAMPLE_MS`, dan veranderen `Ki` en `Kd` mee** — dus opnieuw
 > tunen. Deze fout is gevonden met de simulatiemodus (zie onder), niet met de
 > motoren. 👇
+
+---
+
+## Batterij-feed-forward op PWM (issue #34)
+
+Snelheid ∝ duty × **accuspanning**. Van 8,4 V (vol) naar 6,6 V (leeg) is dat
+**21%**: dezelfde PID-uitgave geeft fors minder snelheid. Zonder compensatie
+moet de PID-integraal dat volledig opvangen — traag en windup-gevoelig.
+
+Daarom wordt de regelaar-uitgave van een **feed-forward term** versterkt
+(zelfde keten, nu met accuspanning `v_bat`):
+
+```
+duty_ff   = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat)
+PWM_tot   = clamp( PID-uitgave + duty_ff , ±MOTOR_MAX_DUTY )   (+ obstakel-rem, #26)
+```
+
+- `BAT_NOMINAL` (**7,4 V**, `pinout.h`) is de nominale accuspanning; de PID
+  corrigeert alleen de **restfout**.
+- **Minder integraal-activiteit** bij een setpoint-stap; snelheid blijft gelijk
+  bij dalende `v_bat`.
+- `v_bat` = echte accuspanning (`sensors.bat_voltage`, ADC1 GPIO33). Onbekend of
+  ≤ 0 (bijv. werkbank zonder accu) → **geen** feed-forward: PID-only, en de
+  accu-noodstop houdt de motoren toch tegen. De totale duty blijft begrensd op
+  `±MOTOR_MAX_DUTY`; geen verandering aan noodstop, time-out of accu-drempels.
+- Pure logica in `control_logic.h` (`battery_feedforward_duty`,
+  `duty_with_feedforward`), native getest (`pio test -e native`, issue #34).
+
+### Gesimuleerde accuspanning in simulatiemodus
+
+De simulator is **spannings-bewust** (zie onder): snelheid ∝ duty × v_bat. In
+simulatie gebruiken feed-forward en motormodel de **gesimuleerde** spanning
+`sim_v_bat` (default `BAT_NOMINAL`), niet de echte ADC-meting. Zet hem:
+
+| JSON | Effect |
+|---|---|
+| `{"sim_v_bat":7.0}` | gesimuleerde accuspanning 7,0 V (> 0) |
+
+Daarmee kun je **vóór de accu er fysiek is** bewijzen dat een dalende `v_bat`
+de gemeten snelheid gelijk laat blijven: stap `sim_v_bat` omlaag terwijl je
+`{"step":200}` loopt; `spd.L/R` blijft ~200.
+
+In simulatiemodus **echo't de telemetrie `sim_v_bat`** (`"sim_v_bat":X`, in V,
+afgerond op 0,01) zodat je het effect afleest in het dashboard: `spd.pwmL`/`pwmR`
+schalen mee met `BAT_NOMINAL / sim_v_bat`, `spd.L/R` blijft stabiel.
 
 ---
 
@@ -157,9 +207,14 @@ Uitzetten:  nog eens 'x'              (of {"sim":0})
 Hoe het model werkt:
 
 ```
-PID-uitgave  ──▶  "motor": snelheid volgt met een eerste-orde vertraging
-                  (tau ~0,4 s, max 500 mm/s)  ──▶  gesimuleerde encoderpulsen
+PID-uitgave + feed-forward  ──▶  "motor": snelheid volgt met eerste-orde
+                                  vertraging (tau ~0,4 s) ──▶ gesimuleerde
+                                  encoderpulsen
 ```
+
+De snelheid is **spannings-bewust** (issue #34): `snelheid ∝ duty × v_bat`
+(volle duty + `BAT_NOMINAL` → `MAX_SPEED_MM_S`; `SIM_MAX_MM_S = MAX_SPEED_MM_S`),
+met `v_bat = sim_v_bat`. Zie **Gesimuleerde accuspanning** hierboven.
 
 Combineer met de ramp- of staptest:
 
@@ -170,24 +225,36 @@ x  →  s          (simulatie aan, dan een stap naar 200 mm/s)
 Je krijgt dan 2×/seconde een statusregel:
 
 ```
-SIM set= 200/ 200  meet= 196/ 196  uit= 269/ 271
+SIM set= 200/ 200  meet= 196/ 196  uit=   1/   2  pwm= 410/ 412
 ```
 
 | Veld | Betekenis |
 |---|---|
 | `set` | setpoint (mm/s) |
 | `meet` | gesimuleerde gemeten snelheid |
-| `uit` | **PID-uitgave** — wat de regelaar wil doen |
+| `uit` | **PID-uitgave** — wat de regelaar *zelf* wil doen (**exclusief `duty_ff`**; `spd.outL`/`outR`) |
+| `pwm` | **toegepaste PWM inclusief feed-forward** + obstakel-clamp (= `spd.pwmL`/`pwmR`; `PWM_tot` in de keten hierboven) — zie de kanttekening onderaan |
 
-> ⚠️ **`uit`, niet de PWM.** Op de bank is er geen accu, dus de
-> **accu-noodstop** zet de motoren uit en is de toegepaste PWM altijd 0. Wat je
-> wél wilt zien is wat de regelaar *wil*. Daarom staat de PID-uitgave ook in de
-> telemetrie als `spd.outL`/`outR`.
+Bij `{"step":200}` is `uit` klein (een stap-setpoint hoeft nauwelijks
+PID-correctie), terwijl `pwm` ~ `PWM_tot` toont: `duty_ff` ≈ 200/350 · 716 ·
+(`BAT_NOMINAL`/`sim_v_bat`) ≈ 410 bij nominale spanning.
+
+> ⚠️ **`uit` ≠ `pwm`.** `uit` is de PID-uitgave **exclusief `duty_ff`**; `pwm`
+> telt de feed-forward erbij op (en knipt obstakels af). `spd.outL`/`outR`
+> toont `uit`, `spd.pwmL`/`pwmR` de toegepaste PWM; de regelaar hoort wel te
+> rekenen.
+>
+> ⚠️ **`pwm == spd.pwmL/pwmR` klopt op de werkbank niet altijd.** `pwm` komt uit
+> het moment van uitrekenen; daarna kan de **accu-noodstop**
+> (`sensors.bat_voltage < BAT_CRITICAL`, bijv. geen/lege accu op de bank) de
+> werkelijke motorsturing nog op **0** zetten (`motor_enable(false)`), waardoor
+> `spd.pwmL/pwmR` 0 toont. Op de werkbank gebruik je daarom **`spd.outL`/`outR`**
+> (PID-uitgave **exclusief `duty_ff`**) om te zien wat de regelaar wil doen.
 
 **Belangrijke waarschuwing:** met `sim` aan **nooit de echte motoren aansluiten**
 — de regelaar jaagt dan op verzonnen pulsen. De vlag staat bewust **niet in NVS**:
-een reboot zet hem uit. De telemetrie meldt `"sim":true` zodat je het nooit
-vergeet, en het dashboard toont `AUTO/SIM` in de titel.
+een reboot zet hem uit. De telemetrie meldt `"sim":true` (+ `"sim_v_bat"`) zodat
+je het nooit vergeet, en het dashboard toont `AUTO/SIM` in de titel.
 
 ---
 
@@ -247,4 +314,4 @@ vergeet, en het dashboard toont `AUTO/SIM` in de titel.
 ## Referentie
 `firmware/src/main.cpp` → `motor_drive_pid()`, `update_pid_speed()`, `update_test_ramp()` ·
 `groundstation/ws_test.py` → `--pid-step` / `--pid-ramp` ·
-issue #15, #9, #10, #14
+issue #15, #9, #10, #14, #34

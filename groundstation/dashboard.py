@@ -196,12 +196,17 @@ def status_line(last, d, t_end, window):
         obst += " OBST-achter"
     if not last.get("obstOn", True):
         obst += " (obst-rem uit)"
+    sim_bat = ""
+    if last.get("sim"):
+        # issue #34: gesimuleerde accuspanning echo (simulatiemodus)
+        sim_bat = f"  sim_v_bat {last.get('sim_v_bat', 0.0):.2f} V"
     return (f"t={t_end:8.2f}s  {mode:4} {es:7}{obst} "
             f"| set {d['setL'][-1] if d['setL'] else 0:4}/{d['setR'][-1] if d['setR'] else 0:4}"
             f"  meet {d['L'][-1] if d['L'] else 0:4}/{d['R'][-1] if d['R'] else 0:4} mm/s"
             f"  pwm {d['pwmL'][-1] if d['pwmL'] else 0:4}/{d['pwmR'][-1] if d['pwmR'] else 0:4}"
             f"  dF {d['dF'][-1] if d['dF'] else -1:3} dR {d['dR'][-1] if d['dR'] else -1:3} cm"
             f"  line {d['line'][-1] if d['line'] else 0:+.2f}  bat {d['bat'][-1] if d['bat'] else 0:.1f} V"
+            f"{sim_bat}"
             f"  fw {last.get('fw', '?')}  id {last.get('id', '?')}")
 
 

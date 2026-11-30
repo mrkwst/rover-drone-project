@@ -115,5 +115,8 @@ extern float test_ramp_target;
 extern bool sim_enabled;
 extern float sim_v_L, sim_v_R;
 extern long sim_delta_L, sim_delta_R;
+// Gesimuleerde accuspanning (V) voor de spannings-bewuste sim + feed-forward
+// (issue #34). Default BAT_NOMINAL; zetbaar met {"sim_v_bat":X}.
+extern float sim_v_bat;
 
 #endif // STATE_H

@@ -54,16 +54,36 @@ void update_test_ramp() {
 // In de telemetrie verschijnt "sim":true zodat je het nooit vergeet.
 // (sim_enabled / sim_v_* / sim_delta_* staan in state.cpp / state.h - #32.)
 
-#define SIM_MAX_MM_S  500.0f         // snelheid bij volle duty (~70% van 8,4 V)
+// Snelheid bij volle duty + BAT_NOMINAL. = MAX_SPEED_MM_S (issue #34): de
+// feed-forward rekent op MAX_SPEED-scaling, en een volle duty hoort dan tot
+// MAX_SPEED te leiden -> schaal klopt met de feed-forward, PID hoeft minder.
+#define SIM_MAX_MM_S  MAX_SPEED_MM_S
 #define SIM_TAU_L     0.40f          // tijdconstante links (s)
 #define SIM_TAU_R     0.55f          // rechts trager - zoals echte motoren verschillen
 
-// Model: de snelheid volgt de PID-uitgave met een eerste-orde respons (traagheid).
-// We nemen pid_output en NIET motor.pwm: op de bank is er geen accu, dus de
-// accu-noodstop zet de motoren uit - maar de regelaar hoort wel te rekenen.
+// Model: de snelheid volgt de TOEGEPASTE duty (PID + batterij-feed-forward,
+// zie apply_pid_output) met een eerste-orde respons (traagheid), EN is
+// spannings-bewust (issue #34): snelheid ∝ duty × v_bat. Fysiek kloppend:
+// een lagere accuspanning geeft minder snelheid, tenzij de feed-forward de
+// duty omhoog bijstelt - precies wat dit laat zien vóór de accu er is.
+//
+// We rekenen met pid_output + feed-forward en NIET motor.pwm: op de bank is er
+// geen accu, dus de accu-noodstop zet de motoren uit - maar de regelaar hoort
+// wel te rekenen. In simulatie is v_bat = sim_v_bat (issue #34-knop).
 void update_sim_motor(float dt) {
-  float tgt_L = ((float)pid_output_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
-  float tgt_R = ((float)pid_output_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  // zelfde totale duty als apply_pid_output() toepast (issue #34); in
+  // handmatige modus (cmd.mode!=1) is er geen PID-uitgave/verse setpoint.
+  int duty_L = sim_applied_duty((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
+  int duty_R = sim_applied_duty((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
+
+  // Richtingbewuste obstakel-rem ook hier toepassen (issue #26/#34-pariteit):
+  // zelfde clamp_obstacle_pwm als apply_pid_output() op de echte motorweg, zodat
+  // de sim GEEN beweging toont waar de echte firmware stopt.
+  duty_L = clamp_obstacle_pwm(duty_L, obst_front, obst_rear, obst_stop_enabled);
+  duty_R = clamp_obstacle_pwm(duty_R, obst_front, obst_rear, obst_stop_enabled);
+
+  float tgt_L = sim_target_speed_mm_s(duty_L, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
+  float tgt_R = sim_target_speed_mm_s(duty_R, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
   sim_v_L += (tgt_L - sim_v_L) * (dt / SIM_TAU_L);
   sim_v_R += (tgt_R - sim_v_R) * (dt / SIM_TAU_R);
   sim_delta_L = lroundf(sim_v_L * TICKS_PER_MM * dt);
@@ -140,15 +160,17 @@ void update_pid_speed() {
   }
 
   // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
-  // Let op: motor.pwm is op de bank 0 (accu-noodstop); daarom printen we de
-  // PID-uitgave, dat is wat de regelaar wil doen.
+  // `uit` = PID-uitgave (EXCLUSIEF duty_ff; wat de regelaar zelf wil);
+  // `pwm` = toegepaste PWM inclusief feed-forward + obstakel-clamp, net als
+  // spd.pwmL/R. Op de bank (geen accu) kan de accu-noodstop de werkelijke
+  // motorsturing daarna nog op 0 zetten; de regelaar hoort wel te rekenen.
   if (sim_enabled) {
     static uint32_t last_sim = 0;
     if (millis() - last_sim > 500) {
       last_sim = millis();
-      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f\n",
+      Serial.printf("SIM set=%4.0f/%4.0f  meet=%4.0f/%4.0f  uit=%4.0f/%4.0f  pwm=%4d/%4d\n",
                     pid_setpoint_L, pid_setpoint_R, speed_L, speed_R,
-                    pid_output_L, pid_output_R);
+                    pid_output_L, pid_output_R, motor.pwm_L, motor.pwm_R);
     }
   }
 }

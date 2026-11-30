@@ -146,11 +146,19 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
   ramp:1   = PID-ramp test          "sim":false,
   step:N   = PID-stap N mm/s        "obst":{"F":false,"R":false,"on":true}}
   sim:0|1  = simulatiemodus
+  sim_v_bat:X = gesimuleerde accuspanning in V (> 0; default 7.4; issue #34).
+      Alleen in simulatiemodus: spannings-bewuste sim + batterij-feed-forward
+      (duty_ff = setpoint/MAX_SPEED * MOTOR_MAX_DUTY * BAT_NOMINAL/v_bat).
+      Zie docs/pid_tuning.md -> Gesimuleerde accuspanning.
   obst:0|1 = obstakel-rem aan/uit
 
   cl = aantal verbonden clients (#20)
-  pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop)
-  outL/R = wat de PID WIL doen (gebruik dit bij het tunen)
+  pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop;
+      inclusief feed-forward + obstakel-clamp)
+  outL/R = wat de PID WIL doen (gebruik dit bij het tunen;
+      PID-uitgave EXCLUSIEF duty_ff)
+  sim_v_bat = in simulatiemodus: echo van de gesimuleerde accuspanning
+      (afgerond op 0,01 V; issue #34)
 
 WiFi AP: Rover_AP / rover123  IP: 192.168.4.1  WS: ws://192.168.4.1:80/ws
 
