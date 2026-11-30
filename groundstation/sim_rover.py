@@ -326,6 +326,8 @@ class RoverSim:
         #   SIM_MAX_MM_S, BAT_NOMINAL). Deze nep-rover heeft geen eigen PID;
         #   pid_out=0, setpoint wordt exact gevolgd.
         v_bat = self.sim_v_bat
+        # feed-forward duty per wiel (0 in handmatige modus / noodstop; spiegelt apply_pid_output)
+        duty_ff_L = duty_ff_R = 0.0
         if self.estop:
             tgt_L = tgt_R = 0.0
             applied_L = applied_R = 0
@@ -340,6 +342,8 @@ class RoverSim:
         else:
             sp_L = clamp_obstacle(self.setpoint_L, self.obst_front, self.obst_rear, self.obst_stop_enabled)
             sp_R = clamp_obstacle(self.setpoint_R, self.obst_front, self.obst_rear, self.obst_stop_enabled)
+            duty_ff_L = battery_feedforward_duty(sp_L, v_bat)
+            duty_ff_R = battery_feedforward_duty(sp_R, v_bat)
             applied_L = clamp_obstacle_pwm(sim_applied_duty(0.0, sp_L, v_bat, MOTOR_MAX_DUTY, auto_mode=True),
                                            self.obst_front, self.obst_rear, self.obst_stop_enabled)
             applied_R = clamp_obstacle_pwm(sim_applied_duty(0.0, sp_R, v_bat, MOTOR_MAX_DUTY, auto_mode=True),
@@ -355,9 +359,12 @@ class RoverSim:
         self.enc_L += int(round(self.speed_L * TICKS_PER_MM * dt))
         self.enc_R += int(round(self.speed_R * TICKS_PER_MM * dt))
 
-        # PID-uitgave (proxy; deze nep-rover heeft geen eigen PID-restfout)
-        self.out_L = (tgt_L / SIM_MAX_MM_S) * MOTOR_MAX_DUTY
-        self.out_R = (tgt_R / SIM_MAX_MM_S) * MOTOR_MAX_DUTY
+        # PID-uitgave EXCLUSIEF duty_ff (spd.outL/outR, zoals firmware):
+        # PID-restfout = toegepaste duty - feed-forward. Deze nep-rover heeft
+        # geen eigen PID (pid_out=0); ~0 tenzij een clamp (motor-max /
+        # obstakel) de toegepaste duty afknijpt.
+        self.out_L = applied_L - duty_ff_L
+        self.out_R = applied_R - duty_ff_R
         # Toegepaste PWM inclusief feed-forward + obstakel-clamp (#26/#34)
         self.pwm_L = int(applied_L)
         self.pwm_R = int(applied_R)
@@ -379,7 +386,7 @@ class RoverSim:
 
     def telemetry(self) -> dict:
         bat = 7.8
-        return {
+        tel = {
             "t": self._now_ms(),
             "up": self._now_ms() // 1000,
             "cl": self.clients,
@@ -404,10 +411,13 @@ class RoverSim:
             "mode": self.mode,
             "estop": self.estop,
             "sim": self.sim,
-            # issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning
-            "sim_v_bat": round(self.sim_v_bat, 2),
             "obst": {"F": self.obst_front, "R": self.obst_rear, "on": self.obst_stop_enabled},
         }
+        # issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning
+        # (zoals firmware comms.cpp: alleen als sim_enabled)
+        if self.sim:
+            tel["sim_v_bat"] = round(self.sim_v_bat, 2)
+        return tel
 
 
 # ==================== SERVER ====================

@@ -295,6 +295,42 @@ void test_feedforward_does_not_override_rear_obstacle_stop(void) {
   TEST_ASSERT_TRUE(clamp_obstacle_pwm(-pwm, false, true, true) >= 0);
 }
 
+// ==================================================== 8. firmware-sim obstakelclamp (update_sim_motor-pariteit)
+// update_sim_motor() past NA sim_applied_duty dezelfde clamp_obstacle_pwm toe
+// als apply_pid_output() op de echte motorweg: geen sim-beweging waar de echte
+// firmware stopt. (update_sim_motor zelf zit in control.cpp; hier testen we de
+// pure compositie die hij uitvoert.)
+
+void test_sim_applied_duty_front_obstacle_blocks_forward(void) {
+  // AUTO, setpoint vooruit -> toegepaste sim-duty positief...
+  int duty = sim_applied_duty(0.0f, 200.0f, BAT_NOMINAL, MOTOR_MAX_DUTY, /*auto_mode=*/true);
+  TEST_ASSERT_TRUE(duty > 0);
+  // ...maar met een obstakel vóór wordt de SIM-duty 0 (niet vooruit)
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(duty, /*obst_front=*/true, /*obst_rear=*/false, /*enabled=*/true));
+  // wegrijden (achteruit) blijft mogelijk; achteruit ongeclamped
+  TEST_ASSERT_EQUAL_INT(-duty, clamp_obstacle_pwm(-duty, true, false, true));
+}
+
+void test_sim_applied_duty_rear_obstacle_blocks_backward(void) {
+  int duty = sim_applied_duty(0.0f, -200.0f, BAT_NOMINAL, MOTOR_MAX_DUTY, /*auto_mode=*/true);
+  TEST_ASSERT_TRUE(duty < 0);
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(duty, /*obst_front=*/false, /*obst_rear=*/true, /*enabled=*/true));
+  TEST_ASSERT_EQUAL_INT(-duty, clamp_obstacle_pwm(-duty, false, true, true));
+}
+
+void test_sim_applied_duty_obstacle_disabled_passthrough(void) {
+  int duty = sim_applied_duty(0.0f, 200.0f, BAT_NOMINAL, MOTOR_MAX_DUTY, /*auto_mode=*/true);
+  // rem uit -> ongewijzigd (zoals apply_pid_output + nep-rover)
+  TEST_ASSERT_EQUAL_INT(duty, clamp_obstacle_pwm(duty, true, true, /*enabled=*/false));
+}
+
+void test_sim_applied_duty_manual_mode_stays_zero_with_obstacle(void) {
+  // handmatige modus -> sim-duty 0; clamp laat 0 ongewijzigd
+  int duty = sim_applied_duty(100.0f, MAX_SPEED_MM_S, BAT_NOMINAL, MOTOR_MAX_DUTY, /*auto_mode=*/false);
+  TEST_ASSERT_EQUAL_INT(0, duty);
+  TEST_ASSERT_EQUAL_INT(0, clamp_obstacle_pwm(duty, true, true, true));
+}
+
 void test_obstacle_stop_applies_after_feedforward_even_when_pid_zero(void) {
   // setpoint 0: geen duty_ff; alsnog een (klein) positief PID-signaal wordt
   // door de rem afgeknepen zodra er een obstakel voor is.
@@ -336,6 +372,10 @@ int main(int argc, char **argv) {
 
   RUN_TEST(test_feedforward_does_not_override_front_obstacle_stop);
   RUN_TEST(test_feedforward_does_not_override_rear_obstacle_stop);
+  RUN_TEST(test_sim_applied_duty_front_obstacle_blocks_forward);
+  RUN_TEST(test_sim_applied_duty_rear_obstacle_blocks_backward);
+  RUN_TEST(test_sim_applied_duty_obstacle_disabled_passthrough);
+  RUN_TEST(test_sim_applied_duty_manual_mode_stays_zero_with_obstacle);
   RUN_TEST(test_obstacle_stop_applies_after_feedforward_even_when_pid_zero);
 
   return UNITY_END();

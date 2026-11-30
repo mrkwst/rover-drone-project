@@ -233,17 +233,23 @@ SIM set= 200/ 200  meet= 196/ 196  uit=   1/   2  pwm= 410/ 412
 | `set` | setpoint (mm/s) |
 | `meet` | gesimuleerde gemeten snelheid |
 | `uit` | **PID-uitgave** — wat de regelaar *zelf* wil doen (**exclusief `duty_ff`**; `spd.outL`/`outR`) |
-| `pwm` | **toegepaste PWM inclusief feed-forward** + obstakel-clamp (= `spd.pwmL`/`pwmR`; `PWM_tot` in de keten hierboven) |
+| `pwm` | **toegepaste PWM inclusief feed-forward** + obstakel-clamp (= `spd.pwmL`/`pwmR`; `PWM_tot` in de keten hierboven) — zie de kanttekening onderaan |
 
 Bij `{"step":200}` is `uit` klein (een stap-setpoint hoeft nauwelijks
 PID-correctie), terwijl `pwm` ~ `PWM_tot` toont: `duty_ff` ≈ 200/350 · 716 ·
 (`BAT_NOMINAL`/`sim_v_bat`) ≈ 410 bij nominale spanning.
 
 > ⚠️ **`uit` ≠ `pwm`.** `uit` is de PID-uitgave **exclusief `duty_ff`**; `pwm`
-> telt de feed-forward erbij op (en knipt obstakels af). Op de bank (geen accu)
-> kan de **accu-noodstop** daarna de werkelijke motorsturing nog op 0 zetten;
-> de regelaar hoort wel te rekenen. `spd.pwmL`/`pwmR` in de telemetrie toont de
-> toegepaste PWM, `spd.outL`/`outR` de PID-uitgave.
+> telt de feed-forward erbij op (en knipt obstakels af). `spd.outL`/`outR`
+> toont `uit`, `spd.pwmL`/`pwmR` de toegepaste PWM; de regelaar hoort wel te
+> rekenen.
+>
+> ⚠️ **`pwm == spd.pwmL/pwmR` klopt op de werkbank niet altijd.** `pwm` komt uit
+> het moment van uitrekenen; daarna kan de **accu-noodstop**
+> (`sensors.bat_voltage < BAT_CRITICAL`, bijv. geen/lege accu op de bank) de
+> werkelijke motorsturing nog op **0** zetten (`motor_enable(false)`), waardoor
+> `spd.pwmL/pwmR` 0 toont. Op de werkbank gebruik je daarom **`spd.outL`/`outR`**
+> (PID-uitgave **exclusief `duty_ff`**) om te zien wat de regelaar wil doen.
 
 **Belangrijke waarschuwing:** met `sim` aan **nooit de echte motoren aansluiten**
 — de regelaar jaagt dan op verzonnen pulsen. De vlag staat bewust **niet in NVS**:

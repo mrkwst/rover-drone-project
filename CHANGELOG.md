@@ -23,6 +23,13 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   `SIM_MAX_MM_S = MAX_SPEED_MM_S`; in simulatie gebruikt de feed-forward
   `sim_v_bat`. Bewijst vóór de accu dat een dalende `v_bat` de snelheid gelijk
   laat blijven.
+- Telemetrie + nep-rover-pariteit (#34): **`sim_v_bat`-echo** in telemetrie
+  (`"sim_v_bat":X`, V, 0,01 afgerond; alleen in simulatiemodus `sim`, zoals
+  firmware `comms.cpp`); nep-rover `spd.outL/outR` = `applied_duty − duty_ff`
+  (PID-restfout **exclusief** feed-forward, zoals firmware `spd.outL/R`); en de
+  richtingbewuste obstakel-clamp `clamp_obstacle_pwm` wordt nu ook in de
+  firmware-sim `update_sim_motor()` toegepast (pariteit met `apply_pid_output`
+  en de nep-rover).
 
 ## [0.1.0] - 2026-11-29
 

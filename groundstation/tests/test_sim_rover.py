@@ -207,17 +207,28 @@ def test_sim_v_bat_command_ignores_invalid():
 
 
 def test_sim_v_bat_echo_in_telemetry():
-    """Maak sim_v_bat zichtbaar in de telemetrie/sim (issue #34, req 3)."""
+    """Maak sim_v_bat zichtbaar in de telemetrie/sim (issue #34, req 3).
+
+    Firmware-pariteit (comms.cpp): `sim_v_bat` echo't ALLEEN in simulatiemodus
+    (`sim` == true); buiten sim is het veld afwezig.
+    """
     sim = RoverSim()
+    # buiten simulatiemodus: geen echo
     tel = sim.telemetry()
-    assert "sim_v_bat" in tel
-    assert tel["sim_v_bat"] == BAT_NOMINAL
+    assert tel["sim"] is False
+    assert "sim_v_bat" not in tel
     sim.handle_command({"sim": 1})
+    tel = sim.telemetry()
+    assert tel["sim"] is True
+    assert tel["sim_v_bat"] == BAT_NOMINAL
     sim.handle_command({"sim_v_bat": 7.0})
     tel = sim.telemetry()
     assert tel["sim"] is True
     assert tel["sim_v_bat"] == 7.0
     json.dumps(tel)  # blijft JSON-serialiseerbaar
+    # sim uit -> echo weg
+    sim.handle_command({"sim": 0})
+    assert "sim_v_bat" not in sim.telemetry()
 
 
 def test_battery_feedforward_duty_formula_parity():
@@ -252,6 +263,46 @@ def test_sim_target_speed_scales_with_duty_and_voltage():
     assert abs(low - half * 0.9) < 0.01
 
 
+def test_outL_outR_is_applied_minus_duty_ff():
+    """spd.outL/outR = PID-uitgave EXCLUSIEF duty_ff (firmware-pariteit, issue #34).
+
+    Firmware: spd.outL/outR = pid_output (excl. duty_ff); in sim doorgaans ~0.
+    Nep-rover heeft geen eigen PID (pid_out=0): out_L = applied_duty - duty_ff
+    (PID-restfout), niet duty_ff. ~0 tenzij een clamp (motor-max/obstakel)
+    de toegepaste duty afknijpt.
+    """
+    sim = RoverSim()
+    # lage accuspanning + vol setpoint -> duty_ff > MOTOR_MAX -> applied
+    # geklemd op +MOTOR_MAX_DUTY; PID-restfout = applied - duty_ff < 0.
+    sim.handle_command({"sim": 1, "sim_v_bat": 6.6, "step": 350, "M": 1})
+    sim.last_cmd_ms = sim._now_ms()      # houd de commando-timeout uit deze test
+    for _ in range(100):
+        sim.advance(0.02)
+    spd = sim.telemetry()["spd"]
+    duty_ff = sim_rover.battery_feedforward_duty(350.0, 6.6)
+    # out == applied - duty_ff (niet duty_ff, niet applied)
+    assert spd["outL"] == round(spd["pwmL"] - duty_ff)
+    assert spd["outR"] == round(spd["pwmR"] - duty_ff)
+    assert spd["outL"] != round(duty_ff)
+    # motor-max clamp -> applied == MOTOR_MAX_DUTY, restfout < 0
+    assert spd["pwmL"] == MOTOR_MAX_DUTY
+    assert spd["outL"] < 0
+
+
+def test_outL_outR_approx_zero_without_clamp():
+    """Zonder clamping is applied ~ duty_ff -> PID-restfout ~0 (in sim ~0)."""
+    sim = RoverSim()
+    sim.handle_command({"sim": 1, "step": 200, "M": 1})
+    sim.last_cmd_ms = sim._now_ms()
+    for _ in range(200):
+        sim.advance(0.02)
+    spd = sim.telemetry()["spd"]
+    assert abs(spd["outL"]) <= 1
+    assert abs(spd["outR"]) <= 1
+    # applied = duty_ff (+~0 restfout)
+    assert spd["pwmL"] > 0
+
+
 def test_obstacle_clamp_blocks_feedforward_direction():
     """Feed-forward omzeilt de obstakel-rem niet (#26 + #34)."""
     pwm = duty_with_feedforward(10.0, 200.0, BAT_NOMINAL, MOTOR_MAX_DUTY)
@@ -270,7 +321,8 @@ def test_voltage_aware_speed_constant_when_sim_v_bat_drops():
     def run(v_bat: float):
         sim = RoverSim()
         # setpoint 200 mm/s (niet MAX_SPEED, anders satureert duty_ff op 716)
-        sim.handle_command({"sim_v_bat": v_bat, "step": 200})
+        # sim=1 zodat de sim_v_bat-echo in de telemetrie verschijnt (firmware-pariteit)
+        sim.handle_command({"sim": 1, "sim_v_bat": v_bat, "step": 200})
         sim.last_cmd_ms = sim._now_ms()      # houd de commando-timeout uit deze test
         for _ in range(200):
             sim.advance(0.02)

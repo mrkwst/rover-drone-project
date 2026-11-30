@@ -76,6 +76,12 @@ void update_sim_motor(float dt) {
   int duty_L = sim_applied_duty((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
   int duty_R = sim_applied_duty((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
 
+  // Richtingbewuste obstakel-rem ook hier toepassen (issue #26/#34-pariteit):
+  // zelfde clamp_obstacle_pwm als apply_pid_output() op de echte motorweg, zodat
+  // de sim GEEN beweging toont waar de echte firmware stopt.
+  duty_L = clamp_obstacle_pwm(duty_L, obst_front, obst_rear, obst_stop_enabled);
+  duty_R = clamp_obstacle_pwm(duty_R, obst_front, obst_rear, obst_stop_enabled);
+
   float tgt_L = sim_target_speed_mm_s(duty_L, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
   float tgt_R = sim_target_speed_mm_s(duty_R, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
   sim_v_L += (tgt_L - sim_v_L) * (dt / SIM_TAU_L);
