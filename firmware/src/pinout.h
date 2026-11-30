@@ -133,6 +133,12 @@
 #define BAT_LOW_WARNING     7.0    // Waarschuwing niveau
 #define BAT_CRITICAL        6.6    // Noodstop niveau
 
+// Batterij-feed-forward op PWM (issue #34): nominale accuspanning (2S ~3,7 V/cel).
+// Snelheid ∝ duty × v_bat; met duty_ff = (setpoint / MAX_SPEED_MM_S) *
+// MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat) vangt de feed-forward de spanningsval
+// op en hoeft de PID-integraal dat alleen niet meer op te vangen.
+#define BAT_NOMINAL         7.4    // V (2S nominaal); vol 8,4 / leeg 6,6
+
 // ==================== BUZZER ====================
 // LET OP: er is GEEN status-LED meer. GPIO2 was dubbel bezet (onboard LED én
 // US_REAR_TRIG). De achterste ultrasoon wint - de onboard LED op GPIO2 licht

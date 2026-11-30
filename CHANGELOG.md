@@ -13,6 +13,16 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 - Protocol: **node-id** (`id`) in de begroeting en de telemetrie, plus adressering
   van commando's (`{"id":N}` richt zich tot node N; `0` of weglaten = broadcast) —
   voorbereiding op een rover-zwerm.
+- Firmware (#34): **batterij-feed-forward op PWM**. `duty_ff = (setpoint /
+  MAX_SPEED_MM_S) * MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat)`; nieuwe constante
+  `BAT_NOMINAL` (7,4 V); de PID corrigeert alleen de restfout; totale duty
+  begrensd op ±MOTOR_MAX_DUTY; geen feed-forward bij ongeldige accuspanning.
+  Pure logica in `control_logic.h`, native getest.
+- Simulatie (#34): **spannings-bewuste simulator** (`snelheid ∝ duty × v_bat`);
+  gesimuleerde accuspanning `sim_v_bat` (default `BAT_NOMINAL`, `{"sim_v_bat":X}`);
+  `SIM_MAX_MM_S = MAX_SPEED_MM_S`; in simulatie gebruikt de feed-forward
+  `sim_v_bat`. Bewijst vóór de accu dat een dalende `v_bat` de snelheid gelijk
+  laat blijven.
 
 ## [0.1.0] - 2026-11-29
 

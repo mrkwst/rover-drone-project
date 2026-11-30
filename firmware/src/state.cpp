@@ -79,3 +79,4 @@ float    test_ramp_target   = 0.0f;
 bool sim_enabled = false;
 float sim_v_L = 0, sim_v_R = 0;      // gesimuleerde snelheid (mm/s)
 long  sim_delta_L = 0, sim_delta_R = 0;
+float sim_v_bat = BAT_NOMINAL;       // gesimuleerde accuspanning (V, issue #34)

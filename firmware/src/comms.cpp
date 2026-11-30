@@ -109,6 +109,18 @@ void handle_ws_command(const char* json_str) {
     }
   }
 
+  // ---- Gesimuleerde accuspanning (issue #34) ----
+  // {"sim_v_bat":X}. Spannings-bewuste sim + feed-forward; X in V, > 0.
+  // Daarmee kun je een dalende accu nadoen vóór de accu er fysiek is:
+  // de feed-forward houdt de gesimuleerde snelheid gelijk.
+  if (doc["sim_v_bat"].is<float>() || doc["sim_v_bat"].is<int>()) {
+    float v = doc["sim_v_bat"].as<float>();
+    if (v > 0.0f) {
+      sim_v_bat = v;
+      Serial.printf("SIMULATIE: v_bat=%.2f V\n", sim_v_bat);
+    }
+  }
+
   // ---- Test-modi voor het tunen (issue #15) ----
   // {"ramp":1} of {"step":200}. Zie docs/pid_tuning.md.
   // Let op: ArduinoJson converteert 1 NIET automatisch naar bool. Daarom

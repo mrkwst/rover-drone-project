@@ -97,9 +97,15 @@ void pid_clear_integral(PID &pid, double &out) {
 
 // Pas PID output toe op motoren
 void apply_pid_output() {
-  // Ruwe PID-uitgave (al begrensd op +/-MOTOR_MAX_DUTY via SetOutputLimits).
-  int out_L = (int)pid_output_L;
-  int out_R = (int)pid_output_R;
+  // Batterij-feed-forward op PWM (issue #34): snelheid ∝ duty × v_bat.
+  //   duty_ff = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat)
+  // De PID (pid_output_*) corrigeert alleen de restfout; totaal begrensd op
+  // ±MOTOR_MAX_DUTY. v_bat: echte accuspanning, of sim_v_bat in simulatie.
+  // Onderdeel van de motorsturing: dit is de expliciet gevraagde wijziging (#34).
+  float v_bat = sim_enabled ? sim_v_bat : sensors.bat_voltage;
+
+  int out_L = duty_with_feedforward((float)pid_output_L, (float)pid_setpoint_L, v_bat, MOTOR_MAX_DUTY);
+  int out_R = duty_with_feedforward((float)pid_output_R, (float)pid_setpoint_R, v_bat, MOTOR_MAX_DUTY);
 
   // Richtingbewuste rem ook HIER toepassen (issue #26). De clamp op het setpoint
   // in motor_drive_pid() is niet genoeg, want de integraal kan bij setpoint 0

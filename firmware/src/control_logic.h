@@ -90,6 +90,47 @@ inline float compute_line_pos(const int raw[4], int threshold) {
   return (float)weighted_sum / (float)total / 100.0f;
 }
 
+// ==================== BATTERIJ FEED-FORWARD op PWM (issue #34) =============
+// Snelheid ∝ duty × accuspanning. Bij een volle accu (8,4 V) is dezelfde duty
+// ~21% sneller dan bij een lege (6,6 V); zonder compensatie moet de
+// PID-integraal dat volledig opvangen (traag, windup-gevoelig).
+//
+// Feed-forward term:
+//   duty_ff = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat)
+//
+// v_bat onbekend/ongeldig (<= 0 of NaN) -> GEEN feed-forward: val terug op
+// PID-only (de accu-noodstop in safety.cpp blijft de veiligheid verzorgen).
+// setpoint 0 -> duty_ff 0. De totale duty wordt begrensd op ±motor_max_duty
+// (motor_set_pwm klemt nogmaals).
+inline float battery_feedforward_duty(float setpoint_mm_s, float v_bat) {
+  if (!(v_bat > 0.0f)) return 0.0f;             // geen geldige meting -> geen FF
+  float duty_ff = (setpoint_mm_s / MAX_SPEED_MM_S) * (float)MOTOR_MAX_DUTY *
+                  (BAT_NOMINAL / v_bat);
+  if (duty_ff != duty_ff) return 0.0f;          // NaN-guard
+  return duty_ff;
+}
+
+// Totale PWM-duty = PID-restfout + feed-forward, begrensd op ±motor_max_duty.
+inline int duty_with_feedforward(float pid_out, float setpoint_mm_s, float v_bat,
+                                 int motor_max_duty) {
+  float total = pid_out + battery_feedforward_duty(setpoint_mm_s, v_bat);
+  if (total != total) return 0;                 // NaN-guard
+  if (total >  (float)motor_max_duty) return  motor_max_duty;
+  if (total < -(float)motor_max_duty) return -motor_max_duty;
+  return (int)total;                            // trunceren zoals (int)pid_out
+}
+
+// ==================== SPANNINGS-BEWUSTE SIMULATOR (issue #23 + #34) =========
+// Motormodel: snelheid ∝ toegepaste duty × accuspanning (fysiek kloppend).
+// Calibratie: bij volle duty EN v_bat == bat_nominal -> sim_max_at_nominal_mm_s.
+inline float sim_target_speed_mm_s(float applied_duty, float motor_max_duty,
+                                   float v_bat, float sim_max_at_nominal_mm_s,
+                                   float bat_nominal) {
+  if (motor_max_duty <= 0.0f || bat_nominal <= 0.0f) return 0.0f;
+  return (applied_duty / motor_max_duty) * sim_max_at_nominal_mm_s *
+         (v_bat / bat_nominal);
+}
+
 // ==================== RAMP-TEST (issue #15) =================================
 // Lineair oplopend setpoint; stopt op `target_mm_s`.
 inline float ramp_setpoint(float elapsed_s, float rate_mm_s_per_s, float target_mm_s) {

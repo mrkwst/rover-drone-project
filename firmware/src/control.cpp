@@ -54,16 +54,29 @@ void update_test_ramp() {
 // In de telemetrie verschijnt "sim":true zodat je het nooit vergeet.
 // (sim_enabled / sim_v_* / sim_delta_* staan in state.cpp / state.h - #32.)
 
-#define SIM_MAX_MM_S  500.0f         // snelheid bij volle duty (~70% van 8,4 V)
+// Snelheid bij volle duty + BAT_NOMINAL. = MAX_SPEED_MM_S (issue #34): de
+// feed-forward rekent op MAX_SPEED-scaling, en een volle duty hoort dan tot
+// MAX_SPEED te leiden -> schaal klopt met de feed-forward, PID hoeft minder.
+#define SIM_MAX_MM_S  MAX_SPEED_MM_S
 #define SIM_TAU_L     0.40f          // tijdconstante links (s)
 #define SIM_TAU_R     0.55f          // rechts trager - zoals echte motoren verschillen
 
-// Model: de snelheid volgt de PID-uitgave met een eerste-orde respons (traagheid).
-// We nemen pid_output en NIET motor.pwm: op de bank is er geen accu, dus de
-// accu-noodstop zet de motoren uit - maar de regelaar hoort wel te rekenen.
+// Model: de snelheid volgt de TOEGEPASTE duty (PID + batterij-feed-forward,
+// zie apply_pid_output) met een eerste-orde respons (traagheid), EN is
+// spannings-bewust (issue #34): snelheid ∝ duty × v_bat. Fysiek kloppend:
+// een lagere accuspanning geeft minder snelheid, tenzij de feed-forward de
+// duty omhoog bijstelt - precies wat dit laat zien vóór de accu er is.
+//
+// We rekenen met pid_output + feed-forward en NIET motor.pwm: op de bank is er
+// geen accu, dus de accu-noodstop zet de motoren uit - maar de regelaar hoort
+// wel te rekenen. In simulatie is v_bat = sim_v_bat (issue #34-knop).
 void update_sim_motor(float dt) {
-  float tgt_L = ((float)pid_output_L / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
-  float tgt_R = ((float)pid_output_R / MOTOR_MAX_DUTY) * SIM_MAX_MM_S;
+  // zelfde totale duty als apply_pid_output() toepast (issue #34)
+  int duty_L = duty_with_feedforward((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY);
+  int duty_R = duty_with_feedforward((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY);
+
+  float tgt_L = sim_target_speed_mm_s(duty_L, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
+  float tgt_R = sim_target_speed_mm_s(duty_R, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
   sim_v_L += (tgt_L - sim_v_L) * (dt / SIM_TAU_L);
   sim_v_R += (tgt_R - sim_v_R) * (dt / SIM_TAU_R);
   sim_delta_L = lroundf(sim_v_L * TICKS_PER_MM * dt);
