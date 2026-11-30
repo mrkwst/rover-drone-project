@@ -32,6 +32,7 @@ import asyncio
 import json
 import math
 import time
+from collections import deque
 
 # ==================== CONSTANTEN (uit pinout.h / control_logic.h) ====================
 TICKS_PER_WHEEL_REV = 12 * 2 * 120          # ENCODER_PPR * EDGES * GEAR_RATIO
@@ -58,13 +59,40 @@ SIM_TAU_L = 0.40
 SIM_TAU_R = 0.55
 BAT_NOMINAL = 7.4                       # pinout.h BAT_NOMINAL (V)
 
-TELEMETRY_HZ = 50
-TELEMETRY_DT = 1.0 / TELEMETRY_HZ
+# ---------- telemetrie (issue #30, pariteit met firmware) ----------
+# Telemetrie-schema-versie `"v":1` in elk frame.
+TELEMETRY_SCHEMA_VERSION = 1
+# Instelbare rate `{"tlm":N}` (Hz), default 50, begrensd.
+TELEMETRY_RATE_HZ = 50
+TELEMETRY_RATE_MIN_HZ = 1.0
+TELEMETRY_RATE_MAX_HZ = 100.0
+TELEMETRY_HZ = TELEMETRY_RATE_HZ          # achterwaarts compatibel
+TELEMETRY_DT = 1.0 / TELEMETRY_RATE_HZ
+# Ringbuffer: laatste ~2 s telemetrie + harde capacity; replay bij herverbinden.
+TLM_BUFFER_FRAMES = 200
+TLM_BUFFER_WINDOW_MS = 2000
 
 # Nagebootste firmwareversie (issue #36) - verschijnt als "fw" in de berichten.
 SIM_FW_VERSION = "0.1.0"
 # Nagebootste node-id (zwerm-voorbereiding) - verschijnt als "id".
 SIM_NODE_ID = 1
+
+
+def tlm_rate_clamp(hz, fallback=float(TELEMETRY_RATE_HZ)):
+    """Begrens een gevraagde rate (Hz); ongeldig/NaN -> default; buiten bereik -> klem.
+
+    Spiegelt tlm_rate_clamp in firmware/src/control_logic.h. bool is geen rate.
+    """
+    if isinstance(hz, bool) or not isinstance(hz, (int, float)):
+        return fallback
+    hz = float(hz)
+    if hz != hz:                                  # NaN
+        return fallback
+    if hz < TELEMETRY_RATE_MIN_HZ:
+        return TELEMETRY_RATE_MIN_HZ
+    if hz > TELEMETRY_RATE_MAX_HZ:
+        return TELEMETRY_RATE_MAX_HZ
+    return hz
 
 
 # ==================== PURE HELPERS (spiegelen de firmware) ====================
@@ -201,6 +229,13 @@ class RoverSim:
         self.test_ramp_start_ms = 0
         self.test_ramp_target = 0.0
 
+        # ---- telemetrie (issue #30) ----
+        self.tlm_rate_hz = float(TELEMETRY_RATE_HZ)   # `{"tlm":N}` Hz, default 50
+        self.seq = 0                                  # monoton seq per frame
+        self.last_sent_seq = 0                        # hoogste seq verstuurd
+        self.buffer = deque(maxlen=TLM_BUFFER_FRAMES)  # (seq, t_ms, json)
+        self.websockets = set()                        # verbonden clients
+
     # ---------- tijd ----------
     def _now_ms(self) -> int:
         return int((time.monotonic() - self._t0) * 1000)
@@ -213,6 +248,15 @@ class RoverSim:
         # Adressering: {"id":N} voor node N; 0 of afwezig = broadcast.
         tid = d.get("id")
         if isinstance(tid, int) and not isinstance(tid, bool) and tid not in (0, SIM_NODE_ID):
+            return
+
+        # Telemetrie-rate (issue #30): `{"tlm":N}` Hz (default 50). Puur
+        # controlebericht: rijtoestand + motortimeout ongemoeid laten.
+        if "tlm" in d:
+            v = d.get("tlm")
+            # numeriek, niet bool, niet NaN -> klem; ongeldig -> ongewijzigd
+            if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
+                self.tlm_rate_hz = tlm_rate_clamp(v)
             return
 
         # Hartslag: houdt de verbinding levend, maar ververst BEWUST NIET de
@@ -379,6 +423,36 @@ class RoverSim:
         elif self.rear_cm > US_RELEASE_CM and self.obst_rear:
             self.obst_rear = False
 
+    # ---------- telemetrie-rate + ringbuffer (issue #30) ----------
+    @property
+    def telemetry_dt(self) -> float:
+        return 1.0 / self.tlm_rate_hz
+
+    def _emit_frame(self, mark_sent: bool) -> str:
+        """Bouw een telemetrie-frame, buffer het (~2 s), geef JSON terug.
+
+        mark_sent=True -> verstuurd naar minstens één client: last_sent_seq
+        schuift op; anders blijft het frame als 'gemist' voor replay staan.
+        """
+        tel = self.telemetry()
+        self.seq += 1
+        t_ms = int(tel["t"])
+        payload = json.dumps(tel)
+        self.buffer.append((self.seq, t_ms, payload))
+        # tijdsvenster (~2 s) + capacity (deque maxlen knipt hard af)
+        newest = t_ms
+        while self.buffer and (newest - self.buffer[0][1]) > TLM_BUFFER_WINDOW_MS:
+            self.buffer.popleft()
+        if mark_sent:
+            self.last_sent_seq = self.seq
+        return payload
+
+    def replay_missed(self, since_seq=None) -> list:
+        """Gemiste frames (seq > since_seq / last_sent_seq), in volgorde, JSON."""
+        if since_seq is None:
+            since_seq = self.last_sent_seq
+        return [payload for (seq, _t, payload) in self.buffer if seq > since_seq]
+
     # ---------- berichten ----------
     def hello(self) -> dict:
         return {"hello": 1, "estop": self.estop, "sim": self.sim,
@@ -387,6 +461,7 @@ class RoverSim:
     def telemetry(self) -> dict:
         bat = 7.8
         tel = {
+            "v": TELEMETRY_SCHEMA_VERSION,   # telemetrie-schema-versie (#30)
             "t": self._now_ms(),
             "up": self._now_ms() // 1000,
             "cl": self.clients,
@@ -423,23 +498,25 @@ class RoverSim:
 # ==================== SERVER ====================
 def make_handler(sim: RoverSim):
     async def handler(websocket, path=None):        # path: legacy-API, ongebruikt
-        sim.clients += 1
-        sender = None
+        # 1) begroeting, 2) replay gemiste frames (#30), 3) meedoen met broadcast.
+        await websocket.send(json.dumps(sim.hello()))
+        missed = sim.replay_missed()                # ringbuffer: seq > last_sent_seq
+        for frame_json in missed:
+            await websocket.send(frame_json)
+        sim.last_sent_seq = sim.seq
+        sim.websockets.add(websocket)
+        sim.clients = len(sim.websockets)
         try:
-            await websocket.send(json.dumps(sim.hello()))
-            sender = asyncio.create_task(_telemetry_loop(websocket, sim))
-            try:
-                async for message in websocket:
-                    try:
-                        sim.handle_command(json.loads(message))
-                    except (ValueError, TypeError):
-                        continue
-            except Exception:                        # noqa: BLE001 - client weg
-                pass
+            async for message in websocket:
+                try:
+                    sim.handle_command(json.loads(message))
+                except (ValueError, TypeError):
+                    continue
+        except Exception:                            # noqa: BLE001 - client weg
+            pass
         finally:
-            if sender:
-                sender.cancel()
-            sim.clients = max(0, sim.clients - 1)
+            sim.websockets.discard(websocket)
+            sim.clients = len(sim.websockets)
             if sim.clients == 0:
                 # Laatste client weg -> motoren uit + noodstop (net als de rover)
                 sim.estop = True
@@ -447,24 +524,35 @@ def make_handler(sim: RoverSim):
     return handler
 
 
-async def _telemetry_loop(websocket, sim: RoverSim):
+async def _broadcaster(sim: RoverSim):
+    """Eén globale lus: advance + buffer + fan-out naar alle clients (#30).
+
+    Frames worden gegenereerd ook zonder verbonden client (en in de ringbuffer
+    bewaard); alleen versturen slaan we over; mark_sent alleen bij clients.
+    """
     last = time.monotonic()
     while True:
         now = time.monotonic()
         dt = now - last
         last = now
         sim.advance(dt)
-        try:
-            await websocket.send(json.dumps(sim.telemetry()))
-        except Exception:                            # noqa: BLE001 - verbinding weg
-            return
-        await asyncio.sleep(max(0.0, TELEMETRY_DT - (time.monotonic() - now)))
+        connected = list(sim.websockets)
+        payload = sim._emit_frame(mark_sent=bool(connected))
+        for ws in connected:
+            try:
+                await ws.send(payload)
+            except Exception:                        # noqa: BLE001 - verbinding weg
+                sim.websockets.discard(ws)
+        sim.clients = len(sim.websockets)
+        await asyncio.sleep(max(0.0, sim.telemetry_dt - (time.monotonic() - now)))
 
 
 async def serve(host: str, port: int, sim: RoverSim):
     import websockets
     handler = make_handler(sim)
-    return await websockets.serve(handler, host, port)
+    server = await websockets.serve(handler, host, port)
+    sim._broadcaster_task = asyncio.create_task(_broadcaster(sim))
+    return server
 
 
 async def _amain(args):

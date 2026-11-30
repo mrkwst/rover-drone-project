@@ -17,6 +17,12 @@
 
 #include "pinout.h"   // MOTOR_MAX_DUTY, MAX_SPEED_MM_S, MAX_TURN_MM_S, TICKS_PER_MM
 
+#include <cstdint>
+#include <cstddef>
+#include <string>
+#include <deque>
+#include <vector>
+
 // ==================== RICHTINGBEWUSTE OBSTAKEL-REM (issue #17 / #26) ========
 // Alleen de richting waarin het obstakel zit wordt geblokkeerd; wegrijden of
 // wegdraaien blijft dus altijd mogelijk. `enabled` = de obstakel-rem staat aan
@@ -147,5 +153,93 @@ inline float ramp_setpoint(float elapsed_s, float rate_mm_s_per_s, float target_
   if (sp >= target_mm_s) return target_mm_s;
   return sp;
 }
+
+
+// ============================================================================
+// TELEMETRIE (issue #30): schema-versie `"v":1`, instelbare rate `{"tlm":N}`,
+// en een kleine ringbuffer met de laatste ~2 s telemetrie + replay.
+// Pure logica; firmware (comms.cpp) + native tests (`pio test -e native`).
+// ============================================================================
+
+
+// ==================== SCHEMA-VERSIE ====================
+// `"v":1` in elk telemetrie-frame; ground station kan het schema kiezen.
+#define TELEMETRY_SCHEMA_VERSION 1
+
+// ==================== INSTELBARE RATE ====================
+// `{"tlm":N}` = telemetrie-frequentie in Hz. Default TELEMETRY_RATE_HZ (50).
+#define TELEMETRY_RATE_MIN_HZ 1.0f
+#define TELEMETRY_RATE_MAX_HZ 100.0f
+
+// ==================== RINGBUFFER-OMVANG ====================
+// Laatste ~2 s telemetrie bewaren (TLM_BUFFER_WINDOW_MS) + harde capacity.
+#define TLM_BUFFER_FRAMES   200     // ~2 s @100Hz; ~4 s @50Hz (tijd knipt bij)
+#define TLM_BUFFER_WINDOW_MS 2000   // ~2 s telemetrie bewaren voor replay
+
+// Begrens een gevraagde rate; NaN/invalid -> default; buiten bereik -> klem.
+inline float tlm_rate_clamp(float hz, float fallback = (float)TELEMETRY_RATE_HZ) {
+  if (!(hz == hz)) return fallback;                 // NaN -> default
+  if (hz < TELEMETRY_RATE_MIN_HZ) return TELEMETRY_RATE_MIN_HZ;
+  if (hz > TELEMETRY_RATE_MAX_HZ) return TELEMETRY_RATE_MAX_HZ;
+  return hz;
+}
+
+// Verzendperiode in ms voor een (geklemde) rate; nooit 0 ms.
+inline uint32_t tlm_period_ms(float hz) {
+  float rate = tlm_rate_clamp(hz);
+  uint32_t period = (uint32_t)(1000.0f / rate + 0.5f);
+  return period < 1 ? 1 : period;
+}
+
+// ==================== TELEMETRY RINGBUFFER ====================
+struct TelemetryFrame {
+  uint32_t seq;     // monotone volgnummer (1,2,3,...)
+  uint32_t t_ms;    // frame-tijd in ms (millis() op de rover)
+  std::string json; // geserialiseerde telemetrie
+};
+
+class TelemetryRingBuffer {
+ public:
+  explicit TelemetryRingBuffer(size_t capacity = TLM_BUFFER_FRAMES,
+                               uint32_t window_ms = TLM_BUFFER_WINDOW_MS)
+      : capacity_(capacity == 0 ? 1 : capacity), window_ms_(window_ms) {}
+
+  // Voeg een frame toe; kent een nieuwe `seq` toe en geeft die terug.
+  uint32_t push(uint32_t t_ms, const std::string& json) {
+    uint32_t seq = ++last_seq_;
+    frames_.push_back(TelemetryFrame{seq, t_ms, json});
+    evict(t_ms);
+    return seq;
+  }
+
+  // Alle frames met seq > since_seq, in volgorde (voor replay bij herverbinden).
+  std::vector<TelemetryFrame> since(uint32_t since_seq) const {
+    std::vector<TelemetryFrame> out;
+    for (const TelemetryFrame& f : frames_) {
+      if (f.seq > since_seq) out.push_back(f);
+    }
+    return out;
+  }
+
+  size_t size() const { return frames_.size(); }
+  uint32_t last_seq() const { return last_seq_; }
+  bool empty() const { return frames_.empty(); }
+
+ private:
+  void evict(uint32_t newest_ms) {
+    while (frames_.size() > capacity_) frames_.pop_front();
+    // Tijdvenster t.o.v. het nieuwste frame; (int32_t) handelt millis()-wrap af.
+    while (!frames_.empty() &&
+           (int32_t)(newest_ms - frames_.front().t_ms) > (int32_t)window_ms_) {
+      frames_.pop_front();
+    }
+  }
+
+  size_t capacity_;
+  uint32_t window_ms_;
+  uint32_t last_seq_ = 0;
+  std::deque<TelemetryFrame> frames_;
+};
+
 
 #endif // CONTROL_LOGIC_H

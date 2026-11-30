@@ -40,8 +40,10 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
 
 ## Interfaces en datamodel
 - **Protocol:** WebSocket JSON. Bij verbinden eerst een **begroeting** (`hello`),
-  daarna telemetrie op ~50 Hz en commando's (10-50 Hz). Adressering via `id`
-  (0 = broadcast).
+  daarna telemetrie op ~50 Hz (instelbaar `{"tlm":N}` Hz, default 50, #30) en
+  commando's (10-50 Hz). Adressering via `id` (0 = broadcast). Elk
+  telemetrie-frame heeft schema-versie `"v":1`; een ringbuffer (~2 s) speelt
+  gemiste frames bij bij herverbinden.
 - **Referenties (niet dupliceren):** protocol + velden staan in
   [`pinout_reference.md`](pinout_reference.md) (regel "WEBSOCKET PROTOCOL") en de
   bron `firmware/src/comms.cpp`.

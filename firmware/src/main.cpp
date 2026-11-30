@@ -9,7 +9,10 @@
  * 
  * Protocol (JSON over WebSocket):
  * Pi -> ESP32 (10-50Hz): {"T":100,"S":0,"M":0}
- * ESP32 -> Pi (50-100Hz): {"t":12345,"dF":45,"dR":120,"bat":11.3,"imu":{"r":1,"p":-2},"enc":{"L":450,"R":448}}
+ * Pi -> ESP32 telemetrie-rate: {"tlm":N} (Hz, default 50, #30)
+ * ESP32 -> Pi (50Hz, instelbaar): {"v":1,"t":12345,"dF":45,"dR":120,"bat":11.3,
+ *     "imu":{"r":1,"p":-2},"enc":{"L":450,"R":448}}
+ * Telemetrie-schema-versie "v":1 (#30); ringbuffer ~2s + replay bij herverbinden.
  */
 
 #include <Arduino.h>
@@ -342,8 +345,8 @@ void loop() {
     }
   }
 
-  // Telemetrie sturen (50Hz = elke 20ms)
-  if (millis() - last_telemetry_ms >= 20) {
+  // Telemetrie sturen; rate instelbaar met {"tlm":N} (Hz, default 50, #30)
+  if (millis() - last_telemetry_ms >= telemetry_period_ms()) {
     last_telemetry_ms = millis();
     send_telemetry();
   }

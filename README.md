@@ -268,16 +268,21 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `M` mode: **0**=manual (open-loop), **1**=auto (PID), **2**=noodstop wissen
 - `E:true` = noodstop wissen (alternatief voor `M:2`)
 - `hb:1` = hartslag (houdt de verbinding levend, ververst **niet** de motortimeout)
+- `tlm:N` = telemetrie-rate in Hz (default **50**, bereik 1..100; puur controle,
+  raakt rijtoestand/motortimeout niet, issue #30)
 - `ramp:1` / `step:N` = PID-test · `sim:0|1` = simulatie · `obst:0|1` = obstakel-rem
 - `id:N` = adressering (alleen node N; **0 of weglaten = broadcast**) — zwerm-voorbereiding
 
-**Rover → Pi (50 Hz):**
+**Rover → Pi (50 Hz, instelbaar met `tlm`):**
+> Ringbuffer ~2 s + replay bij herverbinden: een WiFi-dip van ~1 s laat geen gat in de CSV (issue #30).
+
 ```json
-{"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,"dF":45,"dR":120,"bat":11.3,
+{"v":1,"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,"dF":45,"dR":120,"bat":11.3,
  "imu":{"r":1,"p":-2,"y":0},"enc":{"L":450,"R":448},
  "spd":{"L":450,"R":448,"setL":450,"setR":450,"pwmL":0,"pwmR":0,"outL":500,"outR":500},
  "line":0.0,"mode":1,"estop":false,"sim":false,"obst":{"F":false,"R":false,"on":true}}
 ```
+- `v` telemetrie-schema-versie (huidig `1`, issue #30)
 - `up` uptime (s) · `cl` aantal verbonden clients · `fw` firmwareversie · `id` node-id
 - `dF`/`dR` afstand voor/achter (cm) · `bat` accuspanning (V)
 - `imu` roll/pitch/yaw (graden) · `enc` encoder-tellers

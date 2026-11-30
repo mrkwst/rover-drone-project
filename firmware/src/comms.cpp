@@ -6,7 +6,34 @@
 #include "motor.h"
 #include "control.h"
 #include "comms.h"
+#include "control_logic.h"
 #include "version.h"
+#include <mutex>
+
+// ==================== TELEMETRIE-RATE + RINGBUFFER (issue #30) ====================
+// Telemetrie-schema-versie `"v":1`, instelbare rate `{"tlm":N}` (Hz, default 50)
+// en een kleine ringbuffer met de laatste ~2 s telemetrie. Bij herverbinden
+// spelen we frames met `seq` > laatst-verstuurde bij, zodat een WiFi-dip geen
+// gat laat in de CSV. Pure logica in control_logic.h; hier alleen de staat.
+static float tlm_rate_hz = TELEMETRY_RATE_HZ;     // default 50 Hz
+static TelemetryRingBuffer tlm_buffer;            // laatste ~2 s telemetrie
+static uint32_t tlm_last_sent_seq = 0;            // hoogste seq verstuurd naar een client
+static std::mutex tlm_mtx;                        // Core1-loop <-> WS-event-callback
+
+// Verzendperiode in ms voor de huidige (geklemde) rate; gebruikt door main.cpp.
+uint32_t telemetry_period_ms() {
+  return tlm_period_ms(tlm_rate_hz);
+}
+
+// Zet de telemetrie-rate (Hz); ongeldig/NaN -> ongewijzigd, buiten bereik -> geklemd.
+static void set_telemetry_rate_hz(float hz) {
+  if (!(hz == hz)) return;                        // NaN -> negeren
+  float clamped = tlm_rate_clamp(hz);
+  if (clamped != tlm_rate_hz) {
+    tlm_rate_hz = clamped;
+    Serial.printf("TELEMETRIE-RATE: %.1f Hz\n", (double)tlm_rate_hz);
+  }
+}
 
 // ==================== WEBSOCKET HANDLERS ====================
 void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client, 
@@ -30,6 +57,24 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
         String out;
         serializeJson(hello, out);
         client->text(out);
+      }
+      // ---- Replay gemiste frames bij herverbinden (issue #30) ----
+      // Ringbuffer bevat de laatste ~2 s telemetrie; stuur wat deze client
+      // (nog) niet kreeg (seq > laatst-verstuurde), in volgorde, NA de begroeting.
+      {
+        std::vector<TelemetryFrame> missed;
+        {
+          std::lock_guard<std::mutex> lock(tlm_mtx);
+          missed = tlm_buffer.since(tlm_last_sent_seq);
+          if (!missed.empty()) tlm_last_sent_seq = tlm_buffer.last_seq();
+        }
+        for (const TelemetryFrame& f : missed) {
+          client->text(f.json.c_str(), f.json.size());
+        }
+        if (!missed.empty()) {
+          Serial.printf("REPLAY: %u gemiste telemetrie-frames bij client #%lu\n",
+                        (unsigned)missed.size(), client->id());
+        }
       }
       break;
     case WS_EVT_DISCONNECT:
@@ -69,6 +114,15 @@ void handle_ws_command(const char* json_str) {
     if (target != 0 && target != NODE_ID) return;   // niet voor deze node
   }
   
+  // ---- Telemetrie-rate (issue #30): {"tlm":N} in Hz (default 50) ----
+  // Puur controlebericht: rijtoestand + motortimeout ongemoeid laten.
+  // VÓÓR het rijcommando lezen, anders zou een kale `{"tlm":N}` de
+  // rijtoestand resetten. ArduinoJson `is<int>/is<float>` sluiten bool uit.
+  if (doc["tlm"].is<int>() || doc["tlm"].is<float>()) {
+    set_telemetry_rate_hz(doc["tlm"].as<float>());
+    return;
+  }
+
   // Protocol: {"T":throttle,"S":steer,"M":mode,"E":estop_clear}
   // M: 0=manual, 1=auto (PID), 2=clear emergency stop
   cmd.throttle = doc["T"] | 0;
@@ -176,9 +230,11 @@ void handle_ws_command(const char* json_str) {
 
 // ==================== TELEMETRY ====================
 void send_telemetry() {
-  if (ws.count() == 0) return;      // niemand verbonden -> niet serialiseren
+  // issue #30: frames worden ook zonder verbonden client gegenereerd en in de
+  // ringbuffer bewaard; alleen VERSTUREN slaan we over als er niemand luistert.
   
   JsonDocument doc;
+  doc["v"] = TELEMETRY_SCHEMA_VERSION;  // telemetrie-schema-versie ("v":1, #30)
   doc["t"] = millis();
   doc["up"] = millis() / 1000;      // uptime in s (#20)
   doc["cl"] = ws.count();           // aantal verbonden clients (#20)
@@ -218,6 +274,25 @@ void send_telemetry() {
   
   String out;
   serializeJson(doc, out);
-  ws.textAll(out);
+
+  // issue #30: ALTIJD in de ringbuffer (laatste ~2 s), ook zonder client;
+  // versturen alleen als er iemand verbonden is. Replay bij herverbinden.
+  uint32_t now_ms = millis();
+  uint32_t seq;
+  bool any_client;
+  {
+    std::lock_guard<std::mutex> lock(tlm_mtx);
+    seq = tlm_buffer.push(now_ms, out.c_str());
+    any_client = (ws.count() > 0);
+  }
+  if (any_client) {
+    // Alleen als het niet meteen weggegooid is markeren we het als verstuurd;
+    // anders kan herverbinden het frame alsnog laten bijspelen (geen gat).
+    AsyncWebSocket::SendStatus st = ws.textAll(out);
+    if (st != AsyncWebSocket::DISCARDED) {
+      std::lock_guard<std::mutex> lock(tlm_mtx);
+      if (seq > tlm_last_sent_seq) tlm_last_sent_seq = seq;
+    }
+  }
 }
 

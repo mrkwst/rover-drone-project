@@ -57,6 +57,15 @@ def make_command(throttle: int = 0, steer: int = 0, mode: int = 0,
         payload["step"] = int(step)
     return json.dumps(payload)
 
+def make_tlm_command(rate_hz: int) -> str:
+    """Pure telemetrie-rate-commando: `{"tlm":N}` (Hz, default 50, issue #30).
+
+    Bewust een APARTE boodschap zonder T/S/M, zodat een rate-wijziging het
+    lopende rijcommando niet reset en niet de motortimeout in leven houdt.
+    De rover klemt het bereik; ongeldig wordt genegeerd.
+    """
+    return json.dumps({"tlm": int(rate_hz)})
+
 def parse_telemetry(json_str: str) -> dict:
     """Parse telemetrie JSON van rover"""
     try:
@@ -155,8 +164,9 @@ async def telemetry_listener(ws, stop_event: asyncio.Event):
                 line = data.get('line', 0.0)
                 mode = data.get('mode', 0)
                 estop = data.get('estop', False)
+                v = data.get('v', '?')     # telemetrie-schema-versie (issue #30)
                 
-                print(f"\r📊 t={t}ms | dF={dF}cm dR={dR}cm | "
+                print(f"\r📊 v={v} t={t}ms | dF={dF}cm dR={dR}cm | "
                       f"bat={bat}V | roll={imu.get('r',0)}° pitch={imu.get('p',0)}° "
                       f"| enc L={enc.get('L',0)} R={enc.get('R',0)} | "
                       f"line={line:.2f} | mode={mode} {'🛑 ESTOP' if estop else ''}", 
@@ -377,6 +387,8 @@ async def main():
                         help="Duur van de PID-test in seconden (default: 8)")
     parser.add_argument("--csv", metavar="FILE",
                         help="Schrijf de PID-test weg als CSV (voor #19)")
+    parser.add_argument("--tlm", type=int, metavar="HZ",
+                        help='Telemetrie-rate in Hz (`{"tlm":N}`, default 50, issue #30)')
     args = parser.parse_args()
     
     ws_url = f"ws://{args.ip}:{args.port}{WS_PATH}"
@@ -407,6 +419,10 @@ async def main():
                             print(f"📥 eerste bericht: {first[:100]}...")
                     except asyncio.TimeoutError:
                         print("⚠️ geen eerste bericht ontvangen")
+
+                    if args.tlm is not None:
+                        await ws.send(make_tlm_command(args.tlm))   # issue #30
+                        print(f"telemetrie-rate -> {args.tlm} Hz")
 
                     await run_session(ws, args)
                 finally:

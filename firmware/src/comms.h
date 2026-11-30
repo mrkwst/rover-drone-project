@@ -11,4 +11,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
 void handle_ws_command(const char* json_str);
 void send_telemetry();
 
+// issue #30: verzendperiode in ms voor de instelbare telemetrie-rate `{"tlm":N}`.
+uint32_t telemetry_period_ms();
+
 #endif // COMMS_H

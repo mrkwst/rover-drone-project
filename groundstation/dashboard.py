@@ -68,6 +68,8 @@ class Store:
             d = json.loads(msg)
         except (ValueError, TypeError):
             return
+        if d.get("hello") or "t" not in d:   # begroeting is geen telemetrie (#30)
+            return
         s = d.get("spd") or {}
         with self.lock:
             self.t.append(d.get("t", 0) / 1000.0)
@@ -91,7 +93,8 @@ class Store:
                          "obstF": bool(ob.get("F", False)),
                          "obstR": bool(ob.get("R", False)),
                          "obstOn": bool(ob.get("on", True)),
-                         "t": d.get("t", 0)}
+                         "t": d.get("t", 0),
+                         "v": d.get("v", "?")}
             self.count += 1
 
     def snapshot(self):
@@ -170,6 +173,8 @@ class CsvWriter:
         try:
             d = json.loads(msg)
         except (ValueError, TypeError):
+            return
+        if d.get("hello") or "t" not in d:   # begroeting is geen telemetrie (#30)
             return
         s = d.get("spd") or {}
         self.w.writerow([round(d.get("t", 0) / 1000.0, 3)]

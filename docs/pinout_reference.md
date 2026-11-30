@@ -133,8 +133,8 @@ WEBSOCKET PROTOCOL
 Bij verbinden stuurt de rover EERST een begroeting:
   {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1}  up/fw/id
 
-Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
-{"T":100,"S":0,"M":0}             {"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,
+Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
+{"T":100,"S":0,"M":0}             {"v":1,"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,
   T: throttle -100..100             "dF":45,"dR":120,"bat":11.3,
   S: steer -100..100                "imu":{"r":1,"p":-2,"y":0},
   M: mode 0=man/1=auto/2=wis estop  "enc":{"L":450,"R":448},
@@ -143,8 +143,13 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
       verbinding levend, maar          "pwmL":0,"pwmR":0,
       ververst NIET de                 "outL":500,"outR":500},
       motortimeout)                 "line":0.0,"mode":0,"estop":false,
-  ramp:1   = PID-ramp test          "sim":false,
-  step:N   = PID-stap N mm/s        "obst":{"F":false,"R":false,"on":true}}
+  tlm:N = telemetrie-rate in Hz     "sim":false,
+      (default 50, bereik 1..100;   "obst":{"F":false,"R":false,"on":true}}
+      `{"tlm":10}`; puur controle,
+      rijtoestand + motortimeout
+      ongemoeid; issue #30)
+  ramp:1   = PID-ramp test
+  step:N   = PID-stap N mm/s
   sim:0|1  = simulatiemodus
   sim_v_bat:X = gesimuleerde accuspanning in V (> 0; default 7.4; issue #34).
       Alleen in simulatiemodus: spannings-bewuste sim + batterij-feed-forward
@@ -152,7 +157,17 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
       Zie docs/pid_tuning.md -> Gesimuleerde accuspanning.
   obst:0|1 = obstakel-rem aan/uit
 
+  v = telemetrie-schema-versie (huidig: 1; issue #30)
   cl = aantal verbonden clients (#20)
+
+TELEMETRIE (#30):
+  * elk frame heeft "v":1 (schema-versionbeheer)
+  * rate instelbaar `{"tlm":N}` (Hz, default 50, 1..100); "Rover -> Pi (50Hz)"
+    geldt bij default
+  * kleine ringbuffer op de ESP32 bewaart de laatste ~2 s telemetrie; bij
+    herverbinden speelt de rover gemiste frames in volgorde bij (na de
+    begroeting, vóór nieuwe live frames) -> een WiFi-dip van ~1 s laat geen
+    gat in de CSV
   pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop;
       inclusief feed-forward + obstakel-clamp)
   outL/R = wat de PID WIL doen (gebruik dit bij het tunen;

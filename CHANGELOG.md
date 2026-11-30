@@ -10,6 +10,15 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 ## [Unreleased]
 
 ### Toegevoegd
+- Telemetrie (#30): **schema-versie `"v":1`** in elk telemetrie-frame; de ground
+  station leest `v` uit. **Instelbare rate `{"tlm":N}`** (Hz, default 50,
+  bereik 1..100; puur controlebericht — rijtoestand + motortimeout ongemoeid;
+  nep-rover + `ws_test.py --tlm` pariteit). **Ringbuffer** op de ESP32 met de
+  laatste ~2 s telemetrie; bij herverbinden speelt de rover gemiste frames in
+  volgorde bij (na de begroeting) -> een WiFi-dip van ~1 s laat geen gat in de
+  CSV. Pure logica in `control_logic.h` (schema-versie, rate-klem, ringbuffer),
+  native getest; nep-rover `sim_rover.py` met protocol-pariteit. Ook: dashboard/
+  CSV filteren de begroeting (geen spurious rij).
 - Protocol: **node-id** (`id`) in de begroeting en de telemetrie, plus adressering
   van commando's (`{"id":N}` richt zich tot node N; `0` of weglaten = broadcast) —
   voorbereiding op een rover-zwerm.
