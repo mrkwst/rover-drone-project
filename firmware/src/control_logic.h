@@ -123,6 +123,15 @@ inline int duty_with_feedforward(float pid_out, float setpoint_mm_s, float v_bat
 // ==================== SPANNINGS-BEWUSTE SIMULATOR (issue #23 + #34) =========
 // Motormodel: snelheid ∝ toegepaste duty × accuspanning (fysiek kloppend).
 // Calibratie: bij volle duty EN v_bat == bat_nominal -> sim_max_at_nominal_mm_s.
+// Toegepaste duty voor het SIMULATIEMODEL: zelfde totaal als apply_pid_output,
+// maar 0 als de PID niet actief is (handmatige modus -> geen PID-uitgave en
+// geen verse setpoint; anders zou de feed-forward de simulator toch laten rijden).
+inline int sim_applied_duty(float pid_out, float setpoint_mm_s, float v_bat,
+                            int motor_max_duty, bool auto_mode) {
+  if (!auto_mode) return 0;
+  return duty_with_feedforward(pid_out, setpoint_mm_s, v_bat, motor_max_duty);
+}
+
 inline float sim_target_speed_mm_s(float applied_duty, float motor_max_duty,
                                    float v_bat, float sim_max_at_nominal_mm_s,
                                    float bat_nominal) {

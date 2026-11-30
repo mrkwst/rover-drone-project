@@ -129,6 +129,14 @@ void test_sim_speed_scales_with_voltage(void) {
   TEST_ASSERT_FLOAT_WITHIN(0.01f, at_nom * 0.9f, at_low);
 }
 
+void test_sim_applied_duty_zero_in_manual_mode(void) {
+  // handmatige modus -> geen PID-uitgave, geen (verse) setpoint, GEEN feed-forward
+  TEST_ASSERT_EQUAL_INT(0, sim_applied_duty(100.0f, MAX_SPEED_MM_S, BAT_NOMINAL, MOTOR_MAX_DUTY, false));
+  // AUTO -> zelfde als duty_with_feedforward
+  TEST_ASSERT_EQUAL_INT(duty_with_feedforward(100.0f, MAX_SPEED_MM_S, BAT_NOMINAL, MOTOR_MAX_DUTY),
+                        sim_applied_duty(100.0f, MAX_SPEED_MM_S, BAT_NOMINAL, MOTOR_MAX_DUTY, true));
+}
+
 void test_sim_nominal_full_duty_gives_sim_max(void) {
   float v = sim_target_speed_mm_s(MOTOR_MAX_DUTY, MOTOR_MAX_DUTY, BAT_NOMINAL, SIM_MAX_MM_S, BAT_NOMINAL);
   TEST_ASSERT_FLOAT_WITHIN(0.01f, SIM_MAX_MM_S, v);
@@ -280,6 +288,7 @@ int main(int argc, char **argv) {
 
   RUN_TEST(test_sim_speed_scales_with_applied_duty);
   RUN_TEST(test_sim_speed_scales_with_voltage);
+  RUN_TEST(test_sim_applied_duty_zero_in_manual_mode);
   RUN_TEST(test_sim_nominal_full_duty_gives_sim_max);
 
   RUN_TEST(test_ff_cancels_voltage_in_sim);

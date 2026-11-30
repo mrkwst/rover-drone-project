@@ -71,9 +71,10 @@ void update_test_ramp() {
 // geen accu, dus de accu-noodstop zet de motoren uit - maar de regelaar hoort
 // wel te rekenen. In simulatie is v_bat = sim_v_bat (issue #34-knop).
 void update_sim_motor(float dt) {
-  // zelfde totale duty als apply_pid_output() toepast (issue #34)
-  int duty_L = duty_with_feedforward((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY);
-  int duty_R = duty_with_feedforward((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY);
+  // zelfde totale duty als apply_pid_output() toepast (issue #34); in
+  // handmatige modus (cmd.mode!=1) is er geen PID-uitgave/verse setpoint.
+  int duty_L = sim_applied_duty((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
+  int duty_R = sim_applied_duty((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
 
   float tgt_L = sim_target_speed_mm_s(duty_L, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);
   float tgt_R = sim_target_speed_mm_s(duty_R, MOTOR_MAX_DUTY, sim_v_bat, SIM_MAX_MM_S, BAT_NOMINAL);

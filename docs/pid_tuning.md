@@ -16,13 +16,11 @@
 commando (T, S)  ──▶  setpoint mm/s  ──▶  PID (100 Hz)  ──▶  PWM  ──▶  motor
                             ▲                                  ▲        │
                             │                                  │        ▼
-                            │                        + duty_ff │   encoder (A + B)
-                            │                                  │        │
-                            │   feed-forward (issue #34)       │        ▼
-                            │   duty_ff = (setpoint / MAX_SPEED_MM_S) *  │
-                            │        MOTOR_MAX_DUTY * (BAT_NOMINAL / v_bat) │
-                            │                                  │        │
-                        telemetrie  ◀──────────────────────────┴────────┘
+                        telemetrie  ◀──────── encoder (A + B) ─┘        │
+                                                                        │
+PWM_tot = clamp( PID-uitgave + duty_ff , ±MOTOR_MAX_DUTY )  ────────────┘
+                 duty_ff = (setpoint / MAX_SPEED_MM_S) * MOTOR_MAX_DUTY
+                           * (BAT_NOMINAL / v_bat)          feed-forward (#34)
 ```
 
 De PID regelt **snelheid**, niet PWM. Daarom is de encoder-richting (#14) ook
