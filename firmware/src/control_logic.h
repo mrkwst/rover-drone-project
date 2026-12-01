@@ -721,5 +721,202 @@ inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor
   return replay_step_frames(copies, n, cursor, buffer.last_seq(), chunk_size, send);
 }
 
+// ==================== REPLAY-STALL-BELEID (#59) ============================
+// Een client waarvan de WS-wachtrij nooit leegloopt, gaf voorheen elke
+// pump-iteratie (1 kHz) opnieuw Retry: de replay kwam nooit klaar en de client
+// bleef voor altijd `replay_pending`. Na een reeks opeenvolgende Retry's ZONDER
+// vooruitgang geven we de replay expliciet op (skip) i.p.v. oneindig opnieuw te
+// proberen. Live telemetrie hervat pas als de wachtrij weer ruimte heeft.
+//
+// De limiet is een AANTAL pump-passes (geen tijd): de pump draait op ~1 kHz
+// (vTaskDelay(1) in de Core-1-loop), dus 2000 passes is MINIMAAL ~2 s. Onder
+// belasting duurt een pass langer en kan het venster groter zijn; de teller is
+// deterministisch en native testbaar, tijdgebaseerd zou een nep-klok vereisen.
+// Bewuste afweging: ~2 s zonder één geaccepteerd frame kan ook een WiFi-roam of
+// telefoon-doze zijn. We hebben dit als MINIMUM gedocumenteerd i.p.v. de limiet
+// te verhogen; een langere limiet vertraagt het opgeven van een echt
+// vastgelopen client. Zie docs/pinout_reference.md.
+#define TLM_REPLAY_RETRY_LIMIT 2000
+
+struct ReplayStallState {
+  uint32_t consecutive_retries = 0;   // Retry-passes zonder vooruitgang
+  bool abandoned = false;             // replay expliciet opgegeven (#59)
+};
+
+inline bool replay_retry_limit_reached(uint32_t consecutive_retries) {
+  return consecutive_retries >= TLM_REPLAY_RETRY_LIMIT;
+}
+
+// Eén pump-pass verwerken:
+//   stopped    = de send gaf Retry (geen frame in de wachtrij)
+//   progressed = minstens één frame verzonden/overgeslagen OF replay is klaar
+// Geeft true terug als DEZE pass de limiet overschrijdt (precies één keer).
+// Echte vooruitgang reset de teller, ook als de pass daarna alsnog Retry gaf:
+// een client die per pass frames blijft wegwerken is niet vastgelopen.
+// `abandoned` blijft staan tot de client opnieuw `since` stuurt of opnieuw
+// verbindt (replay_stall_reset()).
+inline bool replay_stall_update(ReplayStallState& state, bool stopped,
+                                bool progressed) {
+  if (state.abandoned) return false;
+  if (!stopped || progressed) {
+    state.consecutive_retries = 0;
+    return false;
+  }
+  ++state.consecutive_retries;
+  if (!replay_retry_limit_reached(state.consecutive_retries)) return false;
+  state.abandoned = true;
+  state.consecutive_retries = 0;
+  return true;
+}
+
+// Nieuwe kans na een reconnect, een nieuwe `since`, of een geslaagde live-send
+// (de wachtrij leeft dan weer).
+inline void replay_stall_reset(ReplayStallState& state) {
+  state.consecutive_retries = 0;
+  state.abandoned = false;
+}
+
+// Waarom de stall-status opnieuw mag beginnen. De events komen uit de drie
+// plekken in comms.cpp die voorheen los `replay_stall_reset()` aanriepen:
+// (re)connect, een `since`-bericht en een geslaagde live-send. Door dit hier
+// puur te maken, is het resetbeleid native getest i.p.v. alleen door review.
+enum class ReplayStallResetEvent : uint8_t {
+  None = 0,    // geen nieuwe kans (moet de stall-status laten staan)
+  Connect,     // (re)connect: verse cursor-snapshot, wacht op since
+  Since,       // expliciete replay-aanvraag
+  Progress,    // live-send gelukt: de wachtrij leeft weer
+};
+
+inline bool replay_stall_should_reset(ReplayStallResetEvent event) {
+  return event == ReplayStallResetEvent::Connect ||
+         event == ReplayStallResetEvent::Since ||
+         event == ReplayStallResetEvent::Progress;
+}
+
+inline void replay_stall_apply_reset(ReplayStallState& state,
+                                     ReplayStallResetEvent event) {
+  if (replay_stall_should_reset(event)) replay_stall_reset(state);
+}
+
+// Pure state-overgang bij (re)connect. Geeft de cursor-snapshot terug die als
+// hello.seq dient: een frame dat tussen connect en hello binnenkomt, mag die
+// snapshot niet verhogen (#52 punt 3). Er volgt GEEN automatische replay; de
+// client moet eerst `since` sturen. Reset de stall-status (#59).
+inline uint32_t replay_note_connect(uint32_t& cursor, bool& awaiting_since,
+                                    bool& replay_pending,
+                                    ReplayStallState& stall,
+                                    uint32_t last_seq) {
+  cursor = last_seq;
+  awaiting_since = true;
+  replay_pending = false;
+  replay_stall_apply_reset(stall, ReplayStallResetEvent::Connect);
+  return cursor;
+}
+
+// Pure state-overgang bij een `since`-controlebericht. Een ongeldige since
+// start live vanaf nu zonder historie; een geldige since geeft een eerder
+// afgebroken replay (#59) weer een volledige Retry-limiet en zet pending aan.
+inline void replay_note_since(uint32_t& cursor, bool& awaiting_since,
+                              bool& replay_pending, ReplayStallState& stall,
+                              bool valid, uint32_t since_seq,
+                              uint32_t last_seq) {
+  awaiting_since = false;
+  replay_stall_apply_reset(stall, ReplayStallResetEvent::Since);
+  if (valid) {
+    cursor = since_seq;
+    replay_pending = true;
+  } else {
+    cursor = last_seq;
+    replay_pending = false;
+  }
+}
+
+// Heeft deze replay-stap vooruitgang geboekt? De pump en de native test
+// gebruiken dezelfde regel, zodat de stall-teller niet kan afwijken.
+inline bool replay_step_made_progress(const ReplayStep& step) {
+  return step.sent > 0 || step.skipped > 0 ||
+         (step.done && !step.stopped);
+}
+
+// Uitkomst van één replay-pass op de pure clientstatus.
+enum class ReplayPassOutcome : uint8_t {
+  Continue = 0,   // replay loopt door
+  Ignored,        // state is tijdens de send veranderd (nieuwe since/reconnect)
+  Abandoned,      // Retry-limiet bereikt: replay_pending uit (#59)
+  Finished,       // replay klaar: replay_pending uit
+};
+
+// Pas één replay-pass toe. `expected_cursor` is de cursor die de pump vóór de
+// send onder de lock zag; wijkt die af, dan heeft een nieuwe `since`/reconnect
+// de send ingehaald en mag deze pass niets meer aanpassen. Dit is de enige
+// plek die `replay_pending` bij afbreken/afronden uitzet, zodat dat pad
+// native getest is i.p.v. alleen in comms.cpp te staan.
+inline ReplayPassOutcome replay_apply_pass(uint32_t& cursor,
+                                           bool& replay_pending,
+                                           ReplayStallState& stall,
+                                           const ReplayStep& step,
+                                           uint32_t expected_cursor,
+                                           uint32_t last_seq) {
+  if (!replay_pending || cursor != expected_cursor)
+    return ReplayPassOutcome::Ignored;
+  cursor = step.cursor;
+  if (replay_stall_update(stall, step.stopped,
+                          replay_step_made_progress(step))) {
+    replay_pending = false;
+    return ReplayPassOutcome::Abandoned;
+  }
+  if (!step.stopped && step.done && last_seq <= step.cursor) {
+    replay_pending = false;
+    return ReplayPassOutcome::Finished;
+  }
+  return ReplayPassOutcome::Continue;
+}
+
+// ==================== LIVE-SEND-BELEID (#59) ===============================
+// `send_telemetry()` beslist per client of live telemetrie mag. Een afgebroken
+// (stalled) replay mag NIET opnieuw pending worden door een volle wachtrij,
+// anders begint de begrensde Retry-lus opnieuw. Live hervat pas als er weer
+// ruimte is. Deze pure functie vervangt de losse `!stalled`-guards in
+// comms.cpp en is native getest.
+enum class LiveSendPlan : uint8_t {
+  Skip = 0,      // niets doen (wacht op since of replay loopt al)
+  QueueReplay,   // live kan niet: replay_pending aan (tenzij afgebroken)
+  Send,          // client heeft ruimte: live frame enqueuen
+};
+
+inline LiveSendPlan telemetry_live_plan(bool awaiting_since, bool replay_pending,
+                                        bool stalled, bool client_present,
+                                        bool write_available) {
+  if (awaiting_since || replay_pending) return LiveSendPlan::Skip;
+  if (!client_present || !write_available)
+    return stalled ? LiveSendPlan::Skip : LiveSendPlan::QueueReplay;
+  return LiveSendPlan::Send;
+}
+
+enum class LiveSendResult : uint8_t {
+  Skipped = 0,       // afgebroken replay: bewust niets doen
+  Queued,            // live frame staat in de wachtrij
+  QueuedForReplay,   // enqueue mislukt: via replay inhalen
+};
+
+// Verwerk de uitkomst van één live-send. Alleen een echte enqueue-success
+// schuift de cursor op en reset de stall-status (de wachtrij leeft weer). Bij
+// een mislukte send wordt de replay opnieuw pending, BEHALVE voor een
+// afgebroken client (#59).
+inline LiveSendResult telemetry_apply_live_result(uint32_t& cursor,
+                                                  bool& replay_pending,
+                                                  uint32_t& replay_frames,
+                                                  ReplayStallState& stall,
+                                                  uint32_t seq, bool enqueued) {
+  if (enqueued) {
+    cursor = seq;
+    replay_stall_apply_reset(stall, ReplayStallResetEvent::Progress);
+    return LiveSendResult::Queued;
+  }
+  if (stall.abandoned) return LiveSendResult::Skipped;
+  replay_pending = true;
+  replay_frames = 0;
+  return LiveSendResult::QueuedForReplay;
+}
 
 #endif // CONTROL_LOGIC_H
