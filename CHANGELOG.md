@@ -47,6 +47,17 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
+  nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
+  pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder
+  vooruitgang** bij; na `TLM_REPLAY_RETRY_LIMIT` (2000, ~2 s bij de 1 kHz-pump)
+  breekt hij de replay expliciet af (client overslaan, `replay_pending` uit)
+  met één **rate-limited** log (max. 1/min per client). Een afgebroken client
+  wordt niet opnieuw pending door een volle live-wachtrij; live hervat pas als
+  er weer ruimte is. Reconnect of een nieuwe `since` reset de stall-status.
+  Replay-semantiek voor gezonde clients is ongewijzigd. Pure
+  `replay_stall_update()`/`replay_step_made_progress()` met native tests op de
+  exacte limiet, voortgang, reset en een gezonde replay.
 - #56 (replay-pump, review A8 + WS-clientgrens): een replay-frame dat
   niet in de vaste JSON-buffer past, wordt nu **overgeslagen** (cursor schuift
   op) i.p.v. de client voor altijd in `replay_pending` te laten hangen; de

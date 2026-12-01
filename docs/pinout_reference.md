@@ -240,8 +240,17 @@ TELEMETRIE (#30, #52):
     LET OP (#58): de pending-vector is weg, maar `client->text()` alloceert in
     de library nog per verzonden frame een AsyncWebSocketSharedBuffer
     (`make_shared<vector>`). Het pump-pad is dus NIET volledig heap-vrij; dat
-    vervolg staat in #58. Een client die eeuwig `Retry` blijft (volle queue)
-    is #59.
+    vervolg staat in #58.
+    Een client die eeuwig `Retry` bleef (volle queue) is opgelost in #59: de
+    pump telt per client opeenvolgende Retry-passes ZONDER vooruitgang. Na
+    `TLM_REPLAY_RETRY_LIMIT` (2000 passes, ~2 s bij de 1 kHz-pump) breekt hij de
+    replay expliciet af (overslaan: `replay_pending` uit) met één rate-limited
+    log (max. 1/min per client). Een afgebroken client wordt niet opnieuw
+    pending door een volle live-wachtrij; live hervat pas als er weer ruimte
+    is. Reconnect of een nieuwe `since` reset de stall-status. De pure
+    `replay_stall_update()`/`replay_step_made_progress()` zijn native getest op
+    de exacte grens, voortgang en reset; de replay-semantiek voor gezonde
+    clients is ongewijzigd.
   * epoch (issue #52 punt 4): een ANDERE hello.boot is een reboot-signaal,
     maar een lagere hello.seq of een dalende hello.up telt ALTIJD mee (ook bij
     een gelijke boot-id; review B1). Zonder boot-id werkt dezelfde fallback.

@@ -729,6 +729,106 @@ void test_replay_result_retry_stops_without_advancing_cursor(void) {
   TEST_ASSERT_EQUAL_UINT32(1, step.cursor);
 }
 
+// ---------------------------------------------------- Retry-limiet (#59)
+// Een client waarvan de WS-wachtrij nooit leegloopt, gaf voorheen elke
+// 1 kHz-iteratie opnieuw Retry. De stall-tracker moet dat na een vaste reeks
+// Retry's expliciet afbreken (skip), niet eindeloos blijven proberen.
+void test_replay_retry_limit_is_explicit_not_infinite(void) {
+  ReplayStallState stall;
+  uint32_t passes = 0;
+  bool abandoned = false;
+  while (!abandoned) {
+    abandoned = replay_stall_update(stall, true, false);
+    ++passes;
+    TEST_ASSERT_TRUE_MESSAGE(passes <= TLM_REPLAY_RETRY_LIMIT,
+                             "replay-stall stopt niet: eeuwige Retry-lus");
+  }
+  TEST_ASSERT_EQUAL_UINT32(TLM_REPLAY_RETRY_LIMIT, passes);
+  TEST_ASSERT_TRUE(stall.abandoned);
+  // Precies één expliciete uitkomst; daarna geen extra abort-signaal.
+  TEST_ASSERT_FALSE(replay_stall_update(stall, true, false));
+}
+
+void test_replay_stall_abandons_at_exact_limit(void) {
+  ReplayStallState stall;
+  for (uint32_t i = 1; i < TLM_REPLAY_RETRY_LIMIT; ++i) {
+    TEST_ASSERT_FALSE(replay_stall_update(stall, true, false));
+    TEST_ASSERT_EQUAL_UINT32(i, stall.consecutive_retries);
+    TEST_ASSERT_FALSE(stall.abandoned);
+  }
+  TEST_ASSERT_FALSE(replay_retry_limit_reached(TLM_REPLAY_RETRY_LIMIT - 1));
+  TEST_ASSERT_TRUE(replay_retry_limit_reached(TLM_REPLAY_RETRY_LIMIT));
+  TEST_ASSERT_TRUE(replay_stall_update(stall, true, false));
+  TEST_ASSERT_TRUE(stall.abandoned);
+  TEST_ASSERT_EQUAL_UINT32(0, stall.consecutive_retries);
+}
+
+void test_replay_stall_progress_resets_retry_counter(void) {
+  ReplayStallState stall;
+  for (uint32_t i = 0; i < TLM_REPLAY_RETRY_LIMIT - 1; ++i) {
+    replay_stall_update(stall, true, false);
+  }
+  // Een pass die deels vooruitgang boekte en daarna Retry gaf, is geen stall.
+  TEST_ASSERT_FALSE(replay_stall_update(stall, true, true));
+  TEST_ASSERT_EQUAL_UINT32(0, stall.consecutive_retries);
+  TEST_ASSERT_FALSE(stall.abandoned);
+
+  // Een pass zonder Retry (klaar) reset de teller ook.
+  TEST_ASSERT_FALSE(replay_stall_update(stall, true, false));
+  TEST_ASSERT_EQUAL_UINT32(1, stall.consecutive_retries);
+  TEST_ASSERT_FALSE(replay_stall_update(stall, false, false));
+  TEST_ASSERT_EQUAL_UINT32(0, stall.consecutive_retries);
+}
+
+void test_replay_stall_reset_allows_new_replay_attempt(void) {
+  ReplayStallState stall;
+  while (!stall.abandoned) replay_stall_update(stall, true, false);
+  // Reconnect of een nieuwe `since` geeft een verse kans.
+  replay_stall_reset(stall);
+  TEST_ASSERT_FALSE(stall.abandoned);
+  TEST_ASSERT_EQUAL_UINT32(0, stall.consecutive_retries);
+  TEST_ASSERT_FALSE(replay_stall_update(stall, true, false));
+  TEST_ASSERT_EQUAL_UINT32(1, stall.consecutive_retries);
+  TEST_ASSERT_FALSE(stall.abandoned);
+}
+
+void test_stall_tracker_keeps_healthy_replay_unchanged(void) {
+  // Replay-semantiek voor een gezonde client blijft identiek: alle frames in
+  // volgorde, cursor naar last_seq en de stall-tracker grijpt nooit in.
+  TelemetryRingBuffer buf(16, 100000);
+  for (uint32_t i = 0; i < 10; ++i) push_test_frame(buf, i * 20, 0);
+
+  ReplayStallState stall;
+  uint32_t cursor = 0;
+  size_t iterations = 0;
+  std::vector<uint32_t> received;
+  for (;;) {
+    const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+    size_t n = buf.since(cursor, ptrs, TLM_REPLAY_CHUNK);
+    TelemetryFrame copies[TLM_REPLAY_CHUNK];
+    for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+
+    ReplayStep step = replay_step_frames(
+        copies, n, cursor, buf.last_seq(), TLM_REPLAY_CHUNK,
+        [&](const TelemetryFrame* f) {
+          received.push_back(f->seq);
+          return true;
+        });
+    TEST_ASSERT_FALSE(replay_stall_update(
+        stall, step.stopped, replay_step_made_progress(step)));
+    cursor = step.cursor;
+    ++iterations;
+    if (step.done) break;
+    TEST_ASSERT_TRUE(iterations <= 5);
+  }
+  TEST_ASSERT_EQUAL_UINT32(10, cursor);
+  TEST_ASSERT_EQUAL_UINT(10, received.size());
+  for (uint32_t i = 0; i < received.size(); ++i) {
+    TEST_ASSERT_EQUAL_UINT32(i + 1, received[i]);
+  }
+  TEST_ASSERT_FALSE(stall.abandoned);
+}
+
 // ---------------------------------------------------- vaste pumpbuffer (#56)
 struct FakeReplayClient {
   uint32_t id = 0;
@@ -867,6 +967,11 @@ int main(int argc, char **argv) {
   RUN_TEST(test_replay_skips_serialize_failures_without_hanging);
   RUN_TEST(test_replay_skip_only_bad_frame_and_keeps_order);
   RUN_TEST(test_replay_result_retry_stops_without_advancing_cursor);
+  RUN_TEST(test_replay_retry_limit_is_explicit_not_infinite);
+  RUN_TEST(test_replay_stall_abandons_at_exact_limit);
+  RUN_TEST(test_replay_stall_progress_resets_retry_counter);
+  RUN_TEST(test_replay_stall_reset_allows_new_replay_attempt);
+  RUN_TEST(test_stall_tracker_keeps_healthy_replay_unchanged);
   RUN_TEST(test_collect_pending_ids_uses_fixed_buffer);
   RUN_TEST(test_serialize_fail_log_is_rate_limited);
   RUN_TEST(test_ws_client_limit_boundary);

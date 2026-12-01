@@ -33,6 +33,8 @@ struct ClientReplayState {
   uint32_t replay_frames = 0;
   uint32_t replay_skipped = 0;
   uint32_t last_ser_fail_log_ms = 0;   // rate-limit (#56 A8)
+  ReplayStallState stall;              // #59: begrensde Retry-lus
+  uint32_t last_stall_log_ms = 0;      // rate-limit (#59)
 };
 static std::vector<ClientReplayState> replay_clients;
 
@@ -81,6 +83,8 @@ static uint32_t note_client_connected(uint32_t id) {
   state->replay_frames = 0;
   state->replay_skipped = 0;
   state->last_ser_fail_log_ms = 0;        // eerste fout na (re)connect loggen
+  replay_stall_reset(state->stall);       // verse verbinding: stall-status weg
+  state->last_stall_log_ms = 0;
   return cursor;
 }
 
@@ -104,6 +108,9 @@ static void handle_since_control(uint32_t client_id, bool valid, uint32_t since_
   state->awaiting_since = false;
   state->replay_frames = 0;
   state->replay_skipped = 0;
+  // Een nieuwe since is een expliciete nieuwe replay-aanvraag: geef een
+  // eerder afgebroken client (#59) weer een volledige Retry-limiet.
+  replay_stall_reset(state->stall);
   if (valid) {
     state->cursor = since_seq;
     state->replay_pending = true;
@@ -460,6 +467,9 @@ void pump_telemetry_replay() {
         });
 
     bool finished = false;
+    bool abandoned = false;
+    bool log_abandon = false;
+    uint32_t abandoned_cursor = 0;
     uint32_t replay_frames = 0;
     uint32_t replay_skipped = 0;
     {
@@ -471,6 +481,21 @@ void pump_telemetry_replay() {
       state->cursor = step.cursor;
       state->replay_frames += step.sent;
       state->replay_skipped += step.skipped;
+      // #59: een client die pass na pass Retry krijgt zonder vooruitgang
+      // (queue loopt nooit leeg) mag niet voor altijd `replay_pending` blijven.
+      // Na TLM_REPLAY_RETRY_LIMIT passes breken we de replay expliciet af.
+      if (replay_stall_update(state->stall, step.stopped,
+                              replay_step_made_progress(step))) {
+        state->replay_pending = false;      // expliciete uitkomst: overslaan
+        abandoned = true;
+        abandoned_cursor = state->cursor;
+        uint32_t now = millis();
+        if (log_rate_limit_should_log(now, state->last_stall_log_ms,
+                                      TLM_LOG_RATE_LIMIT_MS)) {
+          state->last_stall_log_ms = now;
+          log_abandon = true;
+        }
+      }
       if (!step.stopped && step.done) {
         // Alleen afronden als er tijdens de send (buiten de lock) geen nieuw
         // frame is gepusht. Anders bleef dat frame onverzonden achter: live
@@ -483,6 +508,15 @@ void pump_telemetry_replay() {
           replay_skipped = state->replay_skipped;
         }
       }
+    }
+
+    if (abandoned && log_abandon) {
+      // Rate-limited (max. 1/min per client): een client die na een nieuwe
+      // since opnieuw vastloopt, mag de console niet overspoelen.
+      Serial.printf("REPLAY afgebroken: client #%lu, %u opeenvolgende Retry's "
+                    "zonder vooruitgang; telemetrie overgeslagen (cursor seq %lu)\n",
+                    (unsigned long)id, (unsigned)TLM_REPLAY_RETRY_LIMIT,
+                    (unsigned long)abandoned_cursor);
     }
 
     if (step.evicted) {
@@ -567,14 +601,20 @@ void send_telemetry() {
   for (ClientReplayState& state : replay_clients) {
     // Replay eerst; ook vóór de eerste since geen live die historie kan inhalen.
     if (state.awaiting_since || state.replay_pending) continue;
+    // #59: een afgebroken replay mag NIET opnieuw pending worden door een
+    // volle wachtrij; anders begint de begrensde Retry-lus opnieuw. Live
+    // hervat pas als er weer ruimte is (dan is de stall voorbij).
+    bool stalled = state.stall.abandoned;
     AsyncWebSocketClient* client = ws.client(state.id);
     if (!client) {
-      state.replay_pending = true;
+      if (!stalled) state.replay_pending = true;
       continue;
     }
     if (!ws.availableForWrite(state.id)) {
-      state.replay_pending = true;       // hervat vanaf oude cursor via ring
-      state.replay_frames = 0;
+      if (!stalled) {
+        state.replay_pending = true;     // hervat vanaf oude cursor via ring
+        state.replay_frames = 0;
+      }
       continue;
     }
     if (!live_buffer) {
@@ -583,7 +623,8 @@ void send_telemetry() {
     }
     if (client->text(live_buffer)) {
       state.cursor = seq;                // alleen echte enqueue-success
-    } else {
+      replay_stall_reset(state.stall);   // wachtrij leeft weer: verse kans
+    } else if (!stalled) {
       state.replay_pending = true;       // DISCARDED voor deze client: geen succes
       state.replay_frames = 0;
     }

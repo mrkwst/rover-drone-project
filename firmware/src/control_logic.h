@@ -721,5 +721,62 @@ inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor
   return replay_step_frames(copies, n, cursor, buffer.last_seq(), chunk_size, send);
 }
 
+// ==================== REPLAY-STALL-BELEID (#59) ============================
+// Een client waarvan de WS-wachtrij nooit leegloopt, gaf voorheen elke
+// pump-iteratie (1 kHz) opnieuw Retry: de replay kwam nooit klaar en de client
+// bleef voor altijd `replay_pending`. Na een reeks opeenvolgende Retry's ZONDER
+// vooruitgang geven we de replay expliciet op (skip) i.p.v. oneindig opnieuw te
+// proberen. Live telemetrie hervat pas als de wachtrij weer ruimte heeft.
+//
+// De limiet is een AANTAL pump-passes (geen tijd): de pump draait op ~1 kHz
+// (vTaskDelay(1) in de Core-1-loop), dus 2000 passes is ongeveer 2 s. Een teller
+// is deterministisch en native testbaar; tijdgebaseerd zou een nep-klok in de
+// test vereisen.
+#define TLM_REPLAY_RETRY_LIMIT 2000
+
+struct ReplayStallState {
+  uint32_t consecutive_retries = 0;   // Retry-passes zonder vooruitgang
+  bool abandoned = false;             // replay expliciet opgegeven (#59)
+};
+
+inline bool replay_retry_limit_reached(uint32_t consecutive_retries) {
+  return consecutive_retries >= TLM_REPLAY_RETRY_LIMIT;
+}
+
+// Eén pump-pass verwerken:
+//   stopped    = de send gaf Retry (geen frame in de wachtrij)
+//   progressed = minstens één frame verzonden/overgeslagen OF replay is klaar
+// Geeft true terug als DEZE pass de limiet overschrijdt (precies één keer).
+// Echte vooruitgang reset de teller, ook als de pass daarna alsnog Retry gaf:
+// een client die per pass frames blijft wegwerken is niet vastgelopen.
+// `abandoned` blijft staan tot de client opnieuw `since` stuurt of opnieuw
+// verbindt (replay_stall_reset()).
+inline bool replay_stall_update(ReplayStallState& state, bool stopped,
+                                bool progressed) {
+  if (state.abandoned) return false;
+  if (!stopped || progressed) {
+    state.consecutive_retries = 0;
+    return false;
+  }
+  ++state.consecutive_retries;
+  if (!replay_retry_limit_reached(state.consecutive_retries)) return false;
+  state.abandoned = true;
+  state.consecutive_retries = 0;
+  return true;
+}
+
+// Nieuwe kans na een reconnect, een nieuwe `since`, of een geslaagde live-send
+// (de wachtrij leeft dan weer).
+inline void replay_stall_reset(ReplayStallState& state) {
+  state.consecutive_retries = 0;
+  state.abandoned = false;
+}
+
+// Heeft deze replay-stap vooruitgang geboekt? De pump en de native test
+// gebruiken dezelfde regel, zodat de stall-teller niet kan afwijken.
+inline bool replay_step_made_progress(const ReplayStep& step) {
+  return step.sent > 0 || step.skipped > 0 ||
+         (step.done && !step.stopped);
+}
 
 #endif // CONTROL_LOGIC_H
