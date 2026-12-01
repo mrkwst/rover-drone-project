@@ -36,6 +36,15 @@ struct ClientReplayState {
 };
 static std::vector<ClientReplayState> replay_clients;
 
+// WS-clientbeleid (#56). De library begrenst het aantal clients NIET; wij
+// weigeren de 9e in WS_EVT_CONNECT. Logs zijn rate-limited, anders kan een
+// client die in een lus verbinding maakt de console overspoelen.
+static_assert(DEFAULT_MAX_WS_CLIENTS == WS_CLIENT_LIMIT,
+              "WS_CLIENT_LIMIT moet gelijk zijn aan DEFAULT_MAX_WS_CLIENTS");
+static uint32_t last_ws_reject_log_ms = 0;
+static uint32_t ws_rejected_total = 0;
+static uint32_t last_pending_overflow_log_ms = 0;
+
 static ClientReplayState* find_replay_client(uint32_t id) {
   for (ClientReplayState& state : replay_clients) {
     if (state.id == id) return &state;
@@ -118,6 +127,26 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
                  AwsEventType type, void *arg, uint8_t *data, size_t len) {
   switch (type) {
     case WS_EVT_CONNECT: {
+      // De library limiteert het aantal clients niet (DEFAULT_MAX_WS_CLIENTS
+      // is alleen de cleanup-default). Zonder deze grens kan een 9e client
+      // verbinden terwijl de replay-pump er maar 8 bedient; die client zou
+      // dan stil geen telemetrie krijgen. Weiger hem expliciet (#56).
+      // ws.count() telt de nieuwe client al mee: de 9e ziet count == 9.
+      size_t client_count = ws.count();
+      if (!should_accept_client(client_count)) {
+        ++ws_rejected_total;
+        uint32_t now = millis();
+        if (ws_reject_should_log(now, last_ws_reject_log_ms)) {
+          last_ws_reject_log_ms = now;
+          Serial.printf("WS: client #%lu geweigerd: limiet van %u clients "
+                        "bereikt (nu %u, totaal geweigerd %lu)\n",
+                        client->id(), (unsigned)WS_CLIENT_LIMIT,
+                        (unsigned)client_count,
+                        (unsigned long)ws_rejected_total);
+        }
+        client->close();
+        break;
+      }
       Serial.printf("WS Client #%lu connected from %s  (clients: %u)\n",
                     client->id(), client->remoteIP().toString().c_str(),
                     (unsigned)ws.count());
@@ -334,15 +363,28 @@ void pump_telemetry_replay() {
   // send daarbuiten (issue #52 A5). De JSON-opbouw (en de WS-queue) mag de
   // live-producent op Core 1 niet vasthouden.
   //
-  // Vaste array i.p.v. std::vector: de pump draait in de 1 kHz-loop en mag
-  // daar niet per iteratie heap alloceren (issue #56 punt 2). De capaciteit is
-  // gelijk aan het maximum aantal WS-clients van de library.
-  uint32_t pending_ids[DEFAULT_MAX_WS_CLIENTS];
+  // Vaste array i.p.v. std::vector voor de pending-ids (#56): de pump draait in
+  // de 1 kHz-loop en heeft voor deze lijst geen heap nodig. Dit zegt NIET dat
+  // het hele pump-pad heap-vrij is: `client->text()` alloceert in de library
+  // nog per frame een shared buffer (#58). De capaciteit is dezelfde als de
+  // WS-clientlimiet; een onverwachte overflow wordt hieronder gelogd.
+  uint32_t pending_ids[WS_CLIENT_LIMIT];
   size_t pending_count = 0;
+  bool pending_overflow = false;
   {
     std::lock_guard<std::mutex> lock(tlm_mtx);
     pending_count = collect_pending_ids(replay_clients, pending_ids,
-                                        DEFAULT_MAX_WS_CLIENTS);
+                                        WS_CLIENT_LIMIT, &pending_overflow);
+  }
+  if (pending_overflow) {
+    uint32_t now = millis();
+    if (log_rate_limit_should_log(now, last_pending_overflow_log_ms,
+                                  TLM_LOG_RATE_LIMIT_MS)) {
+      last_pending_overflow_log_ms = now;
+      Serial.printf("TELEMETRIE: pending-buffer vol (max %u); minstens één "
+                    "replay-client overgeslagen\n",
+                    (unsigned)WS_CLIENT_LIMIT);
+    }
   }
 
   for (size_t pending_idx = 0; pending_idx < pending_count; ++pending_idx) {
@@ -384,7 +426,9 @@ void pump_telemetry_replay() {
           // client->text(...) == true is de ENIGE enqueue-success voor deze
           // client. Geen textAll/PARTIALLY_ENQUEUED/DISCARDED: die
           // aggregaatstatussen kunnen nooit een individuele cursor veilig
-          // ophogen.
+          // ophogen. LET OP (#58): deze overload alloceert in de library per
+          // frame een AsyncWebSocketSharedBuffer (make_shared<vector>); het
+          // pump-pad is dus niet volledig heap-vrij.
           bool enqueued = (out_len > 0) && client->text(out, out_len);
           ReplaySendResult result = replay_send_result(out_len, enqueued);
           if (result == ReplaySendResult::Skip) {

@@ -130,6 +130,14 @@ SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
+Max. 8 gelijktijdige WS-clients (`WS_CLIENT_LIMIT`; gelijk aan
+`DEFAULT_MAX_WS_CLIENTS` op de ESP32). De ESPAsyncWebServer-library begrenst
+het aantal clients zelf NIET (`_newClient()` voegt altijd toe); daarom sluit de
+firmware de 9e client in `WS_EVT_CONNECT` meteen en logt dat rate-limited
+(max. 1/min, met reden en actueel aantal). De replay-pump gebruikt een vaste
+pending-buffer van 8; past daar onverwacht toch een pending client niet in, dan
+logt de firmware dat expliciet i.p.v. hem stil over te slaan.
+
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
   {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,
  "seq":123,"boot":3891869997}
@@ -202,6 +210,15 @@ TELEMETRIE (#30, #52):
     JSON daarbuiten, zodat de live-producent niet wacht op de WS-queue
     (review A5). Een onverwacht te groot replay-frame (serialize = 0) wordt
     gelogd i.p.v. stil te blijven hangen (review A8).
+    Een seq-gat betekent dus NIET automatisch dataverlies door WiFi: het kan
+    (a) ring-evictie buiten het ~2 s-venster zijn of (b) een frame dat niet
+    serialiseerbaar was en bewust is overgeslagen (#56/#57). In beide gevallen
+    gaat de client verder zonder volledigheidsgarantie.
+    LET OP (#58): de pending-vector is weg, maar `client->text()` alloceert in
+    de library nog per verzonden frame een AsyncWebSocketSharedBuffer
+    (`make_shared<vector>`). Het pump-pad is dus NIET volledig heap-vrij; dat
+    vervolg staat in #58. Een client die eeuwig `Retry` blijft (volle queue)
+    is #59.
   * epoch (issue #52 punt 4): een ANDERE hello.boot is een reboot-signaal,
     maar een lagere hello.seq of een dalende hello.up telt ALTIJD mee (ook bij
     een gelijke boot-id; review B1). Zonder boot-id werkt dezelfde fallback.

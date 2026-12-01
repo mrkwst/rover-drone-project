@@ -761,6 +761,58 @@ void test_serialize_fail_log_is_rate_limited(void) {
   TEST_ASSERT_TRUE(serialize_fail_should_log(59999, 0xFFFFFFFFu));
 }
 
+void test_ws_client_limit_boundary(void) {
+  // De library begrenst het aantal WS-clients niet; de 9e moet geweigerd
+  // worden (ws.count() telt de nieuwe client al mee tijdens CONNECT).
+  TEST_ASSERT_EQUAL_UINT(8, (unsigned)WS_CLIENT_LIMIT);
+  for (size_t count = 0; count <= WS_CLIENT_LIMIT; ++count) {
+    TEST_ASSERT_TRUE(should_accept_client(count));
+  }
+  TEST_ASSERT_FALSE(should_accept_client(WS_CLIENT_LIMIT + 1));
+  TEST_ASSERT_FALSE(should_accept_client(WS_CLIENT_LIMIT + 2));
+}
+
+void test_ws_reject_log_is_rate_limited(void) {
+  TEST_ASSERT_TRUE(ws_reject_should_log(1000, 0));
+  TEST_ASSERT_FALSE(ws_reject_should_log(
+      1000 + TLM_LOG_RATE_LIMIT_MS - 1, 1000));
+  TEST_ASSERT_TRUE(ws_reject_should_log(
+      1000 + TLM_LOG_RATE_LIMIT_MS, 1000));
+  // M2-mutatie: millis()-wrap in de log-rate-limit (zelfde beleid als #56 A8).
+  TEST_ASSERT_FALSE(ws_reject_should_log(59998, 0xFFFFFFFFu));
+  TEST_ASSERT_TRUE(ws_reject_should_log(59999, 0xFFFFFFFFu));
+}
+
+void test_collect_pending_ids_reports_overflow(void) {
+  // Een pending client die niet in de vaste buffer past, mag nooit stil
+  // verdwijnen: de helper meldt de overflow zodat de pump expliciet logt.
+  FakeReplayClient at_limit[] = {
+      {1, true}, {2, true}, {3, true}, {4, true}, {5, true},
+      {6, true}, {7, true}, {8, true}};
+  uint32_t ids[WS_CLIENT_LIMIT] = {0};
+  bool overflow = true;
+  size_t n = collect_pending_ids(at_limit, ids, WS_CLIENT_LIMIT, &overflow);
+  TEST_ASSERT_EQUAL_UINT(WS_CLIENT_LIMIT, n);
+  TEST_ASSERT_FALSE(overflow);
+
+  FakeReplayClient over_limit[] = {
+      {1, true}, {2, true}, {3, true}, {4, true}, {5, true},
+      {6, true}, {7, true}, {8, true}, {9, true}};
+  overflow = false;
+  n = collect_pending_ids(over_limit, ids, WS_CLIENT_LIMIT, &overflow);
+  TEST_ASSERT_EQUAL_UINT(WS_CLIENT_LIMIT, n);
+  TEST_ASSERT_TRUE(overflow);
+
+  // Niet-pending clients tellen niet mee voor de overflow.
+  FakeReplayClient mixed[] = {{1, true}, {2, false}, {3, true}};
+  overflow = true;
+  n = collect_pending_ids(mixed, ids, 2, &overflow);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_FALSE(overflow);
+  TEST_ASSERT_EQUAL_UINT32(1, ids[0]);
+  TEST_ASSERT_EQUAL_UINT32(3, ids[1]);
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_schema_version_is_1);
@@ -801,5 +853,8 @@ int main(int argc, char **argv) {
   RUN_TEST(test_replay_result_retry_stops_without_advancing_cursor);
   RUN_TEST(test_collect_pending_ids_uses_fixed_buffer);
   RUN_TEST(test_serialize_fail_log_is_rate_limited);
+  RUN_TEST(test_ws_client_limit_boundary);
+  RUN_TEST(test_ws_reject_log_is_rate_limited);
+  RUN_TEST(test_collect_pending_ids_reports_overflow);
   return UNITY_END();
 }

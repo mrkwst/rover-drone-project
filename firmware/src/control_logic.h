@@ -548,28 +548,70 @@ inline ReplaySendResult replay_send_result(size_t serialized_len,
   return enqueued ? ReplaySendResult::Sent : ReplaySendResult::Retry;
 }
 
-// Rate-limit voor de serialisatiefout-log (max. 1/min per client). Zonder
-// begrenzing logt de 1 kHz-pump dezelfde regel elke iteratie (issue #56 A8).
+// Generieke rate-limit voor foutlogs (max. 1/min). Zonder begrenzing logt de
+// 1 kHz-pump dezelfde regel elke iteratie (issue #56 A8). `now_ms - last_log_ms`
+// is unsigned, dus een millis()-wrap na ~49,7 dagen geeft geen logstorm.
 #define TLM_SERIALIZE_FAIL_LOG_MS 60000
-inline bool serialize_fail_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+#define TLM_LOG_RATE_LIMIT_MS 60000
+inline bool log_rate_limit_should_log(uint32_t now_ms, uint32_t last_log_ms,
+                                      uint32_t interval_ms) {
   if (last_log_ms == 0) return true;   // 0 = nog nooit gelogd: eerste keer loggen
-  return (uint32_t)(now_ms - last_log_ms) >= TLM_SERIALIZE_FAIL_LOG_MS;
+  return (uint32_t)(now_ms - last_log_ms) >= interval_ms;
+}
+
+inline bool serialize_fail_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+  return log_rate_limit_should_log(now_ms, last_log_ms,
+                                   TLM_SERIALIZE_FAIL_LOG_MS);
+}
+
+// ==================== WS-CLIENTLIMIET (#56) ================================
+// De AsyncWebSocket-library begrenst het AANTAL clients niet: `_newClient()`
+// voegt altijd een client toe (AsyncWebSocket.cpp). `DEFAULT_MAX_WS_CLIENTS`
+// (ESP32: 8) is alleen de default voor `cleanupClients()`. Zonder eigen grens
+// kan een 9e client verbinden, terwijl de replay-pump maar 8 pending clients
+// aankan -> die client wordt stil niet bediend. Daarom weigeren we boven de
+// limiet in WS_EVT_CONNECT.
+//
+// `current_count` is `ws.count()` TIJDENS WS_EVT_CONNECT; de library zet de
+// nieuwe client al op WS_CONNECTED vóór de callback, dus de 9e client ziet
+// count == 9. Native getest op exact deze grens (8 toegestaan, 9 geweigerd).
+#define WS_CLIENT_LIMIT 8
+inline bool should_accept_client(size_t current_count) {
+  return current_count <= (size_t)WS_CLIENT_LIMIT;
+}
+
+inline bool ws_reject_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+  return log_rate_limit_should_log(now_ms, last_log_ms, TLM_LOG_RATE_LIMIT_MS);
 }
 
 // Verzamel clients met een lopende replay in een VASTE buffer. De pump draait
-// in de 1 kHz-loop; een std::vector zou daar per iteratie heap alloceren
-// (issue #56 punt 2). Geeft hooguit `cap` ids terug, in registry-volgorde.
+// in de 1 kHz-loop; een std::vector voor deze ids is daar onnodige heap. LET
+// OP: dit zegt NIETS over de WS-send; de library alloceert per `text()` nog
+// steeds een shared buffer (#58). Geeft hooguit `cap` ids terug, in
+// registry-volgorde. `overflow` wordt true zodra een pending client niet in de
+// buffer past, zodat de aanroeper dat expliciet kan loggen i.p.v. stil over te
+// slaan.
 template <typename ClientRange>
 inline size_t collect_pending_ids(const ClientRange& clients, uint32_t* out,
-                                  size_t cap) {
+                                  size_t cap, bool* overflow) {
+  if (overflow) *overflow = false;
   if (!out || cap == 0) return 0;
   size_t n = 0;
   for (const auto& client : clients) {
     if (!client.replay_pending) continue;
-    if (n == cap) break;
+    if (n == cap) {
+      if (overflow) *overflow = true;
+      break;
+    }
     out[n++] = client.id;
   }
   return n;
+}
+
+template <typename ClientRange>
+inline size_t collect_pending_ids(const ClientRange& clients, uint32_t* out,
+                                  size_t cap) {
+  return collect_pending_ids(clients, out, cap, nullptr);
 }
 
 // Kern over een AL GEKOPIEERDE chunk frames. De replay-pump kopieert de frames
