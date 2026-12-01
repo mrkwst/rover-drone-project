@@ -45,6 +45,22 @@ LOGO_DEFAULT = os.path.normpath(os.path.join(HERE, "..", "docs", "images", "logo
 # Velden uit de telemetrie die we bijhouden
 FIELDS = ["setL", "L", "setR", "R", "pwmL", "pwmR", "outL", "outR",
           "dF", "dR", "line", "bat"]
+UINT32_MAX = 0xFFFFFFFF
+
+
+def telemetry_seq(d) -> int | None:
+    """Geldige monotone uint32-seq, of None voor legacy/ongeldige berichten."""
+    if not isinstance(d, dict):
+        return None
+    seq = d.get("seq")
+    if isinstance(seq, int) and not isinstance(seq, bool) and 0 <= seq <= UINT32_MAX:
+        return seq
+    return None
+
+
+def is_telemetry(d) -> bool:
+    """Hello en niet-telemetrie komen nooit in grafiek, cursor of CSV."""
+    return isinstance(d, dict) and not d.get("hello") and "t" in d
 
 
 # ==================== DATA ====================
@@ -62,16 +78,22 @@ class Store:
         self.d = {k: deque(maxlen=self.maxlen) for k in FIELDS}
         self.last = {"mode": 0, "estop": False, "t": 0, "fw": "?", "id": "?"}
         self.count = 0
+        self.last_seq = 0
 
     def add(self, msg: str):
         try:
             d = json.loads(msg)
         except (ValueError, TypeError):
-            return
-        if d.get("hello") or "t" not in d:   # begroeting is geen telemetrie (#30)
-            return
+            return False
+        if not is_telemetry(d):
+            return False
         s = d.get("spd") or {}
+        seq = telemetry_seq(d)
         with self.lock:
+            # Replay + reconnect mogen geen dubbele of achterlopende CSV/grafiek-
+            # punten geven. Frames zonder seq blijven als legacy toegestaan.
+            if seq is not None and seq <= self.last_seq:
+                return False
             self.t.append(d.get("t", 0) / 1000.0)
             self.d["setL"].append(s.get("setL", 0))
             self.d["L"].append(s.get("L", 0))
@@ -94,8 +116,12 @@ class Store:
                          "obstR": bool(ob.get("R", False)),
                          "obstOn": bool(ob.get("on", True)),
                          "t": d.get("t", 0),
-                         "v": d.get("v", "?")}
+                         "v": d.get("v", "?"),
+                         "seq": seq if seq is not None else "?"}
+            if seq is not None:
+                self.last_seq = seq
             self.count += 1
+            return True
 
     def snapshot(self):
         with self.lock:
@@ -103,9 +129,44 @@ class Store:
 
 
 # ==================== WEBSOCKET ====================
-async def recv_loop(ws, store, writer):
+def make_since_command(seq: int) -> str:
+    return json.dumps({"since": int(seq)})
+
+
+async def request_replay(ws, session: dict, hello: dict):
+    """Verse start = hello.seq; reconnect = laatst werkelijk ontvangen seq.
+
+    Een lagere hello.seq betekent een nieuwe rover-epoch (reboot): reset dan
+    ook de dedupe-cursors, anders zou alle nieuwe telemetrie worden verworpen.
+    """
+    hello_seq = telemetry_seq(hello) or 0
+    last_seq = session.get("last_seq")
+    if last_seq is None or hello_seq < last_seq:
+        session["last_seq"] = hello_seq
+        if last_seq is not None:
+            store = session.get("store")
+            if store is not None:
+                with store.lock:
+                    store.last_seq = hello_seq
+            writer = session.get("writer")
+            if writer is not None:
+                writer.last_seq = hello_seq
+    await ws.send(make_since_command(session["last_seq"]))
+
+
+async def recv_loop(ws, store, writer, session: dict):
     async for msg in ws:
-        store.add(msg)
+        try:
+            d = json.loads(msg)
+        except (ValueError, TypeError):
+            continue
+        if not is_telemetry(d):
+            continue                         # hello/niet-telemetrie negeren
+        seq = telemetry_seq(d)
+        last_seq = session.get("last_seq")
+        if seq is not None and (last_seq is None or seq > last_seq):
+            session["last_seq"] = seq         # alleen ontvangen frames tellen
+        store.add(msg)                        # Store + CSV dedupliceren zelf ook
         if writer:
             writer.row(msg)
 
@@ -140,17 +201,37 @@ async def send_loop(ws, args, store):
 async def ws_main(store, args, writer):
     import websockets
     url = f"ws://{args.ip}:{args.port}{WS_PATH}"
+    # Sessie overleeft reconnects; store/writer alleen voor een seq-reset bij
+    # een nieuwe rover-epoch (hello.seq lager dan de vorige sessie).
+    session = {"last_seq": None, "store": store, "writer": writer}
     while not store.stop:
         try:
             async with websockets.connect(url) as ws:
                 print(f"✅ Verbonden met {url}")
-                await asyncio.gather(recv_loop(ws, store, writer),
+                # Eerste bericht is hello en bevat de huidige laatste seq. Vraag
+                # direct replay aan vóór de ontvangst-/zendloops starten.
+                first = json.loads(await ws.recv())
+                if isinstance(first, dict) and first.get("hello"):
+                    await request_replay(ws, session, first)
+                else:
+                    # Robuust tegen legacy/niet-hello: geen historie afdwingen.
+                    await request_replay(ws, session, {})
+                    if is_telemetry(first):
+                        seq = telemetry_seq(first)
+                        if seq is not None:
+                            session["last_seq"] = seq
+                        store.add(json.dumps(first))
+                        if writer:
+                            writer.row(json.dumps(first))
+                await asyncio.gather(recv_loop(ws, store, writer, session),
                                      send_loop(ws, args, store))
         except Exception as e:              # noqa: BLE001 - alles mag opnieuw
             if store.stop:
                 break
-            print(f"⚠️ Verbinding weg ({e}) — opnieuw in 2 s")
-            await asyncio.sleep(2)
+            # Snel opnieuw proberen: een vaste 2 s pauze + handshake zou het
+            # ~2 s replayvenster kunnen laten verstrijken vóór `since` verzonden is.
+            print(f"⚠️ Verbinding weg ({e}) — opnieuw in 0,2 s")
+            await asyncio.sleep(0.2)
 
 
 def ws_thread(store, args, writer):
@@ -166,25 +247,32 @@ class CsvWriter:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         self.f = open(path, "w", newline="")
         self.w = csv.writer(self.f)
-        self.w.writerow(["t"] + FIELDS + ["mode", "estop", "sim"])
+        self.w.writerow(["t"] + FIELDS + ["mode", "estop", "sim", "seq"])
         self.rows = 0
+        self.last_seq = 0
 
     def row(self, msg: str):
         try:
             d = json.loads(msg)
         except (ValueError, TypeError):
-            return
-        if d.get("hello") or "t" not in d:   # begroeting is geen telemetrie (#30)
-            return
+            return False
+        if not is_telemetry(d):
+            return False
+        seq = telemetry_seq(d)
+        if seq is not None and seq <= self.last_seq:
+            return False                       # geen replay-duplicaat in de CSV
         s = d.get("spd") or {}
         self.w.writerow([round(d.get("t", 0) / 1000.0, 3)]
                         + [s.get(k, 0) for k in ("setL", "L", "setR", "R", "pwmL", "pwmR",
                                                  "outL", "outR")]
                         + [d.get("dF", -1), d.get("dR", -1), d.get("line", 0.0), d.get("bat", 0.0)]
                         + [d.get("mode", 0), int(bool(d.get("estop", False))),
-                           int(bool(d.get("sim", False)))])
+                           int(bool(d.get("sim", False))), seq if seq is not None else ""])
+        if seq is not None:
+            self.last_seq = seq
         self.rows += 1
         self.f.flush()          # zodat je tijdens de run kunt meekijken
+        return True
 
     def close(self):
         self.f.close()

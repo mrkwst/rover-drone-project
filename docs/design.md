@@ -39,11 +39,15 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
 (grafieken/CSV), `sim_rover.py` (nep-rover, protocol-pariteit), `tests/` (pytest).
 
 ## Interfaces en datamodel
-- **Protocol:** WebSocket JSON. Bij verbinden eerst een **begroeting** (`hello`),
-  daarna telemetrie op ~50 Hz (instelbaar `{"tlm":N}` Hz, default 50, #30) en
-  commando's (10-50 Hz). Adressering via `id` (0 = broadcast). Elk
-  telemetrie-frame heeft schema-versie `"v":1`; een ringbuffer (~2 s) speelt
-  gemiste frames bij bij herverbinden.
+- **Protocol:** WebSocket JSON. Bij verbinden eerst alleen een **begroeting**
+  (`hello` met huidige `seq`), daarna vraagt de client met `{"since":N}` replay
+  aan voor zichzelf; een verse client gebruikt `hello.seq`, een reconnect zijn
+  laatst ontvangen seq. Telemetrie loopt ~50 Hz (instelbaar `{"tlm":N}` Hz,
+  default 50, bereik 1..100, #30), commando's 10-50 Hz. Adressering via `id`
+  (0 = broadcast). Elk telemetrie-frame heeft `"v":1` en monotone uint32 `seq`.
+  De per-client replay-pump (max. 8 frames/iteratie) haalt frames uit een
+  ringbuffer (~2 s, max. 200, evictie) vóór live; daarbuiten best effort.
+  Aanwezigheid van `tlm`/`since` is altijd controle en valt nooit naar het rijpad.
 - **Referenties (niet dupliceren):** protocol + velden staan in
   [`pinout_reference.md`](pinout_reference.md) (regel "WEBSOCKET PROTOCOL") en de
   bron `firmware/src/comms.cpp`.

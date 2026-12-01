@@ -73,6 +73,45 @@ def parse_telemetry(json_str: str) -> dict:
     except json.JSONDecodeError:
         return {}
 
+
+def make_since_command(seq: int) -> str:
+    """Vraag replay voor deze client: alle frames met seq > N (#30)."""
+    return json.dumps({"since": int(seq)})
+
+
+def note_received_frame(session: Optional[dict], data) -> bool:
+    """Accepteer echte, nog niet ontvangen telemetrie en onthoud haar seq.
+
+    Hello, niet-telemetrie en replay-duplicaten geven False. Legacy-frames
+    zonder seq blijven bruikbaar, maar kunnen uiteraard niet worden gededupliceerd.
+    """
+    if not isinstance(data, dict) or data.get("hello") or "t" not in data:
+        return False
+    seq = data.get("seq")
+    if not (isinstance(seq, int) and not isinstance(seq, bool)
+            and 0 <= seq <= 0xFFFFFFFF):
+        return True                         # legacy telemetrie zonder seq
+    last_seq = session.get("last_seq") if session is not None else None
+    if last_seq is not None and seq <= last_seq:
+        return False
+    if session is not None:
+        session["last_seq"] = seq
+    return True
+
+
+async def request_replay(ws, session: dict, hello: dict) -> None:
+    """Verse start = hello.seq; reconnect = laatst ontvangen telemetrie-seq.
+
+    Een lagere hello.seq is een nieuwe rover-epoch (reboot), geen duplicaat.
+    """
+    seq = hello.get("seq", 0) if isinstance(hello, dict) else 0
+    if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq <= 0xFFFFFFFF:
+        seq = 0
+    last_seq = session.get("last_seq")
+    if last_seq is None or seq < last_seq:
+        session["last_seq"] = seq
+    await ws.send(make_since_command(session["last_seq"]))
+
 # ==================== TEST SEQUENCES ====================
 async def test_basic_movement(ws):
     """Test basis bewegingen"""
@@ -147,13 +186,13 @@ async def test_mode_switch(ws):
     print("  Mode: MANUAL")
 
 # ==================== TELEMETRY HANDLER ====================
-async def telemetry_listener(ws, stop_event: asyncio.Event):
-    """Luister continu naar telemetrie"""
+async def telemetry_listener(ws, stop_event: asyncio.Event, session: Optional[dict] = None):
+    """Luister continu naar telemetrie en onthoud de laatste seq voor reconnect."""
     print("📡 Telemetry listener started")
     try:
         async for message in ws:
             data = parse_telemetry(message)
-            if data:
+            if note_received_frame(session, data):
                 # Compact display
                 t = data.get('t', 0)
                 dF = data.get('dF', -1)
@@ -177,7 +216,7 @@ async def telemetry_listener(ws, stop_event: asyncio.Event):
         print(f"\n❌ Telemetry error: {e}")
 
 # ==================== INTERACTIVE CONTROL ====================
-async def interactive_control(ws):
+async def interactive_control(ws, session: Optional[dict] = None):
     """Handmatige controle via toetsenbord"""
     print("\n🎮 INTERACTIVE CONTROL")
     print("=" * 40)
@@ -192,7 +231,7 @@ async def interactive_control(ws):
     
     # Start telemetry listener
     stop_event = asyncio.Event()
-    telemetry_task = asyncio.create_task(telemetry_listener(ws, stop_event))
+    telemetry_task = asyncio.create_task(telemetry_listener(ws, stop_event, session))
     
     try:
         while True:
@@ -243,7 +282,7 @@ async def interactive_control(ws):
         await ws.send(make_command(0, 0, 0))
 
 # ==================== JOYSTICK CONTROL ====================
-async def joystick_control(ws):
+async def joystick_control(ws, session: Optional[dict] = None):
     """Joystick controle (vereist pygame)"""
     try:
         import pygame
@@ -263,7 +302,7 @@ async def joystick_control(ws):
     print(f"🎮 Joystick: {joystick.get_name()}")
     
     stop_event = asyncio.Event()
-    telemetry_task = asyncio.create_task(telemetry_listener(ws, stop_event))
+    telemetry_task = asyncio.create_task(telemetry_listener(ws, stop_event, session))
     
     try:
         while True:
@@ -306,7 +345,8 @@ async def joystick_control(ws):
 
 # ==================== PID TEST (issue #15) ====================
 async def pid_test(ws, step_mm_s: Optional[int] = None, ramp: bool = False,
-                   seconds: float = 8.0, csv_path: Optional[str] = None):
+                   seconds: float = 8.0, csv_path: Optional[str] = None,
+                   session: Optional[dict] = None):
     """Stuur een stap of ramp (~10 Hz) en log setpoint vs gemeten snelheid.
 
     De ~10 Hz herhaling is nodig omdat de firmware de motoren na 500 ms zonder
@@ -336,6 +376,8 @@ async def pid_test(ws, step_mm_s: Optional[int] = None, ramp: bool = False,
         d = parse_telemetry(msg)
         if not isinstance(d, dict) or "spd" not in d:
             continue                            # begroeting of ander bericht
+        if not note_received_frame(session, d):
+            continue                            # hello/niet-telemetrie/duplicaat
         s = d.get("spd", {}) or {}
         row = [round(now, 2), s.get("setL", 0), s.get("L", 0),
                s.get("setR", 0), s.get("R", 0),
@@ -393,6 +435,7 @@ async def main():
     
     ws_url = f"ws://{args.ip}:{args.port}{WS_PATH}"
     attempt = 0
+    session = {"last_seq": None}       # bewaar laatst ontvangen seq over reconnects
 
     while True:
         attempt += 1
@@ -417,6 +460,10 @@ async def main():
                                       "handeling (in interactive: 'c', of M=2)")
                         else:
                             print(f"📥 eerste bericht: {first[:100]}...")
+                            note_received_frame(session, d)
+                        # Verse sessie vraagt hello.seq; reconnect vraagt de
+                        # laatst ontvangen seq. Hello zelf is geen telemetrie.
+                        await request_replay(ws, session, d if isinstance(d, dict) else {})
                     except asyncio.TimeoutError:
                         print("⚠️ geen eerste bericht ontvangen")
 
@@ -424,7 +471,7 @@ async def main():
                         await ws.send(make_tlm_command(args.tlm))   # issue #30
                         print(f"telemetrie-rate -> {args.tlm} Hz")
 
-                    await run_session(ws, args)
+                    await run_session(ws, args, session)
                 finally:
                     stop_evt.set()
                     hb.cancel()
@@ -437,7 +484,9 @@ async def main():
             if attempt == 1 and "refused" in str(e).lower():
                 print(f"❌ Verbinding geweigerd. Draait het AP op {args.ip}?")
                 print("   Check: WiFi verbinden met 'Rover_AP' / 'rover123'")
-            delay = min(2 ** min(attempt, 4), 15)      # 2s, 4s, 8s, 15s, 15s...
+            # Eerste retry binnen 0,2 s: anders kan de 2 s wachttijd zelf het
+            # replayvenster laten verstrijken. Daarna begrensde exponentiële backoff.
+            delay = min(0.2 * 2 ** min(max(attempt - 1, 0), 4), 3.0)
             print(f"⚠️ verbinding weg ({e}) - opnieuw in {delay}s  (Ctrl+C stopt)")
             try:
                 await asyncio.sleep(delay)
@@ -446,22 +495,22 @@ async def main():
                 return
 
 
-async def run_session(ws, args):
+async def run_session(ws, args, session: Optional[dict] = None):
     """Eén verbindingssessie: kies de modus en voer hem uit."""
     if args.pid_step is not None or args.pid_ramp:
         await pid_test(ws, step_mm_s=args.pid_step, ramp=args.pid_ramp,
-                       seconds=args.seconds, csv_path=args.csv)
+                       seconds=args.seconds, csv_path=args.csv, session=session)
     elif args.auto:
         await test_basic_movement(ws)
         await test_speed_ramp(ws)
         await test_steering(ws)
         await test_mode_switch(ws)
     elif args.joystick:
-        await joystick_control(ws)
+        await joystick_control(ws, session)
     elif args.interactive:
-        await interactive_control(ws)
+        await interactive_control(ws, session)
     else:
-        await interactive_control(ws)      # default
+        await interactive_control(ws, session)      # default
 
 
 async def heartbeat(ws, stop_evt):
