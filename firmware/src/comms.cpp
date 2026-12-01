@@ -302,31 +302,58 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
 
 // ==================== REPLAY-PUMP (Core 1, NOOIT async_tcp) ====================
 void pump_telemetry_replay() {
-  std::lock_guard<std::mutex> lock(tlm_mtx);
-  for (ClientReplayState& state : replay_clients) {
-    if (!state.replay_pending) continue;
+  // Kopieer per pending client één chunk frames ONDER de lock en serialiseer/
+  // send daarbuiten (issue #52 A5). De JSON-opbouw (en de WS-queue) mag de
+  // live-producent op Core 1 niet vasthouden.
+  std::vector<uint32_t> pending_ids;
+  {
+    std::lock_guard<std::mutex> lock(tlm_mtx);
+    for (const ClientReplayState& state : replay_clients) {
+      if (state.replay_pending) pending_ids.push_back(state.id);
+    }
+  }
 
-    // De pure replay_step (control_logic.h) doet chunking, cursorbeleid en
-    // stop-bij-falen; diezelfde functie is native getest (#52 punt 5). De
-    // pointers blijven geldig omdat push() op dezezelfde Core-1-loop loopt en
-    // de mutex de WS-callbacks buiten houdt.
+  for (uint32_t id : pending_ids) {
+    TelemetryFrame frames[TLM_REPLAY_CHUNK];
+    size_t n = 0;
+    uint32_t cursor = 0;
+    uint32_t last_seq = 0;
+    {
+      std::lock_guard<std::mutex> lock(tlm_mtx);
+      ClientReplayState* state = find_replay_client(id);
+      if (!state || !state->replay_pending) continue;
+      cursor = state->cursor;
+      const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+      n = tlm_buffer.since(cursor, ptrs, TLM_REPLAY_CHUNK);
+      for (size_t i = 0; i < n; ++i) frames[i] = *ptrs[i];
+      last_seq = tlm_buffer.last_seq();
+    }
+
+    // Gechunkte replay buiten de lock; de pure replay_step_frames() doet
+    // chunking, cursorbeleid en stop-bij-falen (native getest, #52 punt 5).
     //
     // LET OP (#52 punt 7): ws.client()/availableForWrite() traverseren
     // AsyncWebServer's _clients vanuit Core 1, terwijl de AsyncTCP-taak op
     // Core 0 _newClient kan muteren; de library lockt dat niet. Dit is
     // pre-existing gedrag. We cachen hier bewust GEEN client-pointer: die kan
     // na een disconnect dangling raken. Zie docs/pinout_reference.md.
-    ReplayStep step = replay_step(
-        tlm_buffer, state.cursor, TLM_REPLAY_CHUNK,
-        [&state](const TelemetryFrame* frame) {
-          AsyncWebSocketClient* client = ws.client(state.id);
-          if (!client || !ws.availableForWrite(state.id)) {
+    ReplayStep step = replay_step_frames(
+        frames, n, cursor, last_seq, TLM_REPLAY_CHUNK,
+        [id](const TelemetryFrame* frame) {
+          AsyncWebSocketClient* client = ws.client(id);
+          if (!client || !ws.availableForWrite(id)) {
             return false;                // volle WS-queue/weg: later verder
           }
           // JSON pas hier opbouwen (issue #54): de ring bewaart binair.
           char out[TLM_FRAME_JSON_BYTES];
           size_t out_len = serialize_telemetry_frame(*frame, out, sizeof(out));
-          if (out_len == 0) return false;   // past niet -> geen valse send
+          if (out_len == 0) {
+            // A8: nooit stil stoppen; anders hangt deze client voor altijd in
+            // replay zonder enige aanwijzing in de log.
+            Serial.printf("TELEMETRIE: replay-JSON past niet (seq %lu)\n",
+                          (unsigned long)frame->seq);
+            return false;                // past niet -> geen valse send
+          }
           // client->text(...) == true is de ENIGE enqueue-success voor deze
           // client. Geen textAll/PARTIALLY_ENQUEUED/DISCARDED: die
           // aggregaatstatussen kunnen nooit een individuele cursor veilig
@@ -334,78 +361,81 @@ void pump_telemetry_replay() {
           return client->text(out, out_len);
         });
 
-    state.cursor = step.cursor;
-    state.replay_frames += step.sent;
+    bool finished = false;
+    uint32_t replay_frames = 0;
+    {
+      std::lock_guard<std::mutex> lock(tlm_mtx);
+      ClientReplayState* state = find_replay_client(id);
+      // Alleen toepassen op dezelfde epoch/cursor: een nieuwe `since` of een
+      // reconnect kan tijdens de send (buiten de lock) zijn binnengekomen.
+      if (!state || !state->replay_pending || state->cursor != cursor) continue;
+      state->cursor = step.cursor;
+      state->replay_frames += step.sent;
+      if (!step.stopped && step.done) {
+        // Alleen afronden als er tijdens de send (buiten de lock) geen nieuw
+        // frame is gepusht. Anders bleef dat frame onverzonden achter: live
+        // sloeg deze client over (pending) en de volgende pump moet het nog
+        // via replay sturen.
+        if (tlm_buffer.last_seq() <= step.cursor) {
+          state->replay_pending = false;
+          finished = true;
+          replay_frames = state->replay_frames;
+        }
+      }
+    }
 
     if (step.evicted) {
       // De gevraagde seq is al ge-evict: dit is expliciet best effort, geen
       // valse garantie voor dips langer dan het ringbuffer-venster.
       Serial.printf("REPLAY: client #%lu mist seq %lu..%lu door evictie\n",
-                    state.id, step.missing_from, step.missing_to);
+                    (unsigned long)id, (unsigned long)step.missing_from,
+                    (unsigned long)step.missing_to);
     }
-
-    if (step.stopped) continue;          // live blijft voor deze client gepauzeerd
-    if (step.done) {
-      // Alles dat nu in de ring zit is verstuurd (of er was niets meer).
-      state.replay_pending = false;
+    if (finished) {
       Serial.printf("REPLAY klaar: client #%lu, %lu frames, heap %u bytes\n",
-                    state.id, state.replay_frames,
+                    (unsigned long)id, (unsigned long)replay_frames,
                     (unsigned)ESP.getFreeHeap());
     }
   }
 }
 
 // ==================== TELEMETRY ====================
-// Begrens float/int-sensordata tot het compacte ringformaat (issue #54).
-static int16_t sat_i16(long long v) {
-  if (v > 32767) return 32767;
-  if (v < -32768) return -32768;
-  return (int16_t)v;
-}
-
-static int16_t sat_i16_round(double v) {
-  return sat_i16((long long)llround(v));
-}
-
-static int32_t sat_i32(long long v) {
-  if (v > 2147483647LL) return 2147483647LL;
-  if (v < -2147483648LL) return (-2147483647LL - 1);
-  return (int32_t)v;
-}
-
 void send_telemetry() {
   // Frames worden ook zonder verbonden client gegenereerd en binair in de
   // vaste ringbuffer bewaard; alleen VERSTUREN slaan we over als niemand
   // luistert. JSON wordt pas op het send-moment opgebouwd (issue #54).
-  TelemetrySample sample{};
-  sample.dist_front = sat_i16(sensors.dist_front);
-  sample.dist_rear = sat_i16(sensors.dist_rear);
-  sample.bat_d10 = sat_i16_round(sensors.bat_voltage * 10.0);
-  sample.roll_d10 = sat_i16_round(sensors.roll * 10.0);
-  sample.pitch_d10 = sat_i16_round(sensors.pitch * 10.0);
-  sample.yaw_d10 = sat_i16_round(sensors.yaw * 10.0);
-  sample.enc_L = sat_i32(enc_count_L);
-  sample.enc_R = sat_i32(enc_count_R);
-  sample.speed_L = sat_i16_round(speed_L);
-  sample.speed_R = sat_i16_round(speed_R);
+  TelemetryInputs in;
+  in.dist_front = sensors.dist_front;
+  in.dist_rear = sensors.dist_rear;
+  in.bat_voltage = sensors.bat_voltage;
+  in.roll = sensors.roll;
+  in.pitch = sensors.pitch;
+  in.yaw = sensors.yaw;
+  in.enc_L = enc_count_L;
+  in.enc_R = enc_count_R;
+  in.speed_L = speed_L;
+  in.speed_R = speed_R;
   // Voor het tunen (#15): setpoint en werkelijke PWM naast de snelheid.
-  sample.setpoint_L = sat_i16_round(pid_setpoint_L);
-  sample.setpoint_R = sat_i16_round(pid_setpoint_R);
+  in.setpoint_L = pid_setpoint_L;
+  in.setpoint_R = pid_setpoint_R;
   // pwmL/R = werkelijk toegepaste PWM.
   // outL/R = wat de PID WIL doen - het nuttige signaal tijdens het tunen.
-  sample.pwm_L = sat_i16(motor.pwm_L);
-  sample.pwm_R = sat_i16(motor.pwm_R);
-  sample.out_L = sat_i16_round(pid_output_L);
-  sample.out_R = sat_i16_round(pid_output_R);
-  sample.line_x100 = sat_i16_round(sensors.line_pos * 100.0);
-  sample.mode = (uint8_t)(cmd.mode < 0 ? 0 : (cmd.mode > 255 ? 255 : cmd.mode));
-  sample.estop = emergency_stop;
-  sample.sim = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
+  in.pwm_L = motor.pwm_L;
+  in.pwm_R = motor.pwm_R;
+  in.out_L = pid_output_L;
+  in.out_R = pid_output_R;
+  in.line_pos = sensors.line_pos;
+  in.mode = cmd.mode;
+  in.estop = emergency_stop;
+  in.sim = sim_enabled;          // issue #23: nooit vergeten dat dit nep is
   // issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning.
-  sample.sim_v_bat_x100 = sat_i16_round(sim_v_bat * 100.0);
-  sample.obst_front = obst_front;      // issue #17: obstakel voor/achter
-  sample.obst_rear = obst_rear;
-  sample.obst_enabled = obst_stop_enabled;
+  in.sim_v_bat = sim_v_bat;
+  in.obst_front = obst_front;    // issue #17: obstakel voor/achter
+  in.obst_rear = obst_rear;
+  in.obst_enabled = obst_stop_enabled;
+
+  // Pure mapping (incl. saturatie/NaN) in control_logic.h, native getest.
+  TelemetrySample sample = make_telemetry_sample(in);
 
   TelemetryFrame frame = make_telemetry_frame(
       sample, millis(), (uint16_t)ws.count());   // aantal clients (#20)

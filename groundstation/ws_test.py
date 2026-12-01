@@ -137,11 +137,11 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
 
     Alleen een echte hello met uint32-seq is een replay-anker. Legacy-firmware
     zonder seq krijgt GEEN since (dat zou T=0/S=0/M=0 zijn, #52 punt 1). Een
-    reboot wordt **primair** herkend aan een andere `hello.boot`; zonder
-    boot-id vallen we terug op een lagere hello.seq of een DALENDE hello.up
-    (#52 punt 4). `last_up` wordt tijdens de sessie uit elk telemetrieframe
-    bijgewerkt (note_received_frame), zodat die fallback niet veroudert. Reset
-    bij een epoch de dedupe-cursor naar de nieuwe hello.seq.
+    reboot-signaal is een andere `hello.boot`; een lagere hello.seq of een
+    DALENDE hello.up tellen ALTIJD mee als extra signaal, ook bij een gelijke
+    boot-id (#52 B1). `last_up` wordt tijdens de sessie uit elk
+    telemetrieframe bijgewerkt (note_received_frame), zodat die fallback niet
+    veroudert. Reset bij een epoch de dedupe-cursor naar de nieuwe hello.seq.
 
     Geeft True terug als er een since-commando is verstuurd.
     """
@@ -157,11 +157,13 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
     last_seq = session.get("last_seq")
     last_boot = session.get("boot_id")
 
-    if boot is not None and last_boot is not None:
-        new_epoch = boot != last_boot
-    else:
-        new_epoch = ((last_seq is not None and seq < last_seq) or
-                     (last_up is not None and up is not None and up < last_up))
+    # Boot-id is een EXTRA signaal, geen vervanging: ook bij een gelijke
+    # boot-id moet een reboot met lagere up/seq gedetecteerd worden (#52 B1).
+    new_epoch = (
+        (boot is not None and last_boot is not None and boot != last_boot)
+        or (last_seq is not None and seq < last_seq)
+        or (last_up is not None and up is not None and up < last_up)
+    )
     if boot is not None:
         session["boot_id"] = boot
     if up is not None:

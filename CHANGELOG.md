@@ -64,9 +64,9 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   rover niet onbedoeld. `{"tlm":N,"since":M}` verwerkt nu **beide** keys (eerst
   rate, dan replay), zowel in firmware, simulator als native tests. De
   connect-cursor wordt één keer vastgelegd en als `hello.seq` gebruikt. Een
-  reboot wordt **primair** herkend aan een nieuwe willekeurige `hello.boot`
-  (uint32 per firmwarestart); zonder boot-id blijven een lagere seq of een
-  dalende `hello.up` de fallback. Het groundstation werkt `last_up` uit **elk
+  reboot-signaal is een nieuwe willekeurige `hello.boot`
+  (uint32 per firmwarestart); daarnaast blijven een lagere seq of een
+  dalende `hello.up` altijd de fallback. Het groundstation werkt `last_up` uit **elk
   telemetrieframe** bij, zodat die fallback niet veroudert; bij een herkende
   epoch reset dedupe en blijft de CSV-tijdas via een offset monotoon. Dat is
   expliciet best effort: een legacy-reboot die zowel `up` als `seq` laat
@@ -75,6 +75,35 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   Daarnaast logt de firmware de vrije heap na WiFi/WS-init en is de
   pre-existing Core-1/Core-0 clientlijst-race gedocumenteerd. Zie
   `docs/pinout_reference.md`.
+- #52 reviewronde 3 (delta-review op `64ca536`):
+  - **B1:** de boot-id mag de up/seq-fallback niet uitschakelen. Een gelijke
+    boot-id met een lagere `up`/`seq` is nu ook een epoch-reset; anders
+    bevriezen dedupe/CSV en loopt `t` terug. Fix + tests in `dashboard.py` en
+    `ws_test.py`.
+  - **B2:** `boot_id` wordt pas **na `WiFi.softAP()`** gezet en gemengd met
+    `micros()` (`esp_random() ^ micros()`), zodat de hardware-RNG met RF-ruis
+    is gevoed. Op echte hardware (ESP32 DevKitC, 3 resets van de finale build)
+    gemeten: `0x2C8A2993`, `0x02A279D4`, `0x7A72E129` — drie verschillende
+    id's.
+  - **A1:** `mode` is `int16_t` in de binaire ring i.p.v. `uint8_t`; `M:-1`
+    blijft -1 (het oude JSON-frame klemde niet). Alleen buiten ±32767
+    satureert de firmware bewust.
+  - **A3:** `sat_i16_round()` vangt NaN expliciet als 0 af (geen
+    `llround(NaN)`/`-32768`) en satureert ±inf; native getest.
+  - **A4:** sensor -> `TelemetrySample` (incl. saturatie) is de pure
+    `make_telemetry_sample()` in `control_logic.h`; de worst-case-test gebruikt
+    die mapping i.p.v. een handmatige kopie.
+  - **A5:** `pump_telemetry_replay()` kopieert één chunk (max. 8 x 60 B) onder
+    `tlm_mtx` en serialiseert/send daarbuiten via de native geteste
+    `replay_step_frames()`; de lock omvat geen JSON-opbouw meer.
+  - **A8:** een replay-frame dat niet in de vaste JSON-buffer past
+    (`serialize == 0`) wordt gelogd i.p.v. stil te blijven hangen.
+  - Nitpick: `TelemetryFrame` heeft weer default-initializers
+    (`seq = 0; t_ms = 0; clients = 0;`).
+  - Verwacht/gedocumenteerd: `up` is uint32-seconden en **wrap na ~49,7
+    dagen** (epoch-detectie is dan best effort); de JSON-types van `spd.*` en
+    `enc.*` zijn integer i.p.v. double, numeriek protocol-compatibel. Zie
+    `docs/pinout_reference.md`.
 - PR #51/B1 (safety): `tlm` en `since` worden op **key-aanwezigheid** herkend.
   Niet-numerieke waarden worden genegeerd en vallen nooit door naar het rijpad;
   ook `{"tlm":10,"T":50}` voert geen rijcommando uit en ververst `last_cmd_ms`

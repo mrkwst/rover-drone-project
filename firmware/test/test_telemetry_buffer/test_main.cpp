@@ -290,36 +290,91 @@ void test_seq_is_serialized_in_telemetry_frame(void) {
   TEST_ASSERT_EQUAL_FLOAT(7.4f, stored["sim_v_bat"].as<float>());
 }
 
-// Worst-case frame via de ECHTE frame-opbouw + serializer (niet handmatig
-// JSON nabouwen): zo kan send_telemetry() niet buiten de test om wijzigen.
-void test_worst_case_telemetry_fits_frame_buffer(void) {
-  TelemetrySample s{};
-  s.dist_front = 400;
-  s.dist_rear = 400;
-  s.bat_d10 = 84;
-  s.roll_d10 = -1800;
-  s.pitch_d10 = -1800;
-  s.yaw_d10 = -1800;
-  s.enc_L = INT32_MIN;
-  s.enc_R = INT32_MIN;
-  s.speed_L = -350;
-  s.speed_R = -350;
-  s.setpoint_L = -350;
-  s.setpoint_R = -350;
-  s.pwm_L = -716;
-  s.pwm_R = -716;
-  s.out_L = -716;
-  s.out_R = -716;
-  s.line_x100 = -150;
-  s.mode = 2;
-  s.estop = false;
-  s.sim = true;
-  s.sim_v_bat_x100 = 840;
-  s.obst_front = false;
-  s.obst_rear = false;
-  s.obst_enabled = true;
+// ---------------------------------------------------- saturatie/NaN (#52 A3/A4)
+void test_sat_i16_round_nan_is_zero_not_min(void) {
+  // llround(NaN) is ongedefinieerd; expliciet 0 i.p.v. -32768.
+  TEST_ASSERT_EQUAL_INT16(0, sat_i16_round(NAN));
+  TEST_ASSERT_EQUAL_INT16(0, sat_i16_round(-NAN));
+  TEST_ASSERT_EQUAL_INT16(32767, sat_i16_round(INFINITY));
+  TEST_ASSERT_EQUAL_INT16(-32768, sat_i16_round(-INFINITY));
+  TEST_ASSERT_EQUAL_INT16(32767, sat_i16_round(1e12));
+  TEST_ASSERT_EQUAL_INT16(-32768, sat_i16_round(-1e12));
+  TEST_ASSERT_EQUAL_INT16(123, sat_i16_round(123.4));
+  TEST_ASSERT_EQUAL_INT16(-123, sat_i16_round(-123.4));
+}
 
-  TelemetryFrame f = make_telemetry_frame(s, 4294967295u, 65535);
+void test_telemetry_sample_maps_mode_without_uint8_clamp(void) {
+  // A1: het oude frame schreef cmd.mode ongewijzigd; -1 en 300 blijven behouden.
+  TelemetryInputs in;
+  in.mode = -1;
+  TEST_ASSERT_EQUAL_INT16(-1, make_telemetry_sample(in).mode);
+  in.mode = 300;
+  TEST_ASSERT_EQUAL_INT16(300, make_telemetry_sample(in).mode);
+  in.mode = -300;
+  TEST_ASSERT_EQUAL_INT16(-300, make_telemetry_sample(in).mode);
+}
+
+void test_telemetry_sample_maps_saturates_and_tames_nan(void) {
+  TelemetryInputs in;
+  in.dist_front = 100000;
+  in.dist_rear = -100000;
+  in.bat_voltage = NAN;
+  in.roll = INFINITY;
+  in.speed_L = NAN;
+  in.speed_R = 1e9f;
+  in.setpoint_L = -1e9;
+  in.pwm_L = 400000;
+  in.out_R = NAN;
+  in.line_pos = NAN;
+  in.enc_L = 5000000000LL;
+  in.enc_R = -5000000000LL;
+
+  TelemetrySample s = make_telemetry_sample(in);
+  TEST_ASSERT_EQUAL_INT16(32767, s.dist_front);
+  TEST_ASSERT_EQUAL_INT16(-32768, s.dist_rear);
+  TEST_ASSERT_EQUAL_INT16(0, s.bat_d10);          // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(32767, s.roll_d10);     // inf -> saturatie
+  TEST_ASSERT_EQUAL_INT16(0, s.speed_L);          // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(32767, s.speed_R);
+  TEST_ASSERT_EQUAL_INT16(-32768, s.setpoint_L);
+  TEST_ASSERT_EQUAL_INT16(32767, s.pwm_L);
+  TEST_ASSERT_EQUAL_INT16(0, s.out_R);            // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(0, s.line_x100);        // NaN -> 0
+  TEST_ASSERT_EQUAL_INT32(INT32_MAX, s.enc_L);
+  TEST_ASSERT_EQUAL_INT32(INT32_MIN, s.enc_R);
+}
+
+// Worst-case frame via de ECHTE input-mapping + frame-opbouw + serializer
+// (niet handmatig): zo kan send_telemetry() niet buiten de test om wijzigen.
+void test_worst_case_telemetry_fits_frame_buffer(void) {
+  TelemetryInputs in;
+  in.dist_front = 400;
+  in.dist_rear = 400;
+  in.bat_voltage = 8.4f;
+  in.roll = -180.0f;
+  in.pitch = -180.0f;
+  in.yaw = -180.0f;
+  in.enc_L = INT32_MIN;
+  in.enc_R = INT32_MIN;
+  in.speed_L = -350.0f;
+  in.speed_R = -350.0f;
+  in.setpoint_L = -350.0;
+  in.setpoint_R = -350.0;
+  in.pwm_L = -716;
+  in.pwm_R = -716;
+  in.out_L = -716.0;
+  in.out_R = -716.0;
+  in.line_pos = -1.5f;
+  in.mode = 2;
+  in.estop = false;
+  in.sim = true;
+  in.sim_v_bat = 8.4f;
+  in.obst_front = false;
+  in.obst_rear = false;
+  in.obst_enabled = true;
+
+  TelemetryFrame f = make_telemetry_frame(
+      make_telemetry_sample(in), 4294967295u, 65535);
   f.seq = 4294967295u;
   char out[TLM_FRAME_JSON_BYTES];
   size_t len = serialize_telemetry_frame(f, out, sizeof(out));
@@ -538,6 +593,32 @@ void test_replay_step_empty_normalizes_future_since(void) {
   TEST_ASSERT_EQUAL_UINT32(2, step.cursor);       // toekomstige since normaliseren
 }
 
+void test_replay_step_frames_handles_copied_chunk(void) {
+  // A5: de pump kopieert de chunk onder de lock en serialiseert daarna buiten
+  // de lock. Deze variant moet exact dezelfde chunk/cursor-semantiek hebben.
+  TelemetryRingBuffer buf(8, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
+  const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+  size_t n = buf.since(0, ptrs, TLM_REPLAY_CHUNK);
+  TEST_ASSERT_EQUAL_UINT(5, n);
+  TelemetryFrame copies[TLM_REPLAY_CHUNK];
+  for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+
+  std::vector<uint32_t> received;
+  ReplayStep step = replay_step_frames(
+      copies, n, 0, buf.last_seq(), TLM_REPLAY_CHUNK,
+      [&](const TelemetryFrame* f) {
+        received.push_back(f->seq);
+        return true;
+      });
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_FALSE(step.stopped);
+  TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
+  TEST_ASSERT_EQUAL_UINT(5, received.size());
+  TEST_ASSERT_EQUAL_UINT32(1, received.front());
+  TEST_ASSERT_EQUAL_UINT32(5, received.back());
+}
+
 void test_replay_step_reports_eviction_gap(void) {
   TelemetryRingBuffer buf(3, 100000);
   for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0); // seq 3,4,5
@@ -569,6 +650,9 @@ int main(int argc, char **argv) {
   RUN_TEST(test_buffer_empty);
   RUN_TEST(test_buffer_assigns_monotonic_seq_and_keeps_order);
   RUN_TEST(test_seq_is_serialized_in_telemetry_frame);
+  RUN_TEST(test_sat_i16_round_nan_is_zero_not_min);
+  RUN_TEST(test_telemetry_sample_maps_mode_without_uint8_clamp);
+  RUN_TEST(test_telemetry_sample_maps_saturates_and_tames_nan);
   RUN_TEST(test_worst_case_telemetry_fits_frame_buffer);
   RUN_TEST(test_buffer_capacity_evicts_oldest);
   RUN_TEST(test_buffer_time_window_evicts_old_frames);
@@ -580,6 +664,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_replay_step_chunks_without_duplicates);
   RUN_TEST(test_replay_step_stops_at_failed_enqueue_and_resumes);
   RUN_TEST(test_replay_step_empty_normalizes_future_since);
+  RUN_TEST(test_replay_step_frames_handles_copied_chunk);
   RUN_TEST(test_replay_step_reports_eviction_gap);
   return UNITY_END();
 }

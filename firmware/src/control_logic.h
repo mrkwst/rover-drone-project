@@ -23,6 +23,7 @@
 #include <cstring>
 #include <string>
 #include <vector>
+#include <cmath>
 #include <ArduinoJson.h>
 
 // ==================== RICHTINGBEWUSTE OBSTAKEL-REM (issue #17 / #26) ========
@@ -257,6 +258,30 @@ inline uint32_t tlm_period_ms(float hz) {
 }
 
 // ==================== TELEMETRY RINGBUFFER (binair, #54) ====================
+// Begrens sensordata tot het compacte ringformaat (#54). Puur en native
+// getest, zodat comms.cpp en de tests dezelfde grenzen gebruiken (issue #52).
+inline int16_t sat_i16(long long v) {
+  if (v > 32767) return 32767;
+  if (v < -32768) return -32768;
+  return (int16_t)v;
+}
+
+// NaN heeft geen geldige int-representatie. Zonder expliciete check wordt
+// llround(NaN) undefined/INT64_MIN en belandt er -32768 in de telemetrie
+// (issue #52 A3). Kies 0 als neutrale, zichtbaar ongeldige waarde.
+inline int16_t sat_i16_round(double v) {
+  if (!(v == v)) return 0;                 // NaN
+  if (v > 32767.0) return 32767;           // ook +inf
+  if (v < -32768.0) return -32768;         // ook -inf
+  return (int16_t)llround(v);
+}
+
+inline int32_t sat_i32(long long v) {
+  if (v > 2147483647LL) return 2147483647LL;
+  if (v < -2147483648LL) return (-2147483647LL - 1);
+  return (int32_t)v;
+}
+
 // Alleen de waarden die in het JSON-frame terechtkomen. Geen strings, geen
 // pointers: dit is één compact, vast formaat dat veilig in .bss past.
 struct TelemetrySample {
@@ -276,7 +301,10 @@ struct TelemetrySample {
   int16_t out_R;
   int16_t line_x100;        // lijnpositie x 100
   int16_t sim_v_bat_x100;   // V x 100 (alleen relevant als sim)
-  uint8_t mode;             // 0=manual, 1=auto, 2=estop-clear
+  // int16 i.p.v. uint8: het oude JSON-frame schreef cmd.mode ongewijzigd weg.
+  // Met uint8 werd M:-1 stil 0 en M:300 stil 255 (issue #52 A1). int16
+  // behoudt het protocolbereik; buiten ±32767 satureren we bewust.
+  int16_t mode;             // 0=manual, 1=auto, 2=estop-clear
   bool estop;
   bool sim;
   bool obst_front;
@@ -286,11 +314,71 @@ struct TelemetrySample {
   int32_t enc_R;
 };
 
+// Alle ruwe invoer van send_telemetry() op één plek. Zo is de mapping naar het
+// compacte ringformaat pure, native geteste logica i.p.v. een handmatige kopie
+// in de test (issue #52 A4).
+struct TelemetryInputs {
+  int dist_front = -1;
+  int dist_rear = -1;
+  float bat_voltage = 0.0f;
+  float roll = 0.0f;
+  float pitch = 0.0f;
+  float yaw = 0.0f;
+  long enc_L = 0;
+  long enc_R = 0;
+  float speed_L = 0.0f;
+  float speed_R = 0.0f;
+  double setpoint_L = 0.0;
+  double setpoint_R = 0.0;
+  int pwm_L = 0;
+  int pwm_R = 0;
+  double out_L = 0.0;
+  double out_R = 0.0;
+  float line_pos = 0.0f;
+  int mode = 0;
+  bool estop = false;
+  bool sim = false;
+  float sim_v_bat = 0.0f;
+  bool obst_front = false;
+  bool obst_rear = false;
+  bool obst_enabled = true;
+};
+
+// Sensorwaarden -> compact ringformaat, inclusief saturatie/afronding (#52 A3).
+inline TelemetrySample make_telemetry_sample(const TelemetryInputs& in) {
+  TelemetrySample s{};
+  s.dist_front = sat_i16(in.dist_front);
+  s.dist_rear = sat_i16(in.dist_rear);
+  s.bat_d10 = sat_i16_round(in.bat_voltage * 10.0);
+  s.roll_d10 = sat_i16_round(in.roll * 10.0);
+  s.pitch_d10 = sat_i16_round(in.pitch * 10.0);
+  s.yaw_d10 = sat_i16_round(in.yaw * 10.0);
+  s.enc_L = sat_i32(in.enc_L);
+  s.enc_R = sat_i32(in.enc_R);
+  s.speed_L = sat_i16_round(in.speed_L);
+  s.speed_R = sat_i16_round(in.speed_R);
+  s.setpoint_L = sat_i16_round(in.setpoint_L);
+  s.setpoint_R = sat_i16_round(in.setpoint_R);
+  s.pwm_L = sat_i16(in.pwm_L);
+  s.pwm_R = sat_i16(in.pwm_R);
+  s.out_L = sat_i16_round(in.out_L);
+  s.out_R = sat_i16_round(in.out_R);
+  s.line_x100 = sat_i16_round(in.line_pos * 100.0);
+  s.mode = sat_i16(in.mode);
+  s.estop = in.estop;
+  s.sim = in.sim;
+  s.sim_v_bat_x100 = sat_i16_round(in.sim_v_bat * 100.0);
+  s.obst_front = in.obst_front;
+  s.obst_rear = in.obst_rear;
+  s.obst_enabled = in.obst_enabled;
+  return s;
+}
+
 struct TelemetryFrame {
   TelemetrySample sample;
-  uint32_t seq;             // monotone volgnummer (1,2,3,...)
-  uint32_t t_ms;            // frame-tijd in ms (millis() op de rover)
-  uint16_t clients;         // ws.count() op het frame-moment
+  uint32_t seq = 0;         // monotone volgnummer (1,2,3,...)
+  uint32_t t_ms = 0;        // frame-tijd in ms (millis() op de rover)
+  uint16_t clients = 0;     // ws.count() op het frame-moment
 };
 
 // Bouw een binair frame. `seq` wordt pas door TelemetryRingBuffer::push()
@@ -441,47 +529,69 @@ struct ReplayStep {
   uint32_t missing_to = 0;
 };
 
+// Kern over een AL GEKOPIEERDE chunk frames. De replay-pump kopieert de frames
+// onder `tlm_mtx` en roept deze functie daarna buiten de lock aan, zodat de
+// JSON-serialisatie de Core-1-producent niet blokkeert (issue #52 A5).
 template <typename SendFn>
-inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor,
-                              size_t chunk_size, SendFn send) {
+inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
+                                     uint32_t cursor, uint32_t last_seq,
+                                     size_t chunk_size, SendFn send) {
   ReplayStep out;
   out.cursor = cursor;
 
   if (chunk_size == 0) {
+    out.done = true;
+    out.cursor = last_seq;
+    return out;
+  }
+  if (chunk_size > TLM_REPLAY_CHUNK) chunk_size = TLM_REPLAY_CHUNK;
+  if (n > chunk_size) n = chunk_size;
+  if (n == 0) {
+    out.done = true;
+    out.cursor = last_seq;            // toekomstige since normaliseren
+    return out;
+  }
+
+  if (cursor != UINT32_MAX && frames[0].seq > cursor + 1) {
+    out.evicted = true;
+    out.missing_from = cursor + 1;
+    out.missing_to = frames[0].seq - 1;
+  }
+
+  for (size_t i = 0; i < n; ++i) {
+    if (!send(&frames[i])) {
+      out.stopped = true;             // cursor bewust NIET ophogen
+      break;
+    }
+    out.cursor = frames[i].seq;       // pas NA geslaagde enqueue/send
+    ++out.sent;
+  }
+
+  if (!out.stopped && n < chunk_size) {
+    out.done = true;
+    out.cursor = last_seq;
+  }
+  return out;
+}
+
+template <typename SendFn>
+inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor,
+                              size_t chunk_size, SendFn send) {
+  if (chunk_size == 0) {
+    ReplayStep out;
     out.done = true;
     out.cursor = buffer.last_seq();
     return out;
   }
   if (chunk_size > TLM_REPLAY_CHUNK) chunk_size = TLM_REPLAY_CHUNK;
 
-  const TelemetryFrame* frames[TLM_REPLAY_CHUNK];
-  size_t n = buffer.since(cursor, frames, chunk_size);
-  if (n == 0) {
-    out.done = true;
-    out.cursor = buffer.last_seq();   // toekomstige since normaliseren
-    return out;
-  }
-
-  if (cursor != UINT32_MAX && frames[0]->seq > cursor + 1) {
-    out.evicted = true;
-    out.missing_from = cursor + 1;
-    out.missing_to = frames[0]->seq - 1;
-  }
-
-  for (size_t i = 0; i < n; ++i) {
-    if (!send(frames[i])) {
-      out.stopped = true;             // cursor bewust NIET ophogen
-      break;
-    }
-    out.cursor = frames[i]->seq;      // pas NA geslaagde enqueue/send
-    ++out.sent;
-  }
-
-  if (!out.stopped && n < chunk_size) {
-    out.done = true;
-    out.cursor = buffer.last_seq();
-  }
-  return out;
+  const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+  size_t n = buffer.since(cursor, ptrs, chunk_size);
+  // Kopieer de pointers naar een aaneengesloten chunk: de aanroeper (pump)
+  // doet hetzelfde onder de lock en serialiseert daarna buiten de lock.
+  TelemetryFrame copies[TLM_REPLAY_CHUNK];
+  for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+  return replay_step_frames(copies, n, cursor, buffer.last_seq(), chunk_size, send);
 }
 
 

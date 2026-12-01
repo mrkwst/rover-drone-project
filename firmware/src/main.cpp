@@ -130,9 +130,6 @@ void setup() {
                 (unsigned)sizeof(TelemetryRingBuffer),
                 (unsigned)TLM_BUFFER_FRAMES,
                 (unsigned)sizeof(TelemetryFrame));
-  // Willekeurige boot-id (issue #52 punt 4): het groundstation herkent een
-  // reboot hieraan; up/seq blijven de fallback voor oudere firmware.
-  boot_id = esp_random();
   
   // ==================== PIN INIT ====================
   // Motor driver
@@ -271,6 +268,15 @@ void setup() {
   } else {
     Serial.println("!! AP START MISLUKT - softAP() gaf false !!");
   }
+
+  // Willekeurige boot-id (issue #52 punt 4): het groundstation herkent een
+  // reboot hieraan; up/seq blijven de fallback voor oudere firmware.
+  // Pas NA WiFi.softAP(): dan is de hardware-RNG met RF-ruis gevoed. micros()
+  // erbij voorkomt dat een deterministische vroege RNG twee boots dezelfde id
+  // geeft (review B2).
+  boot_id = esp_random() ^ (uint32_t)micros();
+  Serial.printf("BOOT-ID: 0x%08lX (esp_random ^ micros, na softAP)\n",
+                (unsigned long)boot_id);
   
   // ==================== WEBSOCKET SERVER ====================
   ws.onEvent(ws_on_event);

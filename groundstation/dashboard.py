@@ -193,9 +193,10 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
     """Vraag replay ALLEEN bij een echte hello met geldige uint32-seq.
 
     - Verse start = hello.seq; reconnect = laatst werkelijk ontvangen seq.
-    - Reboot-detectie: **primair** een andere `hello.boot` (willekeurige
-      boot-id per firmwarestart). Zonder boot-id (oudere firmware) vallen we
-      terug op een lagere hello.seq of een DALENDE hello.up. `last_up` wordt
+    - Reboot-detectie: een andere `hello.boot` (willekeurige boot-id per
+      firmwarestart) is een extra signaal; een lagere hello.seq of een DALENDE
+      hello.up blijven ALTIJD meetellen (ook bij een gelijke boot-id). Zonder
+      boot-id (oudere firmware) werkt dus dezelfde fallback. `last_up` wordt
       tijdens de sessie uit elk telemetrieframe bijgewerkt (zie
       `note_telemetry_session`), zodat die fallback niet verouderd raakt.
     - Bij een nieuwe epoch resetten de dedupe-cursors van store/CSV, anders
@@ -215,11 +216,14 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
     last_up = session.get("last_up")
     last_boot = session.get("boot_id")
 
-    if boot is not None and last_boot is not None:
-        new_epoch = boot != last_boot
-    else:
-        new_epoch = ((last_seq is not None and seq < last_seq) or
-                     (last_up is not None and up is not None and up < last_up))
+    # Boot-id is een EXTRA signaal, geen vervanging: ook bij een gelijke
+    # boot-id moet een reboot met lagere up/seq gedetecteerd worden (#52 B1).
+    # Anders blijven de dedupe-cursors staan en bevriezen CSV/grafiek.
+    new_epoch = (
+        (boot is not None and last_boot is not None and boot != last_boot)
+        or (last_seq is not None and seq < last_seq)
+        or (last_up is not None and up is not None and up < last_up)
+    )
 
     if boot is not None:
         session["boot_id"] = boot

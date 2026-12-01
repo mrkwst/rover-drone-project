@@ -382,6 +382,54 @@ def test_boot_id_is_primary_epoch_signal(tmp_path):
     writer.close()
 
 
+def test_equal_boot_id_lower_up_or_seq_still_resets_epoch(tmp_path):
+    """B1: boot-id is een EXTRA signaal; de up/seq-fallback blijft altijd actief.
+
+    Een gelijke boot-id mag de fallback niet uitschakelen: een reboot met een
+    lagere up (of seq) moet nog steeds dedupe/CSV resetten, anders bevriezen
+    grafiek en CSV en loopt `t` achteruit.
+    """
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    async def scenario():
+        # Lagere up, hogere seq: fallback op up.
+        store = dashboard.Store(maxlen=10)
+        writer = dashboard.CsvWriter(str(tmp_path / "same_boot_up.csv"))
+        session = {"last_seq": 100, "last_up": 500, "boot_id": 0xAAAA,
+                   "store": store, "writer": writer}
+        ws = FakeWs()
+        await dashboard.request_replay(
+            ws, session, {"hello": 1, "seq": 150, "up": 2, "boot": 0xAAAA})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        assert store.last_seq == writer.last_seq == 150
+        writer.close()
+
+        # Lagere seq, hogere up: fallback op seq.
+        store = dashboard.Store(maxlen=10)
+        writer = dashboard.CsvWriter(str(tmp_path / "same_boot_seq.csv"))
+        session = {"last_seq": 100, "last_up": 500, "boot_id": 0xAAAA,
+                   "store": store, "writer": writer}
+        ws = FakeWs()
+        await dashboard.request_replay(
+            ws, session, {"hello": 1, "seq": 4, "up": 600, "boot": 0xAAAA})
+        assert ws.sent == [{"since": 4}]
+        assert session["last_seq"] == 4
+        assert store.last_seq == writer.last_seq == 4
+        # Het eerste nieuwe frame wordt niet door dedupe weggegooid.
+        msg = json.dumps({"v": 1, "seq": 5, "t": 0, "spd": {}})
+        assert store.add(msg) is True
+        assert writer.row(msg) is True
+        writer.close()
+
+    asyncio.run(scenario())
+
+
 def test_ws_test_uses_telemetry_up_and_boot_id():
     """ws_test: last_up uit frames + boot-id als primaire reboot-detectie."""
     class FakeWs:
@@ -403,6 +451,35 @@ def test_ws_test_uses_telemetry_up_and_boot_id():
         assert ws.sent == [{"since": 150}]
         assert session["last_seq"] == 150
         assert session["boot_id"] == 0xBBBB
+
+    asyncio.run(scenario())
+
+
+def test_ws_test_equal_boot_id_lower_up_or_seq_still_resets():
+    """B1: ook ws_test.py laat de fallback altijd meewegen bij gelijke boot-id."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    async def scenario():
+        session = {"last_seq": 100, "last_up": 500, "boot_id": 0xAAAA}
+        ws = FakeWs()
+        # Gelijke boot-id, lagere up, hogere seq -> epoch.
+        await ws_test.request_replay(
+            ws, session, {"hello": 1, "seq": 150, "up": 2, "boot": 0xAAAA})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+
+        # Gelijke boot-id, lagere seq, hogere up -> epoch.
+        session = {"last_seq": 100, "last_up": 500, "boot_id": 0xAAAA}
+        ws = FakeWs()
+        await ws_test.request_replay(
+            ws, session, {"hello": 1, "seq": 4, "up": 600, "boot": 0xAAAA})
+        assert ws.sent == [{"since": 4}]
+        assert session["last_seq"] == 4
 
     asyncio.run(scenario())
 
