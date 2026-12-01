@@ -134,9 +134,15 @@ Max. 8 gelijktijdige WS-clients (`WS_CLIENT_LIMIT`; gelijk aan
 `DEFAULT_MAX_WS_CLIENTS` op de ESP32). De ESPAsyncWebServer-library begrenst
 het aantal clients zelf NIET (`_newClient()` voegt altijd toe); daarom sluit de
 firmware de 9e client in `WS_EVT_CONNECT` meteen en logt dat rate-limited
-(max. 1/min, met reden en actueel aantal). De replay-pump gebruikt een vaste
-pending-buffer van 8; past daar onverwacht toch een pending client niet in, dan
-logt de firmware dat expliciet i.p.v. hem stil over te slaan.
+(max. 1/min, met reden en actueel aantal). Dat alleen is niet genoeg: de
+library checkt `_status` niet vóór `WS_EVT_DATA`, dus na `close()`
+(`WS_DISCONNECTING`) kan de geweigerde client nog data sturen zolang TCP open
+blijft. Daarom blokkeert de pure guard `ws_data_should_process()` elk datapad
+dat niet `WS_CONNECTED` is vóór `handle_ws_command()`; zo kan een geweigerde
+client geen `T`/`S` zetten (native getest). Het datapad is dus net zo belangrijk
+als de connect-grens. De replay-pump gebruikt een vaste pending-buffer van 8;
+past daar onverwacht toch een pending client niet in, dan logt de firmware dat
+expliciet i.p.v. hem stil over te slaan.
 
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
   {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,

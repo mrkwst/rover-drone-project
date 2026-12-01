@@ -772,6 +772,17 @@ void test_ws_client_limit_boundary(void) {
   TEST_ASSERT_FALSE(should_accept_client(WS_CLIENT_LIMIT + 2));
 }
 
+void test_ws_data_guard_blocks_non_connected_clients(void) {
+  // De library roept WS_EVT_DATA ook aan als de client al WS_DISCONNECTING is
+  // (na onze close() van de 9e client). Alleen een echt verbonden client mag
+  // het rijpad raken; anders kan een geweigerde client alsnog T/S zetten.
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Disconnecting, 16));
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Disconnected, 16));
+  TEST_ASSERT_TRUE(ws_data_should_process(WsClientStatus::Connected, 16));
+  // Leeg DATA-event blijft ongewijzigd: niets om te verwerken.
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Connected, 0));
+}
+
 void test_ws_reject_log_is_rate_limited(void) {
   TEST_ASSERT_TRUE(ws_reject_should_log(1000, 0));
   TEST_ASSERT_FALSE(ws_reject_should_log(
@@ -781,6 +792,11 @@ void test_ws_reject_log_is_rate_limited(void) {
   // M2-mutatie: millis()-wrap in de log-rate-limit (zelfde beleid als #56 A8).
   TEST_ASSERT_FALSE(ws_reject_should_log(59998, 0xFFFFFFFFu));
   TEST_ASSERT_TRUE(ws_reject_should_log(59999, 0xFFFFFFFFu));
+  // Wrap-probe halverwege de uint32-ruimte: `now >= last + interval` geeft
+  // hier FALSE, terwijl unsigned aftrek TRUE geeft. Zonder deze regel overleeft
+  // de wrap-onveilige mutatie de test.
+  TEST_ASSERT_TRUE(ws_reject_should_log(10, 0x80000000u));
+  TEST_ASSERT_FALSE(ws_reject_should_log(0x80000000u + 1000u, 0x80000000u));
 }
 
 void test_collect_pending_ids_reports_overflow(void) {
@@ -854,6 +870,7 @@ int main(int argc, char **argv) {
   RUN_TEST(test_collect_pending_ids_uses_fixed_buffer);
   RUN_TEST(test_serialize_fail_log_is_rate_limited);
   RUN_TEST(test_ws_client_limit_boundary);
+  RUN_TEST(test_ws_data_guard_blocks_non_connected_clients);
   RUN_TEST(test_ws_reject_log_is_rate_limited);
   RUN_TEST(test_collect_pending_ids_reports_overflow);
   return UNITY_END();

@@ -584,6 +584,27 @@ inline bool ws_reject_should_log(uint32_t now_ms, uint32_t last_log_ms) {
   return log_rate_limit_should_log(now_ms, last_log_ms, TLM_LOG_RATE_LIMIT_MS);
 }
 
+// Status van een AsyncWebSocketClient, als pure waarden. control_logic.h mag
+// de hardware-API niet includen; comms.cpp controleert met static_assert dat
+// deze waarden exact gelijk zijn aan de `AwsClientStatus`-enum van de library
+// (WS_DISCONNECTED=0, WS_CONNECTED=1, WS_DISCONNECTING=2).
+enum class WsClientStatus : uint8_t {
+  Disconnected = 0,
+  Connected = 1,
+  Disconnecting = 2,
+};
+
+// Beslist of een WS_EVT_DATA-pad verwerkt mag worden. Dit is een
+// VEILIGHEIDSGUARD, geen optimalisatie: `client->close()` zet de status op
+// WS_DISCONNECTING, maar de library roept `_handleEvent(..., WS_EVT_DATA, ...)`
+// daarna ZONDER statuscheck nog aan zolang de TCP-verbinding open blijft. Zonder
+// deze guard kan een geweigerde 9e client alsnog `T`/`S` zetten en rijden (#56).
+// Alleen een daadwerkelijk verbonden client met data mag door; een lege DATA-
+// callback verwerken we net als voorheen niet.
+inline bool ws_data_should_process(WsClientStatus status, size_t len) {
+  return len > 0 && status == WsClientStatus::Connected;
+}
+
 // Verzamel clients met een lopende replay in een VASTE buffer. De pump draait
 // in de 1 kHz-loop; een std::vector voor deze ids is daar onnodige heap. LET
 // OP: dit zegt NIETS over de WS-send; de library alloceert per `text()` nog

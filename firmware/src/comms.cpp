@@ -41,6 +41,14 @@ static std::vector<ClientReplayState> replay_clients;
 // client die in een lus verbinding maakt de console overspoelen.
 static_assert(DEFAULT_MAX_WS_CLIENTS == WS_CLIENT_LIMIT,
               "WS_CLIENT_LIMIT moet gelijk zijn aan DEFAULT_MAX_WS_CLIENTS");
+// De pure guard gebruikt eigen statuswaarden (geen hardware-API in
+// control_logic.h); borg dat ze exact op de library-enum aansluiten.
+static_assert((int)WsClientStatus::Disconnected == (int)WS_DISCONNECTED,
+              "WsClientStatus::Disconnected moet WS_DISCONNECTED zijn");
+static_assert((int)WsClientStatus::Connected == (int)WS_CONNECTED,
+              "WsClientStatus::Connected moet WS_CONNECTED zijn");
+static_assert((int)WsClientStatus::Disconnecting == (int)WS_DISCONNECTING,
+              "WsClientStatus::Disconnecting moet WS_DISCONNECTING zijn");
 static uint32_t last_ws_reject_log_ms = 0;
 static uint32_t ws_rejected_total = 0;
 static uint32_t last_pending_overflow_log_ms = 0;
@@ -144,6 +152,11 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
                         (unsigned)client_count,
                         (unsigned long)ws_rejected_total);
         }
+        // Alleen het WS-closeframe. De TCP-hard-close
+        // (`client->client()->close(true)`) doen we hier bewust NIET: die kan
+        // via onDisconnect de AsyncClient-facade synchroon vrijgeven terwijl
+        // _newClient()/_ack() nog in de connect-callback zitten. Het datapad
+        // hieronder is de veiligheidsgrens, niet de snelheid van sluiten.
         client->close();
         break;
       }
@@ -188,10 +201,17 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
       }
       break;
     case WS_EVT_DATA:
-      if (len > 0) {
-        data[len] = 0;  // Null-terminate
-        handle_ws_command((char*)data, client->id());
+      // VEILIGHEIDSGUARD (#56): de library checkt `_status` niet vóór
+      // WS_EVT_DATA. Na onze `close()` in WS_EVT_CONNECT is de status
+      // WS_DISCONNECTING, maar de TCP-verbinding kan nog open zijn en er kan
+      // dus alsnog DATA binnenkomen. Zonder deze guard zou een geweigerde 9e
+      // client tóch T/S zetten. Alleen WS_CONNECTED mag het rijpad raken.
+      if (!ws_data_should_process(
+              static_cast<WsClientStatus>(client->status()), len)) {
+        break;
       }
+      data[len] = 0;  // Null-terminate
+      handle_ws_command((char*)data, client->id());
       break;
     default:
       break;
