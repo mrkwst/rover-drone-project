@@ -632,6 +632,203 @@ void test_replay_step_reports_eviction_gap(void) {
   TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
 }
 
+// ---------------------------------------------------- serialisatiefout (#56 A8)
+// Een frame dat niet in JSON past mag de replay nooit voor altijd in
+// `replay_pending` laten hangen: de pump slaat het over (cursor schuift op)
+// i.p.v. elke 1 kHz-iteratie opnieuw hetzelfde frame te proberen.
+void test_serialize_failure_maps_to_skip_not_retry(void) {
+  TelemetryFrame f = test_frame(1000, 42);
+  f.seq = 7;
+  char tiny[8];
+  size_t len = serialize_telemetry_frame(f, tiny, sizeof(tiny));
+  TEST_ASSERT_EQUAL_UINT(0, len);            // past niet -> nooit afgekapt
+  TEST_ASSERT_TRUE(replay_send_result(len, false) == ReplaySendResult::Skip);
+  TEST_ASSERT_TRUE(replay_send_result(len, true) == ReplaySendResult::Skip);
+  // Een geserialiseerd frame volgt nog steeds de gewone send/retry-regels.
+  TEST_ASSERT_TRUE(replay_send_result(len + 1, true) == ReplaySendResult::Sent);
+  TEST_ASSERT_TRUE(replay_send_result(len + 1, false) == ReplaySendResult::Retry);
+}
+
+void test_replay_skips_serialize_failures_without_hanging(void) {
+  // Alle frames falen serialisatie. Elke iteratie moet de cursor opschuiven en
+  // uiteindelijk `done` geven; nooit een eeuwige `replay_pending`.
+  TelemetryRingBuffer buf(16, 100000);
+  for (uint32_t i = 0; i < 10; ++i) push_test_frame(buf, i * 20, 0);
+
+  uint32_t cursor = 0;
+  size_t iterations = 0;
+  size_t skipped_total = 0;
+  for (;;) {
+    const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+    size_t n = buf.since(cursor, ptrs, TLM_REPLAY_CHUNK);
+    TelemetryFrame copies[TLM_REPLAY_CHUNK];
+    for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+    ReplayStep step = replay_step_frames_result(
+        copies, n, cursor, buf.last_seq(), TLM_REPLAY_CHUNK,
+        [](const TelemetryFrame*) { return ReplaySendResult::Skip; });
+    TEST_ASSERT_FALSE(step.stopped);
+    TEST_ASSERT_TRUE(step.done || step.cursor > cursor);
+    cursor = step.cursor;
+    skipped_total += step.skipped;
+    ++iterations;
+    if (step.done) break;
+    TEST_ASSERT_TRUE(iterations <= 5);
+  }
+  TEST_ASSERT_EQUAL_UINT32(buf.last_seq(), cursor);
+  TEST_ASSERT_EQUAL_UINT(10, skipped_total);
+  TEST_ASSERT_EQUAL_UINT(2, iterations);     // 8 + 2, beide chunks voltooien
+}
+
+void test_replay_skip_only_bad_frame_and_keeps_order(void) {
+  TelemetryRingBuffer buf(16, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
+  const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+  size_t n = buf.since(0, ptrs, TLM_REPLAY_CHUNK);
+  TelemetryFrame copies[TLM_REPLAY_CHUNK];
+  for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+
+  std::vector<uint32_t> sent;
+  ReplayStep step = replay_step_frames_result(
+      copies, n, 0, buf.last_seq(), TLM_REPLAY_CHUNK,
+      [&](const TelemetryFrame* f) {
+        if (f->seq == 2 || f->seq == 4) return ReplaySendResult::Skip;
+        sent.push_back(f->seq);
+        return ReplaySendResult::Sent;
+      });
+  TEST_ASSERT_FALSE(step.stopped);
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_EQUAL_UINT(3, step.sent);
+  TEST_ASSERT_EQUAL_UINT(2, step.skipped);
+  TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
+  TEST_ASSERT_EQUAL_UINT(3, sent.size());
+  TEST_ASSERT_EQUAL_UINT32(1, sent[0]);
+  TEST_ASSERT_EQUAL_UINT32(3, sent[1]);
+  TEST_ASSERT_EQUAL_UINT32(5, sent[2]);
+}
+
+void test_replay_result_retry_stops_without_advancing_cursor(void) {
+  // Onderscheid Skip (cursor op, frame kwijt) en Retry (queue vol, later
+  // opnieuw): een Retry mag NOOIT het frame als verzonden tellen.
+  TelemetryRingBuffer buf(8, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
+  const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+  size_t n = buf.since(0, ptrs, TLM_REPLAY_CHUNK);
+  TelemetryFrame copies[TLM_REPLAY_CHUNK];
+  for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+
+  ReplayStep step = replay_step_frames_result(
+      copies, n, 0, buf.last_seq(), TLM_REPLAY_CHUNK,
+      [](const TelemetryFrame* f) {
+        return f->seq == 2 ? ReplaySendResult::Retry
+                           : ReplaySendResult::Sent;
+      });
+  TEST_ASSERT_TRUE(step.stopped);
+  TEST_ASSERT_FALSE(step.done);
+  TEST_ASSERT_EQUAL_UINT(1, step.sent);
+  TEST_ASSERT_EQUAL_UINT(0, step.skipped);
+  TEST_ASSERT_EQUAL_UINT32(1, step.cursor);
+}
+
+// ---------------------------------------------------- vaste pumpbuffer (#56)
+struct FakeReplayClient {
+  uint32_t id = 0;
+  bool replay_pending = false;
+};
+
+void test_collect_pending_ids_uses_fixed_buffer(void) {
+  // De pump draait in de 1 kHz-loop en mag daarom geen std::vector/heap
+  // gebruiken. Deze helper vult een vaste buffer en is hard begrensd.
+  FakeReplayClient clients[] = {
+      {11, false}, {22, true}, {33, true}, {44, false}, {55, true}};
+  uint32_t ids[2] = {0, 0};
+  size_t n = collect_pending_ids(clients, ids, 2);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_EQUAL_UINT32(22, ids[0]);
+  TEST_ASSERT_EQUAL_UINT32(33, ids[1]);
+
+  TEST_ASSERT_EQUAL_UINT(0, collect_pending_ids(clients, ids, 0));
+  TEST_ASSERT_EQUAL_UINT(0, collect_pending_ids(clients, nullptr, 2));
+}
+
+void test_serialize_fail_log_is_rate_limited(void) {
+  TEST_ASSERT_TRUE(serialize_fail_should_log(1000, 0));
+  TEST_ASSERT_FALSE(serialize_fail_should_log(
+      1000 + TLM_SERIALIZE_FAIL_LOG_MS - 1, 1000));
+  TEST_ASSERT_TRUE(serialize_fail_should_log(
+      1000 + TLM_SERIALIZE_FAIL_LOG_MS, 1000));
+  // millis()-wrap: unsigned aftrek, geen plotselinge logstorm.
+  TEST_ASSERT_FALSE(serialize_fail_should_log(59998, 0xFFFFFFFFu));
+  TEST_ASSERT_TRUE(serialize_fail_should_log(59999, 0xFFFFFFFFu));
+}
+
+void test_ws_client_limit_boundary(void) {
+  // De library begrenst het aantal WS-clients niet; de 9e moet geweigerd
+  // worden (ws.count() telt de nieuwe client al mee tijdens CONNECT).
+  TEST_ASSERT_EQUAL_UINT(8, (unsigned)WS_CLIENT_LIMIT);
+  for (size_t count = 0; count <= WS_CLIENT_LIMIT; ++count) {
+    TEST_ASSERT_TRUE(should_accept_client(count));
+  }
+  TEST_ASSERT_FALSE(should_accept_client(WS_CLIENT_LIMIT + 1));
+  TEST_ASSERT_FALSE(should_accept_client(WS_CLIENT_LIMIT + 2));
+}
+
+void test_ws_data_guard_blocks_non_connected_clients(void) {
+  // De library roept WS_EVT_DATA ook aan als de client al WS_DISCONNECTING is
+  // (na onze close() van de 9e client). Alleen een echt verbonden client mag
+  // het rijpad raken; anders kan een geweigerde client alsnog T/S zetten.
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Disconnecting, 16));
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Disconnected, 16));
+  TEST_ASSERT_TRUE(ws_data_should_process(WsClientStatus::Connected, 16));
+  // Leeg DATA-event blijft ongewijzigd: niets om te verwerken.
+  TEST_ASSERT_FALSE(ws_data_should_process(WsClientStatus::Connected, 0));
+}
+
+void test_ws_reject_log_is_rate_limited(void) {
+  TEST_ASSERT_TRUE(ws_reject_should_log(1000, 0));
+  TEST_ASSERT_FALSE(ws_reject_should_log(
+      1000 + TLM_LOG_RATE_LIMIT_MS - 1, 1000));
+  TEST_ASSERT_TRUE(ws_reject_should_log(
+      1000 + TLM_LOG_RATE_LIMIT_MS, 1000));
+  // M2-mutatie: millis()-wrap in de log-rate-limit (zelfde beleid als #56 A8).
+  TEST_ASSERT_FALSE(ws_reject_should_log(59998, 0xFFFFFFFFu));
+  TEST_ASSERT_TRUE(ws_reject_should_log(59999, 0xFFFFFFFFu));
+  // Wrap-probe halverwege de uint32-ruimte: `now >= last + interval` geeft
+  // hier FALSE, terwijl unsigned aftrek TRUE geeft. Zonder deze regel overleeft
+  // de wrap-onveilige mutatie de test.
+  TEST_ASSERT_TRUE(ws_reject_should_log(10, 0x80000000u));
+  TEST_ASSERT_FALSE(ws_reject_should_log(0x80000000u + 1000u, 0x80000000u));
+}
+
+void test_collect_pending_ids_reports_overflow(void) {
+  // Een pending client die niet in de vaste buffer past, mag nooit stil
+  // verdwijnen: de helper meldt de overflow zodat de pump expliciet logt.
+  FakeReplayClient at_limit[] = {
+      {1, true}, {2, true}, {3, true}, {4, true}, {5, true},
+      {6, true}, {7, true}, {8, true}};
+  uint32_t ids[WS_CLIENT_LIMIT] = {0};
+  bool overflow = true;
+  size_t n = collect_pending_ids(at_limit, ids, WS_CLIENT_LIMIT, &overflow);
+  TEST_ASSERT_EQUAL_UINT(WS_CLIENT_LIMIT, n);
+  TEST_ASSERT_FALSE(overflow);
+
+  FakeReplayClient over_limit[] = {
+      {1, true}, {2, true}, {3, true}, {4, true}, {5, true},
+      {6, true}, {7, true}, {8, true}, {9, true}};
+  overflow = false;
+  n = collect_pending_ids(over_limit, ids, WS_CLIENT_LIMIT, &overflow);
+  TEST_ASSERT_EQUAL_UINT(WS_CLIENT_LIMIT, n);
+  TEST_ASSERT_TRUE(overflow);
+
+  // Niet-pending clients tellen niet mee voor de overflow.
+  FakeReplayClient mixed[] = {{1, true}, {2, false}, {3, true}};
+  overflow = true;
+  n = collect_pending_ids(mixed, ids, 2, &overflow);
+  TEST_ASSERT_EQUAL_UINT(2, n);
+  TEST_ASSERT_FALSE(overflow);
+  TEST_ASSERT_EQUAL_UINT32(1, ids[0]);
+  TEST_ASSERT_EQUAL_UINT32(3, ids[1]);
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_schema_version_is_1);
@@ -666,5 +863,15 @@ int main(int argc, char **argv) {
   RUN_TEST(test_replay_step_empty_normalizes_future_since);
   RUN_TEST(test_replay_step_frames_handles_copied_chunk);
   RUN_TEST(test_replay_step_reports_eviction_gap);
+  RUN_TEST(test_serialize_failure_maps_to_skip_not_retry);
+  RUN_TEST(test_replay_skips_serialize_failures_without_hanging);
+  RUN_TEST(test_replay_skip_only_bad_frame_and_keeps_order);
+  RUN_TEST(test_replay_result_retry_stops_without_advancing_cursor);
+  RUN_TEST(test_collect_pending_ids_uses_fixed_buffer);
+  RUN_TEST(test_serialize_fail_log_is_rate_limited);
+  RUN_TEST(test_ws_client_limit_boundary);
+  RUN_TEST(test_ws_data_guard_blocks_non_connected_clients);
+  RUN_TEST(test_ws_reject_log_is_rate_limited);
+  RUN_TEST(test_collect_pending_ids_reports_overflow);
   return UNITY_END();
 }

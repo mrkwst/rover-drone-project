@@ -508,34 +508,141 @@ static_assert(sizeof(TelemetryFrame) <= TLM_FRAME_BINARY_MAX_BYTES,
 static_assert(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame) <= TLM_RING_BUDGET_BYTES,
               "telemetrie-ring past niet in het DRAM-budget");
 
-// ==================== REPLAY-STEP (#52 punt 5) =============================
+// ==================== REPLAY-STEP (#52 punt 5 / #56) ========================
 // Pure, hardware-vrije kern van de firmware-replay-pump. De aanroeper levert
-// een `send`-functie die true teruggeeft als het frame écht in de WS-wachtrij
-// van DEZE client staat. De cursor schuift alleen na zo'n succes; bij falen
-// stopt de stap en hervat de volgende aanroep bij hetzelfde frame (geen dup).
+// een `send`-functie die vertelt of het frame écht in de WS-wachtrij van DEZE
+// client staat. De cursor schuift alleen na een succes of een bewuste skip; bij
+// een tijdelijke fout (queue vol) stopt de stap en hervat de volgende aanroep
+// bij hetzelfde frame (geen dup).
 //
 // - maximaal `chunk_size` frames per aanroep (hard begrensd op TLM_REPLAY_CHUNK)
 // - `done` pas als de ring niets meer na de cursor heeft. Bij een exact volle
 //   chunk is `done` dus nog false: de volgende stap bevestigt het einde met een
 //   lege `since()` (geen duplicaten, alleen één extra pump-iteratie).
 // - `evicted` + missing_from/missing_to als de gevraagde seq al uit de ring is
+// - een serialisatiefout is een `Skip`: cursor opschuiven, nooit eindeloos
+//   opnieuw proberen (issue #56 A8).
 struct ReplayStep {
-  uint32_t cursor = 0;       // laatste succesvol verzonden seq
+  uint32_t cursor = 0;       // laatste succesvol verzonden/overgeslagen seq
   size_t sent = 0;           // aantal frames in DEZE stap verzonden
+  size_t skipped = 0;        // aantal frames in DEZE stap overgeslagen
   bool done = false;         // ring heeft niets meer na cursor (lege since)
-  bool stopped = false;      // send gaf false; cursor staat op het mislukte frame
+  bool stopped = false;      // send gaf Retry; cursor staat op het mislukte frame
   bool evicted = false;      // gevraagde seq is al uit de ring verdwenen
   uint32_t missing_from = 0;
   uint32_t missing_to = 0;
 };
 
+// Uitkomst van één replay-send-poging:
+// - Sent : frame staat in de WS-wachtrij -> cursor ophogen
+// - Retry: tijdelijk niet gelukt (queue vol/weg) -> cursor laten staan
+// - Skip : frame kan niet geserialiseerd worden -> cursor ophogen zodat de
+//          replay niet voor altijd in `replay_pending` blijft hangen (#56 A8)
+enum class ReplaySendResult : uint8_t { Sent, Retry, Skip };
+
+// De enige plek die serialisatie-uitkomst + enqueue vertaalt naar cursorbeleid.
+// Native getest, zodat de firmware en de test dezelfde regel gebruiken.
+inline ReplaySendResult replay_send_result(size_t serialized_len,
+                                           bool enqueued) {
+  if (serialized_len == 0) return ReplaySendResult::Skip;
+  return enqueued ? ReplaySendResult::Sent : ReplaySendResult::Retry;
+}
+
+// Generieke rate-limit voor foutlogs (max. 1/min). Zonder begrenzing logt de
+// 1 kHz-pump dezelfde regel elke iteratie (issue #56 A8). `now_ms - last_log_ms`
+// is unsigned, dus een millis()-wrap na ~49,7 dagen geeft geen logstorm.
+#define TLM_SERIALIZE_FAIL_LOG_MS 60000
+#define TLM_LOG_RATE_LIMIT_MS 60000
+inline bool log_rate_limit_should_log(uint32_t now_ms, uint32_t last_log_ms,
+                                      uint32_t interval_ms) {
+  if (last_log_ms == 0) return true;   // 0 = nog nooit gelogd: eerste keer loggen
+  return (uint32_t)(now_ms - last_log_ms) >= interval_ms;
+}
+
+inline bool serialize_fail_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+  return log_rate_limit_should_log(now_ms, last_log_ms,
+                                   TLM_SERIALIZE_FAIL_LOG_MS);
+}
+
+// ==================== WS-CLIENTLIMIET (#56) ================================
+// De AsyncWebSocket-library begrenst het AANTAL clients niet: `_newClient()`
+// voegt altijd een client toe (AsyncWebSocket.cpp). `DEFAULT_MAX_WS_CLIENTS`
+// (ESP32: 8) is alleen de default voor `cleanupClients()`. Zonder eigen grens
+// kan een 9e client verbinden, terwijl de replay-pump maar 8 pending clients
+// aankan -> die client wordt stil niet bediend. Daarom weigeren we boven de
+// limiet in WS_EVT_CONNECT.
+//
+// `current_count` is `ws.count()` TIJDENS WS_EVT_CONNECT; de library zet de
+// nieuwe client al op WS_CONNECTED vóór de callback, dus de 9e client ziet
+// count == 9. Native getest op exact deze grens (8 toegestaan, 9 geweigerd).
+#define WS_CLIENT_LIMIT 8
+inline bool should_accept_client(size_t current_count) {
+  return current_count <= (size_t)WS_CLIENT_LIMIT;
+}
+
+inline bool ws_reject_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+  return log_rate_limit_should_log(now_ms, last_log_ms, TLM_LOG_RATE_LIMIT_MS);
+}
+
+// Status van een AsyncWebSocketClient, als pure waarden. control_logic.h mag
+// de hardware-API niet includen; comms.cpp controleert met static_assert dat
+// deze waarden exact gelijk zijn aan de `AwsClientStatus`-enum van de library
+// (WS_DISCONNECTED=0, WS_CONNECTED=1, WS_DISCONNECTING=2).
+enum class WsClientStatus : uint8_t {
+  Disconnected = 0,
+  Connected = 1,
+  Disconnecting = 2,
+};
+
+// Beslist of een WS_EVT_DATA-pad verwerkt mag worden. Dit is een
+// VEILIGHEIDSGUARD, geen optimalisatie: `client->close()` zet de status op
+// WS_DISCONNECTING, maar de library roept `_handleEvent(..., WS_EVT_DATA, ...)`
+// daarna ZONDER statuscheck nog aan zolang de TCP-verbinding open blijft. Zonder
+// deze guard kan een geweigerde 9e client alsnog `T`/`S` zetten en rijden (#56).
+// Alleen een daadwerkelijk verbonden client met data mag door; een lege DATA-
+// callback verwerken we net als voorheen niet.
+inline bool ws_data_should_process(WsClientStatus status, size_t len) {
+  return len > 0 && status == WsClientStatus::Connected;
+}
+
+// Verzamel clients met een lopende replay in een VASTE buffer. De pump draait
+// in de 1 kHz-loop; een std::vector voor deze ids is daar onnodige heap. LET
+// OP: dit zegt NIETS over de WS-send; de library alloceert per `text()` nog
+// steeds een shared buffer (#58). Geeft hooguit `cap` ids terug, in
+// registry-volgorde. `overflow` wordt true zodra een pending client niet in de
+// buffer past, zodat de aanroeper dat expliciet kan loggen i.p.v. stil over te
+// slaan.
+template <typename ClientRange>
+inline size_t collect_pending_ids(const ClientRange& clients, uint32_t* out,
+                                  size_t cap, bool* overflow) {
+  if (overflow) *overflow = false;
+  if (!out || cap == 0) return 0;
+  size_t n = 0;
+  for (const auto& client : clients) {
+    if (!client.replay_pending) continue;
+    if (n == cap) {
+      if (overflow) *overflow = true;
+      break;
+    }
+    out[n++] = client.id;
+  }
+  return n;
+}
+
+template <typename ClientRange>
+inline size_t collect_pending_ids(const ClientRange& clients, uint32_t* out,
+                                  size_t cap) {
+  return collect_pending_ids(clients, out, cap, nullptr);
+}
+
 // Kern over een AL GEKOPIEERDE chunk frames. De replay-pump kopieert de frames
 // onder `tlm_mtx` en roept deze functie daarna buiten de lock aan, zodat de
 // JSON-serialisatie de Core-1-producent niet blokkeert (issue #52 A5).
 template <typename SendFn>
-inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
-                                     uint32_t cursor, uint32_t last_seq,
-                                     size_t chunk_size, SendFn send) {
+inline ReplayStep replay_step_frames_result(const TelemetryFrame* frames,
+                                            size_t n, uint32_t cursor,
+                                            uint32_t last_seq,
+                                            size_t chunk_size, SendFn send) {
   ReplayStep out;
   out.cursor = cursor;
 
@@ -559,12 +666,17 @@ inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
   }
 
   for (size_t i = 0; i < n; ++i) {
-    if (!send(&frames[i])) {
+    ReplaySendResult result = send(&frames[i]);
+    if (result == ReplaySendResult::Retry) {
       out.stopped = true;             // cursor bewust NIET ophogen
       break;
     }
-    out.cursor = frames[i].seq;       // pas NA geslaagde enqueue/send
-    ++out.sent;
+    out.cursor = frames[i].seq;       // na succes OF bewuste skip
+    if (result == ReplaySendResult::Skip) {
+      ++out.skipped;
+    } else {
+      ++out.sent;
+    }
   }
 
   if (!out.stopped && n < chunk_size) {
@@ -572,6 +684,21 @@ inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
     out.cursor = last_seq;
   }
   return out;
+}
+
+// Backwards-compatible bool-variant (bestaande tests/pump): true = Sent,
+// false = Retry. Nieuwe code die een serialisatiefout wil overslaan gebruikt
+// replay_step_frames_result() hierboven.
+template <typename SendFn>
+inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
+                                     uint32_t cursor, uint32_t last_seq,
+                                     size_t chunk_size, SendFn send) {
+  return replay_step_frames_result(
+      frames, n, cursor, last_seq, chunk_size,
+      [&send](const TelemetryFrame* frame) {
+        return send(frame) ? ReplaySendResult::Sent
+                           : ReplaySendResult::Retry;
+      });
 }
 
 template <typename SendFn>

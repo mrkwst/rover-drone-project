@@ -47,6 +47,35 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #56 (replay-pump, review A8 + WS-clientgrens): een replay-frame dat
+  niet in de vaste JSON-buffer past, wordt nu **overgeslagen** (cursor schuift
+  op) i.p.v. de client voor altijd in `replay_pending` te laten hangen; de
+  foutlog is begrensd op max. 1/min per client. Een seq-gat kan daardoor ook
+  een bewust overgeslagen frame betekenen (naast ring-evictie). De pump
+  verzamelt pending clients in een **vaste array** i.p.v. een `std::vector`;
+  een onverwachte overflow wordt expliciet (rate-limited) gelogd. Nieuwe
+  WS-clients boven `WS_CLIENT_LIMIT` (8, gelijk aan `DEFAULT_MAX_WS_CLIENTS`)
+  worden in `WS_EVT_CONNECT` geweigerd met `close()` + rate-limited log, want
+  de library zelf begrenst het aantal clients niet. Het weigeren is pas
+  volledig met de **datapad-guard** `ws_data_should_process()`: de library
+  levert `WS_EVT_DATA` zonder `_status`-check, dus een client in
+  `WS_DISCONNECTING` kan anders alsnog `T`/`S` zetten en rijden. Alleen
+  `WS_CONNECTED` bereikt nu `handle_ws_command()`. Pure
+  `should_accept_client`/`ws_data_should_process`/`ReplaySendResult`/
+  `collect_pending_ids` met native tests voor de grens (8/9), het datapad
+  (connected vs. disconnecting/disconnected), logbeleid incl. millis()-wrap,
+  skip, retry en buffer-overflow. **Eerlijkheid:** dit maakt het pump-pad niet
+  heap-vrij; `client->text()` alloceert in de library nog per frame een
+  WS-buffer (vervolg #58). Een vastgelopen client die eeuwig `Retry` blijft,
+  is #59. Bewust geen TCP-hard-close (`client->client()->close(true)`) bij de
+  weigering: die kan via `onDisconnect` de `AsyncClient`-facade synchroon
+  vrijgeven terwijl de connect-callback nog loopt. **Restrisico (afgeleid uit
+  de librarybron, NIET empirisch getest):** een geweigerde client die de
+  close-handshake niet afrondt, blijft in `_clients`; `shouldBeDeleted()` is
+  `!_client` (`AsyncWebSocket.h:212`), `setRxTimeout(0)` staat in de
+  constructor en `cleanupClients()` ruimt pas op als TCP echt weg is.
+  `count()` blijft dan laag, maar het geheugen groeit per halfopen verbinding.
+  Samen met de eeuwige-`Retry`-kwestie is dat #59.
 - #54 (**boot-crash op echte hardware**): de telemetrie-ring bewaarde 200 x
   524 B JSON = 104.800 B (104,8 kB / 102,3 KiB) en probeerde dat bij static
   init op de heap te alloceren. Op de ESP32 (dram0_0_seg 124.580 B, ~75 kB vrij
