@@ -131,9 +131,20 @@ SOLDER VOLGORDE
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
-  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,"seq":123}
-  hello.seq = huidige laatste seq. Client start daarna met {"since":hello.seq};
-  bij reconnect gebruikt hij zijn laatst ONTVANGEN telemetrie-seq.
+  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,
+ "seq":123,"boot":3891869997}
+  hello.seq = snapshot van de laatste seq, in dezelfde lock als de replay-cursor
+  (issue #52 punt 3). Client start daarna met {"since":hello.seq}; bij reconnect
+  gebruikt hij zijn laatst ONTVANGEN telemetrie-seq. Het groundstation stuurt
+  alleen een since als hello.seq een geldige uint32 is: oude firmware heeft
+  geen seq en leest {"since":N} als T=0,S=0,M=0 (motoren uit). Nieuw dashboard
+  + oude firmware doet dus niets onbedoelds; oud dashboard + nieuwe firmware
+  blijft werken via de normale since-verwerking.
+  hello.boot = willekeurige uint32 per firmwarestart (esp_random() ^ micros(),
+  pas NA WiFi.softAP() zodat de hardware-RNG met RF-ruis is gevoed; issue #54,
+  review B2); het groundstation gebruikt dit als EXTRA reboot-signaal. Een
+  lagere seq of dalende up telt altijd mee, ook bij een gelijke boot-id
+  (review B1). Oudere firmware zonder `boot` gebruikt dezelfde fallback.
 
 Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
 {"T":100,"S":0,"M":0}             {"v":1,"seq":124,"t":12345,"up":42,"cl":1,
@@ -154,6 +165,9 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
       nieuwe live. since:0 = alles bewaard. Alleen uint32-integer is geldig;
       ongeldige since is ook controle en valt nooit door naar het rijpad.
       Live wacht na hello op since; zo kan live replay niet inhalen.
+      tlm én since in één bericht ({"tlm":10,"since":N}) worden BEIDE verwerkt:
+      eerst de rate, daarna de replay (issue #52 punt 2). De client blijft dus
+      niet in awaiting_since hangen.
   ramp:1   = PID-ramp test
   step:N   = PID-stap N mm/s
   sim:0|1  = simulatiemodus
@@ -167,8 +181,14 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
   seq = monotone uint32 in ELK frame; dashboard/ws_test onthouden hem voor
       reconnect; dashboard-CSV bevat seq en filtert duplicaten.
   cl = aantal verbonden clients (#20)
+  mode = int16 in de binaire ring; het oude frame schreef cmd.mode ook
+      ongewijzigd weg. M:-1 blijft dus -1 i.p.v. uint8-klem naar 0; buiten
+      ±32767 satureren we bewust (review A1).
+  Numerieke JSON-types: spd.* en enc.* zijn integers; bat/imu/line worden uit
+      tienden/honderdsten als double opgebouwd. Beide blijven numeriek en
+      protocol-compatibel (review: double -> int benoemen).
 
-TELEMETRIE (#30):
+TELEMETRIE (#30, #52):
   * elk frame heeft "v":1 en "seq":N; rate instelbaar {"tlm":N}, 1..100 Hz,
     default 50. {"since":0} vraagt alles aan dat nog in de ring zit.
   * ring: laatste ~2 s EN max. 200 frames; oudere frames worden ge-evict.
@@ -176,9 +196,43 @@ TELEMETRIE (#30):
     BUITEN het venster is replay BEST EFFORT (geen volledigheidsgarantie).
   * replay-pump op Core 1 (niet async_tcp), max. 8 frames/client/iteratie;
     cursor alleen na geslaagde enqueue, live gepauzeerd tot replay klaar is.
-  * bufferkosten: 200 x 512 JSON-bytes + metadata ~= 103 KiB, eenmalig als
-    vaste buffer gereserveerd; geen deque/string-allocatie per frame. Live
-    deelt een WS-buffer over clients. Heap-log bij boot en na elke replay.
+    De pure kern `replay_step()` in control_logic.h is native getest op
+    chunking, stop-bij-falen en geen duplicaten (issue #52 punt 5). De pump
+    kopieert één chunk (max. 8 x 60 B) onder de mutex en bouwt/serialiseert de
+    JSON daarbuiten, zodat de live-producent niet wacht op de WS-queue
+    (review A5). Een onverwacht te groot replay-frame (serialize = 0) wordt
+    gelogd i.p.v. stil te blijven hangen (review A8).
+  * epoch (issue #52 punt 4): een ANDERE hello.boot is een reboot-signaal,
+    maar een lagere hello.seq of een dalende hello.up telt ALTIJD mee (ook bij
+    een gelijke boot-id; review B1). Zonder boot-id werkt dezelfde fallback.
+    Het groundstation werkt `last_up` uit ELK telemetrieframe bij, zodat die
+    fallback na een lange sessie niet verouderd is. Bij een herkende epoch
+    reset het de replay/dedupe-cursors en laat de CSV-tijdas via een offset
+    doorlopen; nieuwe frames worden dan niet verworpen en de CSV-`t` blijft
+    monotoon.
+    NUANCE: die monotonie is gegarandeerd zolang de reboot herkend wordt. Bij
+    legacy-firmware zonder boot-id kan een reboot die zowel `up` als `seq`
+    laat stijgen ongemerkt blijven; ook een millis()-wrap (`up` is uint32-
+    seconden en wrap na ~49,7 dagen) of een reconnect waarbij de nieuwe epoch
+    niet als zodanig te onderscheiden is, valt buiten de garantie. Zonder
+    herkenning is de tijdas dus best effort.
+  * bufferkosten (issue #54): de ring bewaart BINAIRE frames, geen JSON.
+    Gemeten op de ESP32: sizeof(TelemetryFrame) = 60 B, dus 200 x 60 B =
+    12.000 B = 12,0 kB (11,7 KiB), als vaste array in .bss. Dat is 12.020 B
+    inclusief ringmetadata (`sizeof(TelemetryRingBuffer)`). De oude JSON-ring
+    was 200 x 524 B = 104.800 B = 104,8 kB (102,3 KiB) en paste niet in DRAM.
+    JSON wordt pas bij live-send/replay opgebouwd in een tijdelijke stackbuffer
+    van 512 B; live deelt één WS-buffer over clients.
+    Gemeten hardware-heap (ESP32 DevKitC, 2026-12-01, CH340):
+      - vóór WiFi/WS: 267.656 B vrij (261,4 KiB / 267,7 kB)
+      - ná `server.begin()`: 190.232 B vrij (185,8 KiB / 190,2 kB)
+    De firmware logt daarnaast na elke afgeronde replay de vrije heap; die
+    regel verschijnt bij de eerste echte WS-client (in deze meetomgeving was
+    geen WiFi-adapter beschikbaar om zelf een client te verbinden).
+  * concurrency (issue #52 punt 7): `ws.client()`/`availableForWrite()` lopen
+    op Core 1 over de clientlijst, terwijl de AsyncTCP-taak op Core 0
+    `_newClient` kan muteren; de library lockt dat niet. Dit is pre-existing.
+    We cachen bewust geen client-pointer (die kan na disconnect dangling zijn).
   pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop;
       inclusief feed-forward + obstakel-clamp)
   outL/R = wat de PID WIL doen (gebruik dit bij het tunen;

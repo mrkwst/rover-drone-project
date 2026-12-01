@@ -59,6 +59,8 @@ Command cmd;
 
 uint32_t last_telemetry_ms = 0;
 uint32_t last_ws_heartbeat_ms = 0;
+// In setup() gevuld met esp_random(); 0 is een geldige waarde.
+uint32_t boot_id = 0;
 
 // ==================== VEILIGHEID ====================
 bool emergency_stop = false;

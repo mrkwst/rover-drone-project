@@ -121,9 +121,15 @@ void setup() {
   delay(100);
   Serial.println("\n\n=== ESP32 ROVER STARTING ===");
   Serial.printf("Firmware versie: %s\n", FW_VERSION);
-  Serial.printf("HEAP boot: %u bytes vrij; telemetrie-ring %u bytes eenmalig gereserveerd\n",
+  // Issue #54: de ring is een vaste .bss-array, dus er is GEEN heapallocatie
+  // (en dus ook geen bad_alloc) meer bij static init. Log de vrije heap vóór
+  // WiFi/WS en de werkelijke ringkosten.
+  Serial.printf("HEAP boot (voor WiFi/WS): %u bytes vrij; ring %u B in .bss "
+                "(geen heap), %u frames x %u B\n",
                 (unsigned)ESP.getFreeHeap(),
-                (unsigned)(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame)));
+                (unsigned)sizeof(TelemetryRingBuffer),
+                (unsigned)TLM_BUFFER_FRAMES,
+                (unsigned)sizeof(TelemetryFrame));
   
   // ==================== PIN INIT ====================
   // Motor driver
@@ -262,6 +268,15 @@ void setup() {
   } else {
     Serial.println("!! AP START MISLUKT - softAP() gaf false !!");
   }
+
+  // Willekeurige boot-id (issue #52 punt 4): het groundstation herkent een
+  // reboot hieraan; up/seq blijven de fallback voor oudere firmware.
+  // Pas NA WiFi.softAP(): dan is de hardware-RNG met RF-ruis gevoed. micros()
+  // erbij voorkomt dat een deterministische vroege RNG twee boots dezelfde id
+  // geeft (review B2).
+  boot_id = esp_random() ^ (uint32_t)micros();
+  Serial.printf("BOOT-ID: 0x%08lX (esp_random ^ micros, na softAP)\n",
+                (unsigned long)boot_id);
   
   // ==================== WEBSOCKET SERVER ====================
   ws.onEvent(ws_on_event);
@@ -274,6 +289,17 @@ void setup() {
   
   server.begin();
   Serial.println("HTTP + WS Server started");
+  // Issue #52 punt 6: rapporteer de vrije heap NA WiFi/WS-init, zodat de
+  // werkelijke kosten van AP+server+ring op hardware meetbaar zijn. De replay
+  // logt daarnaast na elke afgeronde replay (comms.cpp).
+  Serial.printf("HEAP na WiFi/WS-init: %u bytes vrij; ring %u B in .bss "
+                "(%u frames x %u B), frame-JSON tijdelijk %u B; boot-id 0x%08lX\n",
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)sizeof(TelemetryRingBuffer),
+                (unsigned)TLM_BUFFER_FRAMES,
+                (unsigned)sizeof(TelemetryFrame),
+                (unsigned)TLM_FRAME_JSON_BYTES,
+                (unsigned long)boot_id);
   
   // ==================== START CORE 0 TASK ====================
   xTaskCreatePinnedToCore(

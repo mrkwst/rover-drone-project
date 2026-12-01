@@ -132,6 +132,8 @@ def test_hello_and_telemetry_shape():
     assert sim.hello()["fw"] == "0.1.0"
     assert sim.hello()["id"] == 1
     assert sim.hello()["seq"] == 0
+    assert 0 <= sim.hello()["boot"] <= 0xFFFFFFFF
+    assert sim.hello()["boot"] == sim.boot_id
     tel = sim.telemetry()
     for k in ("v", "seq", "t", "fw", "id", "dF", "dR", "bat", "imu", "enc", "spd",
               "line", "mode", "estop", "sim", "obst"):

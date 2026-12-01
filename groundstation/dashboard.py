@@ -50,17 +50,60 @@ UINT32_MAX = 0xFFFFFFFF
 
 def telemetry_seq(d) -> int | None:
     """Geldige monotone uint32-seq, of None voor legacy/ongeldige berichten."""
+    return uint32_field(d, "seq")
+
+
+def uint32_field(d, key) -> int | None:
+    """Geldige uint32-integer onder `key`, anders None (bool/float/negatief)."""
     if not isinstance(d, dict):
         return None
-    seq = d.get("seq")
-    if isinstance(seq, int) and not isinstance(seq, bool) and 0 <= seq <= UINT32_MAX:
-        return seq
+    value = d.get(key)
+    if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= UINT32_MAX:
+        return value
     return None
+
+
+def hello_seq(hello) -> int | None:
+    """Alleen een echte hello MET geldige uint32-seq telt als replay-anker.
+
+    Oude firmware heeft geen seq. In dat geval mag het groundstation NOOIT
+    `{"since":N}` sturen: oude firmware leest dat als T=0,S=0,M=0 en zet de
+    motoren (fail-safe) stil (#52 punt 1).
+    """
+    if not isinstance(hello, dict) or not hello.get("hello"):
+        return None
+    return uint32_field(hello, "seq")
+
+
+def hello_boot(hello) -> int | None:
+    """Willekeurige boot-id uit een echte hello (#52 punt 4), anders None."""
+    if not isinstance(hello, dict) or not hello.get("hello"):
+        return None
+    return uint32_field(hello, "boot")
 
 
 def is_telemetry(d) -> bool:
     """Hello en niet-telemetrie komen nooit in grafiek, cursor of CSV."""
     return isinstance(d, dict) and not d.get("hello") and "t" in d
+
+
+def note_telemetry_session(session: dict, d) -> None:
+    """Houd `last_up` actueel vanuit ELK telemetrieframe (#52 punt 4).
+
+    Alleen naar hello kijken is niet genoeg: na een lange sessie is die waarde
+    uren oud en mist de epoch-detectie een reboot waarvan de nieuwe `up` al
+    boven de oude hello-`up` ligt. Replay-frames mogen de teller niet verlagen
+    (die zijn ouder); daarom `max` binnen dezelfde boot. Bij een herkende epoch
+    zet `request_replay()` de waarde juist terug naar de nieuwe hello.up.
+    """
+    if not is_telemetry(d):
+        return
+    up = uint32_field(d, "up")
+    if up is None:
+        return
+    previous = session.get("last_up")
+    if previous is None or up >= previous:
+        session["last_up"] = up
 
 
 # ==================== DATA ====================
@@ -79,6 +122,19 @@ class Store:
         self.last = {"mode": 0, "estop": False, "t": 0, "fw": "?", "id": "?"}
         self.count = 0
         self.last_seq = 0
+
+    def start_epoch(self, seq: int = 0):
+        """Nieuwe rover-epoch (reboot): oude grafiek weg, dedupe opnieuw beginnen.
+
+        De seq-teller van de rover begint weer laag. Door hier op `seq` te
+        resetten accepteren we de eerste frames van de nieuwe epoch en gooien we
+        geen nieuwe telemetrie weg omdat haar seq toevallig onder de oude
+        `last_seq` ligt (#52 punt 4). De CSV houdt de tijdas monotoon via
+        CsvWriter.start_epoch.
+        """
+        with self.lock:
+            self.reset()
+            self.last_seq = seq
 
     def add(self, msg: str):
         try:
@@ -133,25 +189,62 @@ def make_since_command(seq: int) -> str:
     return json.dumps({"since": int(seq)})
 
 
-async def request_replay(ws, session: dict, hello: dict):
-    """Verse start = hello.seq; reconnect = laatst werkelijk ontvangen seq.
+async def request_replay(ws, session: dict, hello: dict) -> bool:
+    """Vraag replay ALLEEN bij een echte hello met geldige uint32-seq.
 
-    Een lagere hello.seq betekent een nieuwe rover-epoch (reboot): reset dan
-    ook de dedupe-cursors, anders zou alle nieuwe telemetrie worden verworpen.
+    - Verse start = hello.seq; reconnect = laatst werkelijk ontvangen seq.
+    - Reboot-detectie: een andere `hello.boot` (willekeurige boot-id per
+      firmwarestart) is een extra signaal; een lagere hello.seq of een DALENDE
+      hello.up blijven ALTIJD meetellen (ook bij een gelijke boot-id). Zonder
+      boot-id (oudere firmware) werkt dus dezelfde fallback. `last_up` wordt
+      tijdens de sessie uit elk telemetrieframe bijgewerkt (zie
+      `note_telemetry_session`), zodat die fallback niet verouderd raakt.
+    - Bij een nieuwe epoch resetten de dedupe-cursors van store/CSV, anders
+      worden nieuwe frames verworpen en loopt `t` achteruit (#52 punt 4).
+    - Legacy-firmware zonder seq: stuur géén since. Oude firmware leest
+      {"since":N} als T=0,S=0,M=0 en zet de motoren stil (#52 punt 1).
+
+    Geeft True terug als er een since-commando is verstuurd.
     """
-    hello_seq = telemetry_seq(hello) or 0
+    seq = hello_seq(hello)
+    if seq is None:
+        return False                       # legacy/geen echte hello: niets sturen
+
+    boot = hello_boot(hello)
+    up = uint32_field(hello, "up")
     last_seq = session.get("last_seq")
-    if last_seq is None or hello_seq < last_seq:
-        session["last_seq"] = hello_seq
-        if last_seq is not None:
-            store = session.get("store")
-            if store is not None:
-                with store.lock:
-                    store.last_seq = hello_seq
-            writer = session.get("writer")
-            if writer is not None:
-                writer.last_seq = hello_seq
+    last_up = session.get("last_up")
+    last_boot = session.get("boot_id")
+
+    # Boot-id is een EXTRA signaal, geen vervanging: ook bij een gelijke
+    # boot-id moet een reboot met lagere up/seq gedetecteerd worden (#52 B1).
+    # Anders blijven de dedupe-cursors staan en bevriezen CSV/grafiek.
+    new_epoch = (
+        (boot is not None and last_boot is not None and boot != last_boot)
+        or (last_seq is not None and seq < last_seq)
+        or (last_up is not None and up is not None and up < last_up)
+    )
+
+    if boot is not None:
+        session["boot_id"] = boot
+    if up is not None:
+        # Bij een reboot is dit de nieuwe (lage) uptime; bij een gewone
+        # reconnect de actuele. Zo blijft de fallback in dezelfde epoch kloppen.
+        session["last_up"] = up
+
+    if last_seq is None:
+        session["last_seq"] = seq          # verse start op 'nu'
+    elif new_epoch:
+        session["last_seq"] = seq
+        store = session.get("store")
+        if store is not None:
+            store.start_epoch(seq)
+        writer = session.get("writer")
+        if writer is not None:
+            writer.start_epoch(seq)
+
     await ws.send(make_since_command(session["last_seq"]))
+    return True
 
 
 async def recv_loop(ws, store, writer, session: dict):
@@ -162,6 +255,7 @@ async def recv_loop(ws, store, writer, session: dict):
             continue
         if not is_telemetry(d):
             continue                         # hello/niet-telemetrie negeren
+        note_telemetry_session(session, d)    # last_up vers houden (#52)
         seq = telemetry_seq(d)
         last_seq = session.get("last_seq")
         if seq is not None and (last_seq is None or seq > last_seq):
@@ -212,11 +306,15 @@ async def ws_main(store, args, writer):
                 # direct replay aan vóór de ontvangst-/zendloops starten.
                 first = json.loads(await ws.recv())
                 if isinstance(first, dict) and first.get("hello"):
-                    await request_replay(ws, session, first)
+                    sent = await request_replay(ws, session, first)
+                    if not sent:
+                        print("ℹ️ hello zonder seq (legacy firmware) - geen "
+                              "replay/since verstuurd")
                 else:
-                    # Robuust tegen legacy/niet-hello: geen historie afdwingen.
-                    await request_replay(ws, session, {})
+                    # Robuust tegen legacy/niet-hello: GEEN since afdwingen
+                    # (oude firmware zou dat als T=0/S=0/M=0 lezen, #52).
                     if is_telemetry(first):
+                        note_telemetry_session(session, first)
                         seq = telemetry_seq(first)
                         if seq is not None:
                             session["last_seq"] = seq
@@ -250,6 +348,16 @@ class CsvWriter:
         self.w.writerow(["t"] + FIELDS + ["mode", "estop", "sim", "seq"])
         self.rows = 0
         self.last_seq = 0
+        # Rover-epochs: na een reboot begint `t` weer bij 0. Deze offset houdt
+        # de CSV-tijdas monotoon (#52 punt 4).
+        self.t_base_s = 0.0
+        self.last_t_s = 0.0
+
+    def start_epoch(self, seq: int = 0):
+        """Nieuwe rover-epoch: dedupe opnieuw beginnen en t laten doorlopen."""
+        if self.rows:
+            self.t_base_s = self.last_t_s + 0.001
+        self.last_seq = seq
 
     def row(self, msg: str):
         try:
@@ -262,12 +370,14 @@ class CsvWriter:
         if seq is not None and seq <= self.last_seq:
             return False                       # geen replay-duplicaat in de CSV
         s = d.get("spd") or {}
-        self.w.writerow([round(d.get("t", 0) / 1000.0, 3)]
+        t_s = self.t_base_s + d.get("t", 0) / 1000.0
+        self.w.writerow([round(t_s, 3)]
                         + [s.get(k, 0) for k in ("setL", "L", "setR", "R", "pwmL", "pwmR",
                                                  "outL", "outR")]
                         + [d.get("dF", -1), d.get("dR", -1), d.get("line", 0.0), d.get("bat", 0.0)]
                         + [d.get("mode", 0), int(bool(d.get("estop", False))),
                            int(bool(d.get("sim", False))), seq if seq is not None else ""])
+        self.last_t_s = t_s
         if seq is not None:
             self.last_seq = seq
         self.rows += 1

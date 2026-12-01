@@ -31,8 +31,10 @@ import argparse
 import asyncio
 import json
 import math
+import random
 import time
 from collections import deque
+from typing import Optional
 
 # ==================== CONSTANTEN (uit pinout.h / control_logic.h) ====================
 TICKS_PER_WHEEL_REV = 12 * 2 * 120          # ENCODER_PPR * EDGES * GEAR_RATIO
@@ -215,6 +217,8 @@ class RoverSim:
         self.clients = 0
         self._clock = clock or time.monotonic   # injecteerbare klok voor e2e
         self._t0 = self._clock()
+        # Willekeurige boot-id per gesimuleerde firmwarestart (#52 punt 4).
+        self.boot_id = random.getrandbits(32)
         self.reset()
 
     def reset(self):
@@ -267,19 +271,25 @@ class RoverSim:
         if isinstance(tid, int) and not isinstance(tid, bool) and tid not in (0, SIM_NODE_ID):
             return
 
-        # Telemetrie-rate (issue #30): `{"tlm":N}` Hz (default 50). Puur
-        # controlebericht: rijtoestand + motortimeout ongemoeid laten.
+        # Telemetrie-controle (issue #30, #52 punt 2): `tlm` en `since` worden
+        # BEIDE verwerkt (eerst rate, daarna replay). Aanwezigheid van een key =
+        # controlebericht, dus ook {"tlm":"x","T":50} valt NOOIT door naar het
+        # rijpad. Ongeldige waarden laten de corresponderende kant ongemoeid.
+        handled_control = False
+
+        # Telemetrie-rate: `{"tlm":N}` Hz (default 50). Puur controlebericht:
+        # rijtoestand + motortimeout ongemoeid laten.
         if "tlm" in d:
+            handled_control = True
             v = d.get("tlm")
             # numeriek, niet bool, niet NaN -> klem; ongeldig -> ongewijzigd
             if isinstance(v, (int, float)) and not isinstance(v, bool) and v == v:
                 self.tlm_rate_hz = tlm_rate_clamp(v)
-            return
 
-        # Client-gestuurde replay (#30 / PR #51 B1+B3). Aanwezigheid = controle,
-        # dus ook {"since":"x","T":50} valt NOOIT door naar het rijpad.
-        # Alleen een integer in uint32-bereik is geldig (bool/float niet).
+        # Client-gestuurde replay (#30 / PR #51 B1+B3). Alleen een integer in
+        # uint32-bereik is geldig (bool/float niet).
         if "since" in d:
+            handled_control = True
             if client is not None:
                 v = d["since"]
                 valid = (isinstance(v, int) and not isinstance(v, bool)
@@ -295,6 +305,8 @@ class RoverSim:
                     client.cursor = self.seq
                     client.replay_pending = False
                 client.since_event.set()
+
+        if handled_control:
             return
 
         # Hartslag: houdt de verbinding levend, maar ververst BEWUST NIET de
@@ -495,10 +507,33 @@ class RoverSim:
         return out
 
     # ---------- berichten ----------
-    def hello(self) -> dict:
+    def connect(self, websocket) -> ReplayClient:
+        """Leg de connect-snapshot ÉÉN keer vast en maak de clientstate (#52 punt 3).
+
+        De handler gebruikt dezelfde `state.cursor` in `hello()`. Een frame dat
+        tussen connect en hello wordt gepusht, verhoogt hello.seq dus niet; de
+        client kan dat frame later gewoon met `since` opvragen.
+        """
+        cursor = self.seq
+        state = ReplayClient(websocket, cursor)
+        self.websockets.add(websocket)
+        self.client_states[websocket] = state
+        self.clients = len(self.websockets)
+        return state
+
+    def hello(self, seq: Optional[int] = None) -> dict:
+        """Begroeting; seq is de cursor-snapshot van DEZE connect (#52 punt 3).
+
+        Zonder expliciete seq valt hij terug op de huidige stand (handig in
+        tests/CLI). De handler geeft altijd de snapshot mee die ook de
+        ReplayClient-cursor werd, zodat een frame tussen connect en hello niet
+        stil uit de replay valt. `boot` is de primaire reboot-detectie (#52
+        punt 4); up/seq blijven de fallback.
+        """
         return {"hello": 1, "estop": self.estop, "sim": self.sim,
                 "up": self._now_ms() // 1000, "fw": SIM_FW_VERSION,
-                "id": SIM_NODE_ID, "seq": self.seq}
+                "id": SIM_NODE_ID, "boot": self.boot_id,
+                "seq": self.seq if seq is None else seq}
 
     def telemetry(self) -> dict:
         bat = 7.8
@@ -553,12 +588,11 @@ def make_handler(sim: RoverSim):
     async def handler(websocket, path=None):        # path: legacy-API, ongebruikt
         # CONNECT = alleen hello. Live wacht op {"since":N}; geen automatische
         # replay en dus geen 2 s historie voor een verse client.
-        state = ReplayClient(websocket, sim.seq)
-        sim.websockets.add(websocket)
-        sim.client_states[websocket] = state
-        sim.clients = len(sim.websockets)
+        # Leg de cursor één keer vast en gebruik diezelfde snapshot in hello
+        # (#52 punt 3), net als de firmware.
+        state = sim.connect(websocket)
         try:
-            await websocket.send(json.dumps(sim.hello()))
+            await websocket.send(json.dumps(sim.hello(state.cursor)))
             async for message in websocket:
                 try:
                     sim.handle_command(json.loads(message), client=state)

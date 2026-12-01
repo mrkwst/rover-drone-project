@@ -15,8 +15,9 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   client-gestuurde replay **`{"since":N}`** (alleen deze client, `0` = alles
   bewaard). `hello` bevat de huidige `seq` en veroorzaakt geen automatische
   historie; een verse client vraagt `hello.seq`, een reconnect zijn laatst
-  ontvangen seq. De ringbuffer bewaart ~2 s/max. 200 frames met evictie;
-  herstel daarbuiten is expliciet **best effort**. Groundstation (`ws_test.py`
+  ontvangen seq. De ringbuffer bewaart ~2 s/max. 200 **binaire** frames met
+  evictie (issue #54; JSON wordt pas bij verzenden opgebouwd); herstel
+  daarbuiten is expliciet **best effort**. Groundstation (`ws_test.py`
   en dashboard) vraagt replay bij (re)connect, filtert hello/niet-telemetrie en
   dedupliceert; de dashboard-CSV bevat `seq`. De aanwezigheid van `tlm`/`since`
   is altijd controle: **`{"tlm":10,"T":50}` rijdt niet** en raakt cmd,
@@ -46,6 +47,63 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #54 (**boot-crash op echte hardware**): de telemetrie-ring bewaarde 200 x
+  524 B JSON = 104.800 B (104,8 kB / 102,3 KiB) en probeerde dat bij static
+  init op de heap te alloceren. Op de ESP32 (dram0_0_seg 124.580 B, ~75 kB vrij
+  bij boot) gaf dat `std::bad_alloc` -> `std::terminate` -> boot-loop. De ring
+  is nu **binair**: 200 x 60 B = 12.000 B (12,0 kB / 11,7 KiB) in een vaste
+  .bss-array; `sizeof(TelemetryRingBuffer)` = 12.020 B. Geen heapallocatie bij
+  static init of per frame. JSON (protocolvelden ONGEWIJZIGD) wordt pas bij
+  live-send/replay in een tijdelijke 512 B-stackbuffer opgebouwd. Harde
+  `static_assert`s + native test bewaken 120 B/frame en 24 KiB ringbudget.
+  Gemeten op echte ESP32 DevKitC: boot zonder crash, AP `Rover_AP` up,
+  267.656 B vrije heap vóór WiFi/WS en 190.232 B ná `server.begin()`.
+- #52 (telemetrie-replay-randgevallen): het groundstation stuurt alleen nog
+  `{"since":N}` na een **echte hello met uint32-`seq`**. Tegen oude firmware
+  (zonder seq) wordt daardoor geen `T=0,S=0,M=0` meer gestuurd en stopt de
+  rover niet onbedoeld. `{"tlm":N,"since":M}` verwerkt nu **beide** keys (eerst
+  rate, dan replay), zowel in firmware, simulator als native tests. De
+  connect-cursor wordt één keer vastgelegd en als `hello.seq` gebruikt. Een
+  reboot-signaal is een nieuwe willekeurige `hello.boot`
+  (uint32 per firmwarestart); daarnaast blijven een lagere seq of een
+  dalende `hello.up` altijd de fallback. Het groundstation werkt `last_up` uit **elk
+  telemetrieframe** bij, zodat die fallback niet veroudert; bij een herkende
+  epoch reset dedupe en blijft de CSV-tijdas via een offset monotoon. Dat is
+  expliciet best effort: een legacy-reboot die zowel `up` als `seq` laat
+  stijgen blijft onzichtbaar. De firmware-replay-kern is als pure
+  `replay_step()` native getest (chunking/stop-bij-falen/geen duplicaat).
+  Daarnaast logt de firmware de vrije heap na WiFi/WS-init en is de
+  pre-existing Core-1/Core-0 clientlijst-race gedocumenteerd. Zie
+  `docs/pinout_reference.md`.
+- #52 reviewronde 3 (delta-review op `64ca536`):
+  - **B1:** de boot-id mag de up/seq-fallback niet uitschakelen. Een gelijke
+    boot-id met een lagere `up`/`seq` is nu ook een epoch-reset; anders
+    bevriezen dedupe/CSV en loopt `t` terug. Fix + tests in `dashboard.py` en
+    `ws_test.py`.
+  - **B2:** `boot_id` wordt pas **na `WiFi.softAP()`** gezet en gemengd met
+    `micros()` (`esp_random() ^ micros()`), zodat de hardware-RNG met RF-ruis
+    is gevoed. Op echte hardware (ESP32 DevKitC, 3 resets van de finale build)
+    gemeten: `0x2C8A2993`, `0x02A279D4`, `0x7A72E129` — drie verschillende
+    id's.
+  - **A1:** `mode` is `int16_t` in de binaire ring i.p.v. `uint8_t`; `M:-1`
+    blijft -1 (het oude JSON-frame klemde niet). Alleen buiten ±32767
+    satureert de firmware bewust.
+  - **A3:** `sat_i16_round()` vangt NaN expliciet als 0 af (geen
+    `llround(NaN)`/`-32768`) en satureert ±inf; native getest.
+  - **A4:** sensor -> `TelemetrySample` (incl. saturatie) is de pure
+    `make_telemetry_sample()` in `control_logic.h`; de worst-case-test gebruikt
+    die mapping i.p.v. een handmatige kopie.
+  - **A5:** `pump_telemetry_replay()` kopieert één chunk (max. 8 x 60 B) onder
+    `tlm_mtx` en serialiseert/send daarbuiten via de native geteste
+    `replay_step_frames()`; de lock omvat geen JSON-opbouw meer.
+  - **A8:** een replay-frame dat niet in de vaste JSON-buffer past
+    (`serialize == 0`) wordt gelogd i.p.v. stil te blijven hangen.
+  - Nitpick: `TelemetryFrame` heeft weer default-initializers
+    (`seq = 0; t_ms = 0; clients = 0;`).
+  - Verwacht/gedocumenteerd: `up` is uint32-seconden en **wrap na ~49,7
+    dagen** (epoch-detectie is dan best effort); de JSON-types van `spd.*` en
+    `enc.*` zijn integer i.p.v. double, numeriek protocol-compatibel. Zie
+    `docs/pinout_reference.md`.
 - PR #51/B1 (safety): `tlm` en `since` worden op **key-aanwezigheid** herkend.
   Niet-numerieke waarden worden genegeerd en vallen nooit door naar het rijpad;
   ook `{"tlm":10,"T":50}` voert geen rijcommando uit en ververst `last_cmd_ms`
@@ -53,9 +111,10 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 - PR #51/B2/B3: replay verhuisd uit de async_tcp-connectcallback naar een
   per-client Core-1-pump (chunks van 8, cursor pas na geslaagde enqueue, live
   pauzeert tijdens replay). Geen volledige buffercopy of aggregaat-
-  `PARTIALLY_ENQUEUED` als succes. Fixed-size ringframes (~103 KiB eenmalig),
-  gedeelde livebuffer en heap-log bij boot/na replay. Simulator heeft dezelfde
-  cursors en annuleert haar broadcaster bij serverclose.
+  `PARTIALLY_ENQUEUED` als succes. Fixed-size ringframes (sinds #54 binair:
+  12,0 kB in .bss), gedeelde livebuffer en heap-log bij boot/na replay.
+  Simulator heeft dezelfde cursors en annuleert haar broadcaster bij
+  serverclose.
 
 ## [0.1.0] - 2026-11-29
 

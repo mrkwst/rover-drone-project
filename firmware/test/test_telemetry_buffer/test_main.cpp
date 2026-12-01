@@ -1,12 +1,13 @@
 /**
- * test_telemetry_buffer - Native tests voor telemetrie + replay (#30 / PR #51)
+ * test_telemetry_buffer - Native tests voor telemetrie + replay (#30 / #52 / #54)
  * ============================================================================
  *
  * Pure logica, geen hardware: `pio test -e native`.
  *
  * Dekt schema/rate, de veiligheidskritische controlebericht-gate (`tlm` en
- * `since` vallen NOOIT door naar het rijpad), vaste ringbuffer-opslag,
- * seq/evictie en gechunkte replay zonder duplicaten.
+ * `since` vallen NOOIT door naar het rijpad), de compacte BINAIRE ringopslag
+ * (issue #54: hard budget, geen JSON in de ring), seq/evictie en gechunkte
+ * replay zonder duplicaten.
  */
 
 #include <unity.h>
@@ -46,6 +47,20 @@ static TelemetryControl parse_control(const char* json, float& rate,
   drive.motor_enabled = true;
   drive.throttle = 50;
   return c;
+}
+
+// Testframe met een herkenbare marker in een bestaand veld (dist_front).
+static TelemetryFrame test_frame(uint32_t t_ms, int16_t marker,
+                                 uint16_t clients = 0) {
+  TelemetrySample s{};
+  s.dist_front = marker;
+  return make_telemetry_frame(s, t_ms, clients);
+}
+
+static uint32_t push_test_frame(TelemetryRingBuffer& buf, uint32_t t_ms,
+                                int16_t marker) {
+  TelemetryFrame f = test_frame(t_ms, marker);
+  return buf.push(f);
 }
 
 static std::vector<const TelemetryFrame*> since_all(const TelemetryRingBuffer& buf,
@@ -132,6 +147,47 @@ void test_tlm_plus_drive_is_control_only(void) {
   TEST_ASSERT_EQUAL_INT(0, drive.throttle);
 }
 
+// Issue #52 punt 2: tlm + since in één bericht. De tlm-branch retourneerde
+// vroeger vóór de since-branch, waardoor de client in awaiting_since bleef.
+void test_tlm_and_since_are_both_processed(void) {
+  float rate = 50.0f;
+  DriveProbe drive;
+  TelemetryControl c = parse_control("{\"tlm\":20,\"since\":7}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_TRUE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(20.0f, rate);       // rate eerst
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_TRUE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(7, c.since_seq);   // daarna since
+  TEST_ASSERT_EQUAL_UINT32(1234, drive.last_cmd_ms);
+  TEST_ASSERT_FALSE(drive.motor_enabled);
+  TEST_ASSERT_EQUAL_INT(0, drive.throttle);
+}
+
+void test_tlm_and_since_keep_valid_half_when_other_is_invalid(void) {
+  float rate = 50.0f;
+  DriveProbe drive;
+  // Ongeldige tlm, geldige since: rate ongemoeid, replay wel plannen.
+  TelemetryControl c = parse_control("{\"tlm\":\"x\",\"since\":9}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_FALSE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(50.0f, rate);
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_TRUE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(9, c.since_seq);
+
+  // Geldige tlm, ongeldige since: rate zetten, since blijft controle.
+  c = parse_control("{\"tlm\":20,\"since\":\"x\"}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_TRUE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(20.0f, rate);
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_FALSE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(1234, drive.last_cmd_ms);
+  TEST_ASSERT_FALSE(drive.motor_enabled);
+  TEST_ASSERT_EQUAL_INT(0, drive.throttle);
+}
+
 void test_invalid_since_is_control_and_never_drives(void) {
   const char* messages[] = {
     "{\"since\":\"x\"}", "{\"since\":true}", "{\"since\":null}",
@@ -168,7 +224,20 @@ void test_valid_since_is_control_including_zero(void) {
   TEST_ASSERT_EQUAL_INT(0, drive.throttle);
 }
 
-// ---------------------------------------------------- vaste ringbuffer (#30)
+// ---------------------------------------------------- hard ringbudget (#54)
+// Dezelfde static_asserts als control_logic.h, maar dan zichtbaar als test.
+void test_binary_ring_fits_hard_dram_budget(void) {
+  static_assert(sizeof(TelemetryFrame) <= TLM_FRAME_BINARY_MAX_BYTES,
+                "ringframe te groot");
+  static_assert(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame) <= TLM_RING_BUDGET_BYTES,
+                "ring te groot");
+  TEST_ASSERT_TRUE(sizeof(TelemetryFrame) <= TLM_FRAME_BINARY_MAX_BYTES);
+  TEST_ASSERT_TRUE(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame) <= TLM_RING_BUDGET_BYTES);
+  // De vaste array is de enige opslag; geen vector/heap in het object.
+  TEST_ASSERT_TRUE(sizeof(TelemetryRingBuffer) <= TLM_RING_BUDGET_BYTES + 64);
+}
+
+// ---------------------------------------------------- vaste ringbuffer (#30/#54)
 void test_buffer_empty(void) {
   TelemetryRingBuffer buf(4, 2000);
   TEST_ASSERT_EQUAL_UINT(0, buf.size());
@@ -179,59 +248,164 @@ void test_buffer_empty(void) {
 void test_buffer_assigns_monotonic_seq_and_keeps_order(void) {
   TelemetryRingBuffer buf(8, 2000);
   TEST_ASSERT_EQUAL_UINT32(1, buf.next_seq());
-  uint32_t s1 = buf.push(100, "a");
-  uint32_t s2 = buf.push(120, "b");
-  uint32_t s3 = buf.push(140, "c");
+  uint32_t s1 = push_test_frame(buf, 100, 1);
+  uint32_t s2 = push_test_frame(buf, 120, 2);
+  uint32_t s3 = push_test_frame(buf, 140, 3);
   TEST_ASSERT_EQUAL_UINT32(1, s1);
   TEST_ASSERT_EQUAL_UINT32(2, s2);
   TEST_ASSERT_EQUAL_UINT32(3, s3);
   TEST_ASSERT_EQUAL_UINT32(3, buf.last_seq());
   std::vector<const TelemetryFrame*> all = since_all(buf, 0);
   TEST_ASSERT_EQUAL_UINT(3, all.size());
-  TEST_ASSERT_EQUAL_STRING("a", all[0]->json);
-  TEST_ASSERT_EQUAL_STRING("b", all[1]->json);
-  TEST_ASSERT_EQUAL_STRING("c", all[2]->json);
+  TEST_ASSERT_EQUAL_INT16(1, all[0]->sample.dist_front);
+  TEST_ASSERT_EQUAL_INT16(2, all[1]->sample.dist_front);
+  TEST_ASSERT_EQUAL_INT16(3, all[2]->sample.dist_front);
 }
 
 void test_seq_is_serialized_in_telemetry_frame(void) {
   TelemetryRingBuffer buf(2, 2000);
-  JsonDocument doc;
-  doc["v"] = TELEMETRY_SCHEMA_VERSION;
-  doc["seq"] = buf.next_seq();             // comms.cpp doet dit vóór serialiseren
-  char json[TLM_FRAME_JSON_BYTES];
-  size_t len = serializeJson(doc, json, sizeof(json));
-  uint32_t seq = buf.push(10, json, len);
+  TelemetrySample sample{};
+  sample.dist_front = 45;
+  sample.bat_d10 = 78;
+  sample.speed_L = 123;
+  sample.mode = 1;
+  sample.sim = true;
+  sample.sim_v_bat_x100 = 740;
+  TelemetryFrame frame = make_telemetry_frame(sample, 1000, 2);
+  uint32_t seq = buf.push(frame);
   TEST_ASSERT_EQUAL_UINT32(1, seq);
+  TEST_ASSERT_EQUAL_UINT32(1, frame.seq);       // push() vult ook het lokale frame
+
   std::vector<const TelemetryFrame*> all = since_all(buf, 0);
+  char json[TLM_FRAME_JSON_BYTES];
+  size_t len = serialize_telemetry_frame(*all[0], json, sizeof(json));
+  TEST_ASSERT_TRUE(len > 0);
   JsonDocument stored;
-  TEST_ASSERT_FALSE(deserializeJson(stored, all[0]->json, all[0]->json_len));
+  TEST_ASSERT_FALSE(deserializeJson(stored, json, len));
   TEST_ASSERT_EQUAL_UINT32(1, stored["seq"].as<uint32_t>());
+  TEST_ASSERT_EQUAL_INT(45, stored["dF"].as<int>());
+  TEST_ASSERT_EQUAL_FLOAT(7.8f, stored["bat"].as<float>());
+  TEST_ASSERT_EQUAL_INT(123, stored["spd"]["L"].as<int>());
+  TEST_ASSERT_EQUAL_INT(2, stored["cl"].as<int>());
+  TEST_ASSERT_EQUAL_FLOAT(7.4f, stored["sim_v_bat"].as<float>());
 }
 
-void test_buffer_rejects_oversize_json_without_consuming_seq(void) {
-  TelemetryRingBuffer buf(2, 2000);
-  std::string oversized(TLM_FRAME_JSON_BYTES + 1, 'x');
-  TEST_ASSERT_EQUAL_UINT32(0, buf.push(10, oversized));
-  TEST_ASSERT_EQUAL_UINT32(0, buf.last_seq());
-  TEST_ASSERT_TRUE(buf.empty());
+// ---------------------------------------------------- saturatie/NaN (#52 A3/A4)
+void test_sat_i16_round_nan_is_zero_not_min(void) {
+  // llround(NaN) is ongedefinieerd; expliciet 0 i.p.v. -32768.
+  TEST_ASSERT_EQUAL_INT16(0, sat_i16_round(NAN));
+  TEST_ASSERT_EQUAL_INT16(0, sat_i16_round(-NAN));
+  TEST_ASSERT_EQUAL_INT16(32767, sat_i16_round(INFINITY));
+  TEST_ASSERT_EQUAL_INT16(-32768, sat_i16_round(-INFINITY));
+  TEST_ASSERT_EQUAL_INT16(32767, sat_i16_round(1e12));
+  TEST_ASSERT_EQUAL_INT16(-32768, sat_i16_round(-1e12));
+  TEST_ASSERT_EQUAL_INT16(123, sat_i16_round(123.4));
+  TEST_ASSERT_EQUAL_INT16(-123, sat_i16_round(-123.4));
+}
+
+void test_telemetry_sample_maps_mode_without_uint8_clamp(void) {
+  // A1: het oude frame schreef cmd.mode ongewijzigd; -1 en 300 blijven behouden.
+  TelemetryInputs in;
+  in.mode = -1;
+  TEST_ASSERT_EQUAL_INT16(-1, make_telemetry_sample(in).mode);
+  in.mode = 300;
+  TEST_ASSERT_EQUAL_INT16(300, make_telemetry_sample(in).mode);
+  in.mode = -300;
+  TEST_ASSERT_EQUAL_INT16(-300, make_telemetry_sample(in).mode);
+}
+
+void test_telemetry_sample_maps_saturates_and_tames_nan(void) {
+  TelemetryInputs in;
+  in.dist_front = 100000;
+  in.dist_rear = -100000;
+  in.bat_voltage = NAN;
+  in.roll = INFINITY;
+  in.speed_L = NAN;
+  in.speed_R = 1e9f;
+  in.setpoint_L = -1e9;
+  in.pwm_L = 400000;
+  in.out_R = NAN;
+  in.line_pos = NAN;
+  in.enc_L = 5000000000LL;
+  in.enc_R = -5000000000LL;
+
+  TelemetrySample s = make_telemetry_sample(in);
+  TEST_ASSERT_EQUAL_INT16(32767, s.dist_front);
+  TEST_ASSERT_EQUAL_INT16(-32768, s.dist_rear);
+  TEST_ASSERT_EQUAL_INT16(0, s.bat_d10);          // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(32767, s.roll_d10);     // inf -> saturatie
+  TEST_ASSERT_EQUAL_INT16(0, s.speed_L);          // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(32767, s.speed_R);
+  TEST_ASSERT_EQUAL_INT16(-32768, s.setpoint_L);
+  TEST_ASSERT_EQUAL_INT16(32767, s.pwm_L);
+  TEST_ASSERT_EQUAL_INT16(0, s.out_R);            // NaN -> 0
+  TEST_ASSERT_EQUAL_INT16(0, s.line_x100);        // NaN -> 0
+  TEST_ASSERT_EQUAL_INT32(INT32_MAX, s.enc_L);
+  TEST_ASSERT_EQUAL_INT32(INT32_MIN, s.enc_R);
+}
+
+// Worst-case frame via de ECHTE input-mapping + frame-opbouw + serializer
+// (niet handmatig): zo kan send_telemetry() niet buiten de test om wijzigen.
+void test_worst_case_telemetry_fits_frame_buffer(void) {
+  TelemetryInputs in;
+  in.dist_front = 400;
+  in.dist_rear = 400;
+  in.bat_voltage = 8.4f;
+  in.roll = -180.0f;
+  in.pitch = -180.0f;
+  in.yaw = -180.0f;
+  in.enc_L = INT32_MIN;
+  in.enc_R = INT32_MIN;
+  in.speed_L = -350.0f;
+  in.speed_R = -350.0f;
+  in.setpoint_L = -350.0;
+  in.setpoint_R = -350.0;
+  in.pwm_L = -716;
+  in.pwm_R = -716;
+  in.out_L = -716.0;
+  in.out_R = -716.0;
+  in.line_pos = -1.5f;
+  in.mode = 2;
+  in.estop = false;
+  in.sim = true;
+  in.sim_v_bat = 8.4f;
+  in.obst_front = false;
+  in.obst_rear = false;
+  in.obst_enabled = true;
+
+  TelemetryFrame f = make_telemetry_frame(
+      make_telemetry_sample(in), 4294967295u, 65535);
+  f.seq = 4294967295u;
+  char out[TLM_FRAME_JSON_BYTES];
+  size_t len = serialize_telemetry_frame(f, out, sizeof(out));
+  TEST_ASSERT_TRUE(len > 0);                 // past in 512, nooit afgekapt
+  TEST_ASSERT_TRUE(len < TLM_FRAME_JSON_BYTES);
+  TEST_ASSERT_TRUE(len > 350);               // realistisch worst-case frame
+  JsonDocument stored;
+  TEST_ASSERT_FALSE(deserializeJson(stored, out, len));
+  TEST_ASSERT_EQUAL_INT(INT32_MIN, stored["enc"]["L"].as<int>());
+  TEST_ASSERT_EQUAL_FLOAT(-1.5f, stored["line"].as<float>());
 }
 
 void test_buffer_capacity_evicts_oldest(void) {
   TelemetryRingBuffer buf(3, 100000);
-  buf.push(10, "1"); buf.push(20, "2"); buf.push(30, "3"); buf.push(40, "4");
+  push_test_frame(buf, 10, 1);
+  push_test_frame(buf, 20, 2);
+  push_test_frame(buf, 30, 3);
+  push_test_frame(buf, 40, 4);
   TEST_ASSERT_EQUAL_UINT(3, buf.size());
   std::vector<const TelemetryFrame*> all = since_all(buf, 0);
   TEST_ASSERT_EQUAL_UINT32(2, all[0]->seq);
-  TEST_ASSERT_EQUAL_STRING("2", all[0]->json);
+  TEST_ASSERT_EQUAL_INT16(2, all[0]->sample.dist_front);
   TEST_ASSERT_EQUAL_UINT32(4, buf.last_seq());
 }
 
 void test_buffer_time_window_evicts_old_frames(void) {
   TelemetryRingBuffer buf(100, 2000);
-  for (uint32_t t = 0; t <= 1900; t += 20) buf.push(t, "x");
+  for (uint32_t t = 0; t <= 1900; t += 20) push_test_frame(buf, t, 0);
   size_t before = buf.size();
   TEST_ASSERT_TRUE(before > 50);
-  buf.push(3000, "new");
+  push_test_frame(buf, 3000, 99);
   std::vector<const TelemetryFrame*> all = since_all(buf, 0);
   TEST_ASSERT_TRUE(all.size() < before + 1);
   uint32_t newest = all.back()->t_ms;
@@ -242,7 +416,7 @@ void test_buffer_time_window_evicts_old_frames(void) {
 
 void test_buffer_keeps_last_two_seconds_at_50hz(void) {
   TelemetryRingBuffer buf(TLM_BUFFER_FRAMES, TLM_BUFFER_WINDOW_MS);
-  for (uint32_t t = 0; t <= 3000; t += 20) buf.push(t, "f");
+  for (uint32_t t = 0; t <= 3000; t += 20) push_test_frame(buf, t, 0);
   std::vector<const TelemetryFrame*> all = since_all(buf, 0);
   uint32_t newest = all.back()->t_ms;
   TEST_ASSERT_EQUAL_UINT32(3000, newest);
@@ -253,7 +427,10 @@ void test_buffer_keeps_last_two_seconds_at_50hz(void) {
 // ---------------------------------------------------- B2/B3: bounded replay
 void test_since_returns_only_frames_after_seq(void) {
   TelemetryRingBuffer buf(8, 100000);
-  buf.push(10, "a"); buf.push(20, "b"); buf.push(30, "c"); buf.push(40, "d");
+  push_test_frame(buf, 10, 1);
+  push_test_frame(buf, 20, 2);
+  push_test_frame(buf, 30, 3);
+  push_test_frame(buf, 40, 4);
   std::vector<const TelemetryFrame*> missed = since_all(buf, 2);
   TEST_ASSERT_EQUAL_UINT(2, missed.size());
   TEST_ASSERT_EQUAL_UINT32(3, missed[0]->seq);
@@ -264,7 +441,7 @@ void test_since_returns_only_frames_after_seq(void) {
 
 void test_since_is_bounded_and_chunk_cursor_has_no_duplicates(void) {
   TelemetryRingBuffer buf(16, 100000);
-  for (uint32_t i = 0; i < 10; ++i) buf.push(i * 20, "f");
+  for (uint32_t i = 0; i < 10; ++i) push_test_frame(buf, i * 20, 0);
 
   uint32_t cursor = 0;                   // laatst succesvol ge-enqueue-de seq
   std::vector<uint32_t> received;
@@ -290,7 +467,7 @@ void test_since_is_bounded_and_chunk_cursor_has_no_duplicates(void) {
 
 void test_failed_enqueue_does_not_advance_cursor_or_duplicate(void) {
   TelemetryRingBuffer buf(8, 100000);
-  for (uint32_t i = 0; i < 5; ++i) buf.push(i * 20, "f");
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
   const TelemetryFrame* chunk[TLM_REPLAY_CHUNK];
   uint32_t cursor = 0;
   std::vector<uint32_t> received;
@@ -318,9 +495,9 @@ void test_failed_enqueue_does_not_advance_cursor_or_duplicate(void) {
 
 void test_reconnect_replay_scenario_one_second_dip(void) {
   TelemetryRingBuffer buf(TLM_BUFFER_FRAMES, TLM_BUFFER_WINDOW_MS);
-  for (uint32_t t = 0; t <= 480; t += 20) buf.push(t, "f"); // 25 verzonden
+  for (uint32_t t = 0; t <= 480; t += 20) push_test_frame(buf, t, 0); // 25
   uint32_t client_cursor = 25;
-  for (uint32_t t = 500; t <= 1480; t += 20) buf.push(t, "f"); // 1 s dip
+  for (uint32_t t = 500; t <= 1480; t += 20) push_test_frame(buf, t, 0); // dip
 
   std::vector<const TelemetryFrame*> missed = since_all(buf, client_cursor);
   TEST_ASSERT_EQUAL_UINT(50, missed.size());
@@ -334,6 +511,127 @@ void test_reconnect_replay_scenario_one_second_dip(void) {
   }
 }
 
+// ---------------------------------------------------- replay_step (#52 punt 5)
+// De firmware-pump is pure logica: stop-bij-falen, chunking en geen
+// duplicaten zijn native getest in plaats van alleen via de sim.
+void test_replay_step_chunks_without_duplicates(void) {
+  TelemetryRingBuffer buf(16, 100000);
+  for (uint32_t i = 0; i < 10; ++i) push_test_frame(buf, i * 20, 0);
+
+  uint32_t cursor = 0;
+  std::vector<uint32_t> received;
+  std::vector<size_t> chunk_sizes;
+  size_t iterations = 0;
+  for (;;) {
+    ReplayStep step = replay_step(buf, cursor, 3,
+                                  [&](const TelemetryFrame* f) {
+                                    received.push_back(f->seq);
+                                    return true;
+                                  });
+    cursor = step.cursor;
+    chunk_sizes.push_back(step.sent);
+    ++iterations;
+    if (step.done) break;
+    TEST_ASSERT_FALSE(step.stopped);
+    TEST_ASSERT_TRUE(iterations <= 10);
+  }
+  TEST_ASSERT_EQUAL_UINT(4, iterations);          // 3 + 3 + 3 + 1
+  TEST_ASSERT_EQUAL_UINT(10, received.size());
+  TEST_ASSERT_EQUAL_UINT(1, chunk_sizes.back());
+  for (uint32_t i = 0; i < received.size(); ++i) {
+    TEST_ASSERT_EQUAL_UINT32(i + 1, received[i]);
+  }
+  TEST_ASSERT_EQUAL_UINT32(10, cursor);
+}
+
+void test_replay_step_stops_at_failed_enqueue_and_resumes(void) {
+  TelemetryRingBuffer buf(8, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
+
+  std::vector<uint32_t> received;
+  uint32_t cursor = 0;
+  bool fail_once = true;
+  ReplayStep first = replay_step(buf, cursor, TLM_REPLAY_CHUNK,
+                                 [&](const TelemetryFrame* f) {
+                                   if (f->seq == 2 && fail_once) {
+                                     fail_once = false;
+                                     return false;  // queue vol
+                                   }
+                                   received.push_back(f->seq);
+                                   return true;
+                                 });
+  TEST_ASSERT_TRUE(first.stopped);
+  TEST_ASSERT_FALSE(first.done);
+  TEST_ASSERT_EQUAL_UINT(1, first.sent);
+  TEST_ASSERT_EQUAL_UINT32(1, first.cursor);      // cursor niet opgehoogd
+  TEST_ASSERT_EQUAL_UINT(1, received.size());
+
+  ReplayStep second = replay_step(buf, first.cursor, TLM_REPLAY_CHUNK,
+                                  [&](const TelemetryFrame* f) {
+                                    received.push_back(f->seq);
+                                    return true;
+                                  });
+  TEST_ASSERT_FALSE(second.stopped);
+  TEST_ASSERT_TRUE(second.done);
+  TEST_ASSERT_EQUAL_UINT(4, second.sent);
+  TEST_ASSERT_EQUAL_UINT32(5, second.cursor);
+  TEST_ASSERT_EQUAL_UINT(5, received.size());
+  for (uint32_t i = 0; i < received.size(); ++i) {
+    TEST_ASSERT_EQUAL_UINT32(i + 1, received[i]); // seq 1..5, geen dup
+  }
+}
+
+void test_replay_step_empty_normalizes_future_since(void) {
+  TelemetryRingBuffer buf(8, 100000);
+  push_test_frame(buf, 20, 1);
+  push_test_frame(buf, 40, 2);
+  ReplayStep step = replay_step(buf, 99, TLM_REPLAY_CHUNK,
+                                [](const TelemetryFrame*) { return true; });
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_FALSE(step.stopped);
+  TEST_ASSERT_EQUAL_UINT(0, step.sent);
+  TEST_ASSERT_EQUAL_UINT32(2, step.cursor);       // toekomstige since normaliseren
+}
+
+void test_replay_step_frames_handles_copied_chunk(void) {
+  // A5: de pump kopieert de chunk onder de lock en serialiseert daarna buiten
+  // de lock. Deze variant moet exact dezelfde chunk/cursor-semantiek hebben.
+  TelemetryRingBuffer buf(8, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0);
+  const TelemetryFrame* ptrs[TLM_REPLAY_CHUNK];
+  size_t n = buf.since(0, ptrs, TLM_REPLAY_CHUNK);
+  TEST_ASSERT_EQUAL_UINT(5, n);
+  TelemetryFrame copies[TLM_REPLAY_CHUNK];
+  for (size_t i = 0; i < n; ++i) copies[i] = *ptrs[i];
+
+  std::vector<uint32_t> received;
+  ReplayStep step = replay_step_frames(
+      copies, n, 0, buf.last_seq(), TLM_REPLAY_CHUNK,
+      [&](const TelemetryFrame* f) {
+        received.push_back(f->seq);
+        return true;
+      });
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_FALSE(step.stopped);
+  TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
+  TEST_ASSERT_EQUAL_UINT(5, received.size());
+  TEST_ASSERT_EQUAL_UINT32(1, received.front());
+  TEST_ASSERT_EQUAL_UINT32(5, received.back());
+}
+
+void test_replay_step_reports_eviction_gap(void) {
+  TelemetryRingBuffer buf(3, 100000);
+  for (uint32_t i = 0; i < 5; ++i) push_test_frame(buf, i * 20, 0); // seq 3,4,5
+  ReplayStep step = replay_step(buf, 0, TLM_REPLAY_CHUNK,
+                                [](const TelemetryFrame*) { return true; });
+  TEST_ASSERT_TRUE(step.evicted);
+  TEST_ASSERT_EQUAL_UINT32(1, step.missing_from);
+  TEST_ASSERT_EQUAL_UINT32(2, step.missing_to);
+  TEST_ASSERT_EQUAL_UINT(3, step.sent);
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_schema_version_is_1);
@@ -344,12 +642,18 @@ int main(int argc, char **argv) {
   RUN_TEST(test_numeric_tlm_sets_rate_and_returns_before_drive);
   RUN_TEST(test_non_numeric_tlm_is_ignored_and_never_drives);
   RUN_TEST(test_tlm_plus_drive_is_control_only);
+  RUN_TEST(test_tlm_and_since_are_both_processed);
+  RUN_TEST(test_tlm_and_since_keep_valid_half_when_other_is_invalid);
   RUN_TEST(test_invalid_since_is_control_and_never_drives);
   RUN_TEST(test_valid_since_is_control_including_zero);
+  RUN_TEST(test_binary_ring_fits_hard_dram_budget);
   RUN_TEST(test_buffer_empty);
   RUN_TEST(test_buffer_assigns_monotonic_seq_and_keeps_order);
   RUN_TEST(test_seq_is_serialized_in_telemetry_frame);
-  RUN_TEST(test_buffer_rejects_oversize_json_without_consuming_seq);
+  RUN_TEST(test_sat_i16_round_nan_is_zero_not_min);
+  RUN_TEST(test_telemetry_sample_maps_mode_without_uint8_clamp);
+  RUN_TEST(test_telemetry_sample_maps_saturates_and_tames_nan);
+  RUN_TEST(test_worst_case_telemetry_fits_frame_buffer);
   RUN_TEST(test_buffer_capacity_evicts_oldest);
   RUN_TEST(test_buffer_time_window_evicts_old_frames);
   RUN_TEST(test_buffer_keeps_last_two_seconds_at_50hz);
@@ -357,5 +661,10 @@ int main(int argc, char **argv) {
   RUN_TEST(test_since_is_bounded_and_chunk_cursor_has_no_duplicates);
   RUN_TEST(test_failed_enqueue_does_not_advance_cursor_or_duplicate);
   RUN_TEST(test_reconnect_replay_scenario_one_second_dip);
+  RUN_TEST(test_replay_step_chunks_without_duplicates);
+  RUN_TEST(test_replay_step_stops_at_failed_enqueue_and_resumes);
+  RUN_TEST(test_replay_step_empty_normalizes_future_since);
+  RUN_TEST(test_replay_step_frames_handles_copied_chunk);
+  RUN_TEST(test_replay_step_reports_eviction_gap);
   return UNITY_END();
 }
