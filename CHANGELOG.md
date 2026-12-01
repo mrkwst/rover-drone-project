@@ -47,6 +47,14 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #56 (replay-pump, review A8 + heap in de 1 kHz-loop): een replay-frame dat
+  niet in de vaste JSON-buffer past, wordt nu **overgeslagen** (cursor schuift
+  op) i.p.v. de client voor altijd in `replay_pending` te laten hangen; de
+  foutlog is begrensd op max. 1/min per client. De pump verzamelt pending
+  clients in een **vaste array** (max. WS-clients) i.p.v. een `std::vector`,
+  zodat de 1 kHz-loop daar geen heap meer alloceert. Pure
+  `ReplaySendResult`/`collect_pending_ids` met native tests voor skip, retry,
+  rate-limit en het vaste buffer.
 - #54 (**boot-crash op echte hardware**): de telemetrie-ring bewaarde 200 x
   524 B JSON = 104.800 B (104,8 kB / 102,3 KiB) en probeerde dat bij static
   init op de heap te alloceren. Op de ESP32 (dram0_0_seg 124.580 B, ~75 kB vrij

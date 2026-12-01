@@ -31,6 +31,8 @@ struct ClientReplayState {
   bool awaiting_since = true;
   bool replay_pending = false;
   uint32_t replay_frames = 0;
+  uint32_t replay_skipped = 0;
+  uint32_t last_ser_fail_log_ms = 0;   // rate-limit (#56 A8)
 };
 static std::vector<ClientReplayState> replay_clients;
 
@@ -60,6 +62,8 @@ static uint32_t note_client_connected(uint32_t id) {
   state->awaiting_since = true;           // GEEN automatische replay/live
   state->replay_pending = false;
   state->replay_frames = 0;
+  state->replay_skipped = 0;
+  state->last_ser_fail_log_ms = 0;        // eerste fout na (re)connect loggen
   return cursor;
 }
 
@@ -82,6 +86,7 @@ static void handle_since_control(uint32_t client_id, bool valid, uint32_t since_
   if (!state) return;
   state->awaiting_since = false;
   state->replay_frames = 0;
+  state->replay_skipped = 0;
   if (valid) {
     state->cursor = since_seq;
     state->replay_pending = true;
@@ -300,20 +305,48 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
   Serial.printf("CMD: T=%d S=%d M=%d E=%d\n", cmd.throttle, cmd.steer, cmd.mode, estop_clear);
 }
 
+// Rate-limited log voor een frame dat niet in JSON past. Het frame wordt
+// overgeslagen (cursor schuift op), dus zonder begrenzing zou de 1 kHz-pump
+// dezelfde regel blijven herhalen (issue #56 A8). Max. 1/min per client.
+static void log_replay_serialize_failure(uint32_t id,
+                                         const TelemetryFrame& frame) {
+  bool log_now = false;
+  {
+    std::lock_guard<std::mutex> lock(tlm_mtx);
+    ClientReplayState* state = find_replay_client(id);
+    if (!state) return;
+    uint32_t now = millis();
+    if (serialize_fail_should_log(now, state->last_ser_fail_log_ms)) {
+      state->last_ser_fail_log_ms = now;
+      log_now = true;
+    }
+  }
+  if (log_now) {
+    Serial.printf("TELEMETRIE: replay-JSON past niet (client #%lu, seq %lu); "
+                  "frame overgeslagen\n",
+                  (unsigned long)id, (unsigned long)frame.seq);
+  }
+}
+
 // ==================== REPLAY-PUMP (Core 1, NOOIT async_tcp) ====================
 void pump_telemetry_replay() {
   // Kopieer per pending client één chunk frames ONDER de lock en serialiseer/
   // send daarbuiten (issue #52 A5). De JSON-opbouw (en de WS-queue) mag de
   // live-producent op Core 1 niet vasthouden.
-  std::vector<uint32_t> pending_ids;
+  //
+  // Vaste array i.p.v. std::vector: de pump draait in de 1 kHz-loop en mag
+  // daar niet per iteratie heap alloceren (issue #56 punt 2). De capaciteit is
+  // gelijk aan het maximum aantal WS-clients van de library.
+  uint32_t pending_ids[DEFAULT_MAX_WS_CLIENTS];
+  size_t pending_count = 0;
   {
     std::lock_guard<std::mutex> lock(tlm_mtx);
-    for (const ClientReplayState& state : replay_clients) {
-      if (state.replay_pending) pending_ids.push_back(state.id);
-    }
+    pending_count = collect_pending_ids(replay_clients, pending_ids,
+                                        DEFAULT_MAX_WS_CLIENTS);
   }
 
-  for (uint32_t id : pending_ids) {
+  for (size_t pending_idx = 0; pending_idx < pending_count; ++pending_idx) {
+    uint32_t id = pending_ids[pending_idx];
     TelemetryFrame frames[TLM_REPLAY_CHUNK];
     size_t n = 0;
     uint32_t cursor = 0;
@@ -329,40 +362,42 @@ void pump_telemetry_replay() {
       last_seq = tlm_buffer.last_seq();
     }
 
-    // Gechunkte replay buiten de lock; de pure replay_step_frames() doet
-    // chunking, cursorbeleid en stop-bij-falen (native getest, #52 punt 5).
+    // Gechunkte replay buiten de lock; de pure replay_step_frames_result()
+    // doet chunking, cursorbeleid, stop-bij-tijdelijke-fout en skip-bij-
+    // serialisatiefout (native getest, #52 punt 5 / #56 A8).
     //
     // LET OP (#52 punt 7): ws.client()/availableForWrite() traverseren
     // AsyncWebServer's _clients vanuit Core 1, terwijl de AsyncTCP-taak op
     // Core 0 _newClient kan muteren; de library lockt dat niet. Dit is
     // pre-existing gedrag. We cachen hier bewust GEEN client-pointer: die kan
     // na een disconnect dangling raken. Zie docs/pinout_reference.md.
-    ReplayStep step = replay_step_frames(
+    ReplayStep step = replay_step_frames_result(
         frames, n, cursor, last_seq, TLM_REPLAY_CHUNK,
         [id](const TelemetryFrame* frame) {
           AsyncWebSocketClient* client = ws.client(id);
           if (!client || !ws.availableForWrite(id)) {
-            return false;                // volle WS-queue/weg: later verder
+            return ReplaySendResult::Retry;  // volle queue/weg: later verder
           }
           // JSON pas hier opbouwen (issue #54): de ring bewaart binair.
           char out[TLM_FRAME_JSON_BYTES];
           size_t out_len = serialize_telemetry_frame(*frame, out, sizeof(out));
-          if (out_len == 0) {
-            // A8: nooit stil stoppen; anders hangt deze client voor altijd in
-            // replay zonder enige aanwijzing in de log.
-            Serial.printf("TELEMETRIE: replay-JSON past niet (seq %lu)\n",
-                          (unsigned long)frame->seq);
-            return false;                // past niet -> geen valse send
-          }
           // client->text(...) == true is de ENIGE enqueue-success voor deze
           // client. Geen textAll/PARTIALLY_ENQUEUED/DISCARDED: die
           // aggregaatstatussen kunnen nooit een individuele cursor veilig
           // ophogen.
-          return client->text(out, out_len);
+          bool enqueued = (out_len > 0) && client->text(out, out_len);
+          ReplaySendResult result = replay_send_result(out_len, enqueued);
+          if (result == ReplaySendResult::Skip) {
+            // A8: frame overslaan (cursor schuift op), anders hangt deze
+            // client voor altijd in replay. Log is rate-limited per client.
+            log_replay_serialize_failure(id, *frame);
+          }
+          return result;
         });
 
     bool finished = false;
     uint32_t replay_frames = 0;
+    uint32_t replay_skipped = 0;
     {
       std::lock_guard<std::mutex> lock(tlm_mtx);
       ClientReplayState* state = find_replay_client(id);
@@ -371,6 +406,7 @@ void pump_telemetry_replay() {
       if (!state || !state->replay_pending || state->cursor != cursor) continue;
       state->cursor = step.cursor;
       state->replay_frames += step.sent;
+      state->replay_skipped += step.skipped;
       if (!step.stopped && step.done) {
         // Alleen afronden als er tijdens de send (buiten de lock) geen nieuw
         // frame is gepusht. Anders bleef dat frame onverzonden achter: live
@@ -380,6 +416,7 @@ void pump_telemetry_replay() {
           state->replay_pending = false;
           finished = true;
           replay_frames = state->replay_frames;
+          replay_skipped = state->replay_skipped;
         }
       }
     }
@@ -392,8 +429,10 @@ void pump_telemetry_replay() {
                     (unsigned long)step.missing_to);
     }
     if (finished) {
-      Serial.printf("REPLAY klaar: client #%lu, %lu frames, heap %u bytes\n",
+      Serial.printf("REPLAY klaar: client #%lu, %lu frames, %lu overgeslagen, "
+                    "heap %u bytes\n",
                     (unsigned long)id, (unsigned long)replay_frames,
+                    (unsigned long)replay_skipped,
                     (unsigned)ESP.getFreeHeap());
     }
   }

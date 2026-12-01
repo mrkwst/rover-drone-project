@@ -508,34 +508,78 @@ static_assert(sizeof(TelemetryFrame) <= TLM_FRAME_BINARY_MAX_BYTES,
 static_assert(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame) <= TLM_RING_BUDGET_BYTES,
               "telemetrie-ring past niet in het DRAM-budget");
 
-// ==================== REPLAY-STEP (#52 punt 5) =============================
+// ==================== REPLAY-STEP (#52 punt 5 / #56) ========================
 // Pure, hardware-vrije kern van de firmware-replay-pump. De aanroeper levert
-// een `send`-functie die true teruggeeft als het frame écht in de WS-wachtrij
-// van DEZE client staat. De cursor schuift alleen na zo'n succes; bij falen
-// stopt de stap en hervat de volgende aanroep bij hetzelfde frame (geen dup).
+// een `send`-functie die vertelt of het frame écht in de WS-wachtrij van DEZE
+// client staat. De cursor schuift alleen na een succes of een bewuste skip; bij
+// een tijdelijke fout (queue vol) stopt de stap en hervat de volgende aanroep
+// bij hetzelfde frame (geen dup).
 //
 // - maximaal `chunk_size` frames per aanroep (hard begrensd op TLM_REPLAY_CHUNK)
 // - `done` pas als de ring niets meer na de cursor heeft. Bij een exact volle
 //   chunk is `done` dus nog false: de volgende stap bevestigt het einde met een
 //   lege `since()` (geen duplicaten, alleen één extra pump-iteratie).
 // - `evicted` + missing_from/missing_to als de gevraagde seq al uit de ring is
+// - een serialisatiefout is een `Skip`: cursor opschuiven, nooit eindeloos
+//   opnieuw proberen (issue #56 A8).
 struct ReplayStep {
-  uint32_t cursor = 0;       // laatste succesvol verzonden seq
+  uint32_t cursor = 0;       // laatste succesvol verzonden/overgeslagen seq
   size_t sent = 0;           // aantal frames in DEZE stap verzonden
+  size_t skipped = 0;        // aantal frames in DEZE stap overgeslagen
   bool done = false;         // ring heeft niets meer na cursor (lege since)
-  bool stopped = false;      // send gaf false; cursor staat op het mislukte frame
+  bool stopped = false;      // send gaf Retry; cursor staat op het mislukte frame
   bool evicted = false;      // gevraagde seq is al uit de ring verdwenen
   uint32_t missing_from = 0;
   uint32_t missing_to = 0;
 };
 
+// Uitkomst van één replay-send-poging:
+// - Sent : frame staat in de WS-wachtrij -> cursor ophogen
+// - Retry: tijdelijk niet gelukt (queue vol/weg) -> cursor laten staan
+// - Skip : frame kan niet geserialiseerd worden -> cursor ophogen zodat de
+//          replay niet voor altijd in `replay_pending` blijft hangen (#56 A8)
+enum class ReplaySendResult : uint8_t { Sent, Retry, Skip };
+
+// De enige plek die serialisatie-uitkomst + enqueue vertaalt naar cursorbeleid.
+// Native getest, zodat de firmware en de test dezelfde regel gebruiken.
+inline ReplaySendResult replay_send_result(size_t serialized_len,
+                                           bool enqueued) {
+  if (serialized_len == 0) return ReplaySendResult::Skip;
+  return enqueued ? ReplaySendResult::Sent : ReplaySendResult::Retry;
+}
+
+// Rate-limit voor de serialisatiefout-log (max. 1/min per client). Zonder
+// begrenzing logt de 1 kHz-pump dezelfde regel elke iteratie (issue #56 A8).
+#define TLM_SERIALIZE_FAIL_LOG_MS 60000
+inline bool serialize_fail_should_log(uint32_t now_ms, uint32_t last_log_ms) {
+  if (last_log_ms == 0) return true;   // 0 = nog nooit gelogd: eerste keer loggen
+  return (uint32_t)(now_ms - last_log_ms) >= TLM_SERIALIZE_FAIL_LOG_MS;
+}
+
+// Verzamel clients met een lopende replay in een VASTE buffer. De pump draait
+// in de 1 kHz-loop; een std::vector zou daar per iteratie heap alloceren
+// (issue #56 punt 2). Geeft hooguit `cap` ids terug, in registry-volgorde.
+template <typename ClientRange>
+inline size_t collect_pending_ids(const ClientRange& clients, uint32_t* out,
+                                  size_t cap) {
+  if (!out || cap == 0) return 0;
+  size_t n = 0;
+  for (const auto& client : clients) {
+    if (!client.replay_pending) continue;
+    if (n == cap) break;
+    out[n++] = client.id;
+  }
+  return n;
+}
+
 // Kern over een AL GEKOPIEERDE chunk frames. De replay-pump kopieert de frames
 // onder `tlm_mtx` en roept deze functie daarna buiten de lock aan, zodat de
 // JSON-serialisatie de Core-1-producent niet blokkeert (issue #52 A5).
 template <typename SendFn>
-inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
-                                     uint32_t cursor, uint32_t last_seq,
-                                     size_t chunk_size, SendFn send) {
+inline ReplayStep replay_step_frames_result(const TelemetryFrame* frames,
+                                            size_t n, uint32_t cursor,
+                                            uint32_t last_seq,
+                                            size_t chunk_size, SendFn send) {
   ReplayStep out;
   out.cursor = cursor;
 
@@ -559,12 +603,17 @@ inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
   }
 
   for (size_t i = 0; i < n; ++i) {
-    if (!send(&frames[i])) {
+    ReplaySendResult result = send(&frames[i]);
+    if (result == ReplaySendResult::Retry) {
       out.stopped = true;             // cursor bewust NIET ophogen
       break;
     }
-    out.cursor = frames[i].seq;       // pas NA geslaagde enqueue/send
-    ++out.sent;
+    out.cursor = frames[i].seq;       // na succes OF bewuste skip
+    if (result == ReplaySendResult::Skip) {
+      ++out.skipped;
+    } else {
+      ++out.sent;
+    }
   }
 
   if (!out.stopped && n < chunk_size) {
@@ -572,6 +621,21 @@ inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
     out.cursor = last_seq;
   }
   return out;
+}
+
+// Backwards-compatible bool-variant (bestaande tests/pump): true = Sent,
+// false = Retry. Nieuwe code die een serialisatiefout wil overslaan gebruikt
+// replay_step_frames_result() hierboven.
+template <typename SendFn>
+inline ReplayStep replay_step_frames(const TelemetryFrame* frames, size_t n,
+                                     uint32_t cursor, uint32_t last_seq,
+                                     size_t chunk_size, SendFn send) {
+  return replay_step_frames_result(
+      frames, n, cursor, last_seq, chunk_size,
+      [&send](const TelemetryFrame* frame) {
+        return send(frame) ? ReplaySendResult::Sent
+                           : ReplaySendResult::Retry;
+      });
 }
 
 template <typename SendFn>
