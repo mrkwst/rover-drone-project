@@ -76,8 +76,11 @@ void motor_drive_pid(int throttle, int steer) {
 
   // Richtingbewust obstakel-remmen (#17): alleen de kant van het obstakel wordt
   // geblokkeerd, dus draaien en wegrijden kan altijd.
-  pid_setpoint_L = clamp_obstacle_sp(sp.L, obst_front, obst_rear, obst_stop_enabled);
-  pid_setpoint_R = clamp_obstacle_sp(sp.R, obst_front, obst_rear, obst_stop_enabled);
+  // Publiceren onder de portMUX (issue #33): Core 0 leest de setpoints in de
+  // PID-lus, dus geen losse double-write vanaf Core 1.
+  control_apply_setpoint(
+      clamp_obstacle_sp(sp.L, obst_front, obst_rear, obst_stop_enabled),
+      clamp_obstacle_sp(sp.R, obst_front, obst_rear, obst_stop_enabled));
 
   // De PID rekent op 100 Hz in update_pid_speed() en zet daar de motoren;
   // hier alleen de setpoints aanpassen.

@@ -5,6 +5,7 @@
  * volgorde/waarden als voorheen in main.cpp.
  */
 #include <Wire.h>
+#include <type_traits>
 #include "pinout.h"
 #include "state.h"
 
@@ -55,16 +56,68 @@ PID pid_R(&pid_input_R, &pid_output_R, &pid_setpoint_R, PID_KP, PID_KI, PID_KD, 
 
 // ==================== SENSOREN + COMMANDO ====================
 SensorData sensors;
-Command cmd;
 
 uint32_t last_telemetry_ms = 0;
 uint32_t last_ws_heartbeat_ms = 0;
 // In setup() gevuld met esp_random(); 0 is een geldige waarde.
 uint32_t boot_id = 0;
 
+// ==================== CROSS-CORE COMMANDO-STATE (issue #33) =================
+// Eén ControlState achter een portMUX-spinlock. Alle toegangen kopiëren de
+// hele struct binnen de kritieke sectie: een lezer ziet nooit een half
+// setpoint en een schrijver nooit een verloren update van de andere core.
+// De sectie is kort (een memcpy) en bevat geen Serial/logica.
+static portMUX_TYPE control_mux = portMUX_INITIALIZER_UNLOCKED;
+static ControlState control_state;
+
+// De snapshot hieronder is een gewone struct-kopie; dat mag alleen als het type
+// triviaal kopieerbaar blijft (geen pointers/virtuals). -Wall vangt dit niet,
+// dus borgen we het expliciet (acceptatiecriterium #33).
+static_assert(std::is_trivially_copyable<ControlState>::value,
+              "ControlState moet trivially copyable zijn: de portMUX-snapshot "
+              "is een struct-kopie");
+
+ControlState control_snapshot() {
+  portENTER_CRITICAL(&control_mux);
+  ControlState copy = control_state;
+  portEXIT_CRITICAL(&control_mux);
+  return copy;
+}
+
+void control_apply_command_fields(int throttle, int steer, int mode,
+                                  uint32_t timestamp) {
+  portENTER_CRITICAL(&control_mux);
+  control_state = control_state_apply_command_fields(control_state, throttle,
+                                                     steer, mode, timestamp);
+  portEXIT_CRITICAL(&control_mux);
+}
+
+void control_touch_last_cmd(uint32_t now_ms) {
+  portENTER_CRITICAL(&control_mux);
+  control_state = control_state_touch_last_cmd(control_state, now_ms);
+  portEXIT_CRITICAL(&control_mux);
+}
+
+void control_apply_setpoint(double left, double right) {
+  portENTER_CRITICAL(&control_mux);
+  control_state = control_state_apply_setpoint(control_state, left, right,
+                                               MAX_SPEED_MM_S);
+  portEXIT_CRITICAL(&control_mux);
+}
+
+void control_set_emergency_stop(bool on) {
+  portENTER_CRITICAL(&control_mux);
+  control_state = control_state_set_estop(control_state, on);
+  portEXIT_CRITICAL(&control_mux);
+}
+
+void control_set_mode(int mode) {
+  portENTER_CRITICAL(&control_mux);
+  control_state.mode = mode;
+  portEXIT_CRITICAL(&control_mux);
+}
+
 // ==================== VEILIGHEID ====================
-bool emergency_stop = false;
-uint32_t last_cmd_ms = 0;
 // Obstakel-vlaggen (issue #17). Gezet door safety_check() op Core 0, gelezen
 // door de commando-afhandeling op Core 1 -> daarom volatile.
 volatile bool obst_front = false;

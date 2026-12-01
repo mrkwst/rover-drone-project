@@ -15,6 +15,8 @@
   heeft.
 - **Gevolgen:**
   - Gedeelde toestand tussen cores loopt via `state.*` (met het oog op
-    datacommunicatie/atomiciteit).
+    datacommunicatie/atomiciteit). Sinds #33 concreet: commando, setpoints,
+    noodstop en safety-timeout in één `ControlState`-snapshot achter een
+    portMUX; geen losse `double` meer tussen de cores.
   - Netwerk- en regelcode blijven strikt gescheiden; geen zwaar werk op Core 0.
 - **Gerelateerd:** `main.cpp`, `state.*`, `control.cpp`, `comms.cpp`, design.md.

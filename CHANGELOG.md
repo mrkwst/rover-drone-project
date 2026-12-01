@@ -47,6 +47,21 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #33 (cross-core data-race): rijcommando (`T`/`S`/`M`/`t`), PID-setpoints,
+  `emergency_stop` en `last_cmd_ms` staan nu in één `ControlState`-snapshot
+  achter een **portMUX**-kritieke sectie (`state.*`). Core 1 (AsyncTCP/WS)
+  schrijft en Core 0 (1 kHz-lus) leest alleen nog via `control_*`-accessors,
+  dus een 8-byte `double` kan niet meer verscheuren ("rover op een half
+  setpoint"). De pure overgangen (`control_state_apply_command_fields`,
+  `control_state_touch_last_cmd`, `control_state_decide_drive`,
+  `control_state_apply_setpoint`, `control_state_set_estop`) zijn native
+  getest; een `static_assert(std::is_trivially_copyable<ControlState>)` borgt
+  dat de snapshot een gewone struct-kopie is. Semantiek is bewust ongewijzigd:
+  een hartslag ververst de motortimeout niet, `M:2`/`E` wissen de noodstop
+  zonder automatisch te rijden en een actieve noodstop blokkeert elk
+  rijcommando. **Eerlijkheid:** de portMUX-glue (`state.cpp`) en de dunne
+  aanroepen in `comms.cpp`/`safety.cpp`/`control.cpp` worden natief niet
+  gecompileerd; die zijn door codereview + de build geborgd.
 - #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
   nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
   pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder

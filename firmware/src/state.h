@@ -18,6 +18,7 @@
 #include <Preferences.h>
 #include <MPU6050.h>
 #include <ESPAsyncWebServer.h>
+#include "control_logic.h"   // ControlState + pure overgangen (issue #33)
 
 // ==================== DATA-MODELLEN ====================
 struct MotorState {
@@ -52,17 +53,9 @@ struct SensorData {
   long enc_L = 0, enc_R = 0;
 };
 
-struct Command {
-  int throttle = 0;    // -100..100
-  int steer = 0;       // -100..100
-  int mode = 0;        // 0=manual, 1=auto
-  uint32_t timestamp = 0;
-};
-
 // ==================== INSTANTIES ====================
 extern MotorState motor;
 extern SensorData sensors;
-extern Command cmd;
 
 // Webserver + WebSocket + IMU
 extern AsyncWebServer server;
@@ -78,6 +71,11 @@ extern float speed_L;
 extern float speed_R;
 
 // PID-toestand
+// pid_setpoint_L/R zijn de WERKKOPIE van Core 0: PID_v1 houdt pointers naar
+// deze doubles en leest ze in Compute(). Alleen Core 0 schrijft/leest ze
+// (update_pid_speed) na een snapshot van de gedeelde state (issue #33).
+// Publiceren gebeurt via control_apply_setpoint(); andere cores lezen het
+// setpoint uit control_snapshot().
 extern double pid_setpoint_L, pid_input_L, pid_output_L;
 extern double pid_setpoint_R, pid_input_R, pid_output_R;
 extern PID pid_L;
@@ -102,9 +100,20 @@ extern uint32_t last_ws_heartbeat_ms;
 // primair hieraan; hello.up/hello.seq blijven de fallback voor oude firmware.
 extern uint32_t boot_id;
 
-// Veiligheid
-extern bool emergency_stop;
-extern uint32_t last_cmd_ms;
+// ==================== CROSS-CORE COMMANDO-STATE (issue #33) =================
+// Enige toegang tot het rijcommando, de setpoints, de noodstop en de
+// safety-timeout. state.cpp bewaart één ControlState achter een portMUX; elke
+// lezer krijgt een samenhangende kopie en elke schrijver een volledige
+// read-modify-write. Nooit meer een losse 8-byte double tussen de cores.
+ControlState control_snapshot();
+void control_apply_command_fields(int throttle, int steer, int mode,
+                                  uint32_t timestamp);
+void control_touch_last_cmd(uint32_t now_ms);
+void control_apply_setpoint(double left, double right);
+void control_set_emergency_stop(bool on);
+void control_set_mode(int mode);
+
+// Veiligheid (obstakel-vlaggen zijn 1-byte bools; die zijn wel atomair)
 extern volatile bool obst_front;
 extern volatile bool obst_rear;
 extern bool obst_stop_enabled;

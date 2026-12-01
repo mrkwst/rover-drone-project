@@ -33,9 +33,10 @@ void update_test_ramp() {
     test_ramp_active = false;
     Serial.println("TEST: ramp klaar");
   }
-  pid_setpoint_L = sp;
-  pid_setpoint_R = sp;
-  last_cmd_ms = millis();   // de ramp houdt zichzelf in leven
+  // Publiceren onder de portMUX (issue #33): nooit een losse double schrijven
+  // die Core 1 (telemetrie) tegelijk leest.
+  control_apply_setpoint(sp, sp);
+  control_touch_last_cmd(millis());   // de ramp houdt zichzelf in leven
 
   // Voortgang op de seriele poort (2 Hz) - zodat je het ook op de werkbank ziet
   static uint32_t last_print = 0;
@@ -70,11 +71,11 @@ void update_test_ramp() {
 // We rekenen met pid_output + feed-forward en NIET motor.pwm: op de bank is er
 // geen accu, dus de accu-noodstop zet de motoren uit - maar de regelaar hoort
 // wel te rekenen. In simulatie is v_bat = sim_v_bat (issue #34-knop).
-void update_sim_motor(float dt) {
+void update_sim_motor(float dt, bool pid_mode) {
   // zelfde totale duty als apply_pid_output() toepast (issue #34); in
-  // handmatige modus (cmd.mode!=1) is er geen PID-uitgave/verse setpoint.
-  int duty_L = sim_applied_duty((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
-  int duty_R = sim_applied_duty((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY, cmd.mode == 1);
+  // handmatige modus (mode!=1) is er geen PID-uitgave/verse setpoint.
+  int duty_L = sim_applied_duty((float)pid_output_L, (float)pid_setpoint_L, sim_v_bat, MOTOR_MAX_DUTY, pid_mode);
+  int duty_R = sim_applied_duty((float)pid_output_R, (float)pid_setpoint_R, sim_v_bat, MOTOR_MAX_DUTY, pid_mode);
 
   // Richtingbewuste obstakel-rem ook hier toepassen (issue #26/#34-pariteit):
   // zelfde clamp_obstacle_pwm als apply_pid_output() op de echte motorweg, zodat
@@ -106,10 +107,17 @@ void update_pid_speed() {
   float dt = elapsed_us / 1000000.0;
   last_sample_us = now_us;
 
+  // Issue #33: commando/setpoints/noodstop in ÉÉN snapshot. PID_v1 houdt
+  // pointers naar pid_setpoint_L/R; die Core-0-werkkopie wordt hier uit de
+  // gedeelde state bijgewerkt. Core 1 leest het setpoint uit control_snapshot().
+  ControlState cs = control_snapshot();
+  pid_setpoint_L = cs.setpoint_L;
+  pid_setpoint_R = cs.setpoint_R;
+
   long delta_L, delta_R;
   if (sim_enabled) {
     // Gesimuleerde encoder (issue #23): geen hardware nodig
-    update_sim_motor(dt);
+    update_sim_motor(dt, cs.mode == 1);
     delta_L = sim_delta_L;
     delta_R = sim_delta_R;
     noInterrupts();                    // teller laten meelopen voor de telemetrie
@@ -146,7 +154,7 @@ void update_pid_speed() {
   // verkeerd. Door de regelaar in MANUAL te houden (en de uitgave op 0) begint
   // de overgang naar AUTO via Initialize() met een SCHONE integraal:
   //   outputSum = *myOutput = 0, lastInput = huidige snelheid.
-  if (cmd.mode == 1) {
+  if (cs.mode == 1) {
     pid_L.SetMode(AUTOMATIC);
     pid_R.SetMode(AUTOMATIC);
     pid_L.Compute();

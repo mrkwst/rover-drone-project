@@ -97,11 +97,13 @@ void core0_task(void *pvParameters) {
     safety_check();
     
     // 5. Emergency stop pin check (1kHz)
+    // Issue #33: de noodstop is gedeeld met Core 1 -> lezen via een snapshot en
+    // zetten via dezelfde portMUX als de commando's.
     if (digitalRead(PIN_EMERGENCY_STOP) == LOW) {  // Active LOW with pull-up
-      if (!emergency_stop) {
+      if (!control_snapshot().emergency_stop) {
         Serial.println("SAFETY: Emergency stop button pressed!");
         motor_enable(false);
-        emergency_stop = true;
+        control_set_emergency_stop(true);
       }
     }
     

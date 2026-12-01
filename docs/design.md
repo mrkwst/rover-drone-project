@@ -53,6 +53,11 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   bron `firmware/src/comms.cpp`.
 - **Eenheden:** snelheid in **mm/s**, encoders in **ticks**, afstand in **cm**,
   spanning in **V**.
+- **Cross-core commando-state (#33):** rijcommando, PID-setpoints, noodstop en
+  de safety-timeout staan in één `ControlState`-snapshot achter een **portMUX**
+  (`state.*`). Core 1 publiceert/leest alleen via `control_*`-accessors; nooit
+  een losse `double` tussen de cores. De pure overgangen staan in
+  `control_logic.h` en zijn native getest (`test_control_state`).
 
 ## Teststrategie
 | Laag | Wat | Hoe |

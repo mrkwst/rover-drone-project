@@ -7,22 +7,27 @@
 const uint32_t CMD_TIMEOUT_MS = 500;  // Noodstop na 500ms geen commando
 // ==================== SAFETY CHECKS ====================
 void safety_check() {
+  // Issue #33: last_cmd_ms/emergency_stop zijn gedeeld met Core 1. Eén
+  // snapshot per check; wijzigingen publiceren we via control_set_emergency_stop.
+  ControlState cs = control_snapshot();
+
   // 1. Commando timeout (alleen in auto mode of als motors enabled)
-  if (motor.enabled && (millis() - last_cmd_ms > CMD_TIMEOUT_MS)) {
+  if (motor.enabled && (millis() - cs.last_cmd_ms > CMD_TIMEOUT_MS)) {
     Serial.println("SAFETY: Command timeout - EMERGENCY STOP");
     motor_enable(false);
-    emergency_stop = true;
+    control_set_emergency_stop(true);
+    cs.emergency_stop = true;   //zelfde tick: niet nog eens loggen bij accu
   }
   
   // 2. Batterij laag
   // Edge-triggered: safety_check loopt op 1 kHz - alleen loggen bij de overgang,
   // anders overspoelt het de seriële poort.
   if (sensors.bat_voltage < BAT_CRITICAL) {
-    if (!emergency_stop) {
+    if (!cs.emergency_stop) {
       Serial.printf("SAFETY: Battery critical %.2fV - EMERGENCY STOP\n", sensors.bat_voltage);
     }
     motor_enable(false);
-    emergency_stop = true;
+    control_set_emergency_stop(true);
   } else if (sensors.bat_voltage < BAT_LOW_WARNING) {
     // Alleen waarschuwing via telemetrie
   }
