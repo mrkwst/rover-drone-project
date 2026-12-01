@@ -157,6 +157,141 @@ inline float ramp_setpoint(float elapsed_s, float rate_mm_s_per_s, float target_
   return sp;
 }
 
+// ==================== CROSS-CORE COMMANDO-STATE (issue #33) =================
+// Alles wat de cores aan elkaar doorgeven en wat beide kanten lezen, in ÉÉN
+// samenhangende snapshot:
+//   - het rijcommando (T/S/M + tijdstempel),
+//   - de PID-setpoints (mm/s),
+//   - de PID-uitgave (voor de telemetrie),
+//   - de noodstop en de safety-timeout (last_cmd_ms).
+//
+// Waarom: Core 1 schreef deze velden los en Core 0 las ze los. Een 8-byte
+// `double` is op de ESP32 niet atomair, dus een lezer kon een half setpoint
+// zien ("rover rijdt op een halve setpoint"). De firmware-glue (state.cpp)
+// publiceert/leest daarom deze HELE struct binnen een portMUX-kritieke sectie;
+// nooit meer een losse schrijfactie op een gedeeld veld.
+//
+// De overgangen hieronder zijn puur (geen lock, geen hardware) en worden native
+// getest in test/test_control_state/. Zo blijven de semantics op één plek.
+struct ControlState {
+  int throttle = 0;          // -100..100
+  int steer = 0;             // -100..100
+  int mode = 0;              // 0=manual, 1=auto/PID, 2=estop clear
+  uint32_t timestamp = 0;    // client-tijdstempel (of millis() bij ontvangst)
+  double setpoint_L = 0.0;   // mm/s (64-bit: NOOIT los lezen/schrijven)
+  double setpoint_R = 0.0;   // mm/s
+  // PID-uitgave (exclusief batterij-feed-forward), gepubliceerd door Core 0
+  // voor de telemetrie op Core 1. Ook 64-bit en daarom in dezelfde snapshot.
+  double pid_output_L = 0.0;
+  double pid_output_R = 0.0;
+  bool emergency_stop = false;
+  uint32_t last_cmd_ms = 0;  // laatste ECHTE rijcommando (safety-timeout, #20)
+};
+
+// Sla de commando-velden op. Raakt bewust last_cmd_ms, de noodstop en de
+// setpoints NIET aan: een hartslag of controlebericht mag de motortimeout niet
+// verversen (#20) en een lopende ramp/stap-setpoint blijft staan.
+// De waarden worden ONGEWIJZIGD bewaard (net als voorheen): begrenzen gebeurt
+// in de motorweg (mix_differential/constrain). Dit is puur de databrug.
+inline ControlState control_state_apply_command_fields(ControlState s, int throttle,
+                                                       int steer, int mode,
+                                                       uint32_t timestamp) {
+  s.throttle = throttle;
+  s.steer = steer;
+  s.mode = mode;
+  s.timestamp = timestamp;
+  return s;
+}
+
+// Verse rijopdracht: ververst de safety-timeout (alleen na de hb-check).
+inline ControlState control_state_touch_last_cmd(ControlState s, uint32_t now_ms) {
+  s.last_cmd_ms = now_ms;
+  return s;
+}
+
+enum class DriveAction : uint8_t { None = 0, OpenLoop = 1, Pid = 2 };
+
+struct DriveDecision {
+  DriveAction action = DriveAction::None;
+  bool clear_estop = false;
+};
+
+// Rijbeslissing voor één commando. `estop_clear` = het {"E":true}-veld.
+//   - M:2 of E:true  -> noodstop wissen, maar NIET automatisch wegrijden;
+//   - M:0            -> open-loop (manual);
+//   - M:1            -> PID-setpoints (auto);
+//   - actieve noodstop blokkeert elke motoractie (wissen moet bewust).
+inline DriveDecision control_state_decide_drive(const ControlState& s,
+                                                bool estop_clear) {
+  DriveDecision d;
+  if (s.mode == 2 || estop_clear) {
+    d.clear_estop = true;
+    return d;
+  }
+  if ((s.mode == 0 || s.mode == 1) && !s.emergency_stop) {
+    d.action = (s.mode == 0) ? DriveAction::OpenLoop : DriveAction::Pid;
+  }
+  return d;
+}
+
+// Publiceer een setpoint (ramp, stap-test of obstacle-clamp). Beide kanten
+// worden op ±max_speed_mm_s begrensd; de rest van de state blijft ongemoeid.
+inline ControlState control_state_apply_setpoint(ControlState s, double left,
+                                                 double right,
+                                                 double max_speed_mm_s) {
+  if (left > max_speed_mm_s) left = max_speed_mm_s;
+  if (left < -max_speed_mm_s) left = -max_speed_mm_s;
+  if (right > max_speed_mm_s) right = max_speed_mm_s;
+  if (right < -max_speed_mm_s) right = -max_speed_mm_s;
+  s.setpoint_L = left;
+  s.setpoint_R = right;
+  return s;
+}
+
+inline ControlState control_state_set_estop(ControlState s, bool on) {
+  s.emergency_stop = on;
+  return s;
+}
+
+// Publiceer de PID-uitgave. Core 0 doet dit na Compute()/apply_pid_output();
+// de telemetrie op Core 1 leest hem uit dezelfde snapshot. Beide doubles gaan
+// dus nooit los over de core-grens.
+inline ControlState control_state_set_pid_output(ControlState s, double left,
+                                                 double right) {
+  s.pid_output_L = left;
+  s.pid_output_R = right;
+  return s;
+}
+
+// ==================== GETESTE KRITIEKE SECTIE (issue #33) ==================
+// Kleine state-store die de lock en de kopie/read-modify-write aan elkaar
+// vastmaakt. state.cpp instantieert hem met een portMUX-lock; de native tests
+// gebruiken een nep-lock die bijhoudt of de kopie en de mutatie écht BINNEN de
+// sectie gebeuren. Zo is "snapshot buiten de sectie" een testfout i.p.v. een
+// review-opmerking. De store is niet reentrant: elke operatie opent precies één
+// keer de lock, dus er is geen enter->enter-pad.
+template <typename State, typename Lock>
+class LockedState {
+ public:
+  State snapshot() {
+    lock_.lock();
+    State copy = state_;
+    lock_.unlock();
+    return copy;
+  }
+
+  template <typename Fn>
+  void update(Fn fn) {
+    lock_.lock();
+    state_ = fn(state_);
+    lock_.unlock();
+  }
+
+ private:
+  State state_{};
+  Lock lock_{};
+};
+
 
 // ============================================================================
 // TELEMETRIE (issue #30): schema-versie `"v":1`, instelbare rate `{"tlm":N}`,

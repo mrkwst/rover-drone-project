@@ -174,10 +174,11 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
       // dan false en de replay-pump probeert hetzelfde frame later opnieuw.
       client->setCloseClientOnQueueFull(false);
       uint32_t hello_seq = note_client_connected(client->id());
+      ControlState cs = control_snapshot();
       {
         JsonDocument hello;
         hello["hello"] = 1;
-        hello["estop"] = emergency_stop;
+        hello["estop"] = cs.emergency_stop;
         hello["sim"]   = sim_enabled;
         hello["up"]    = millis() / 1000;
         hello["fw"]    = FW_VERSION;
@@ -200,7 +201,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
       // clients mag het weggaan van één niet de hele rover stilzetten (#20).
       if (ws.count() == 0) {
         motor_enable(false);
-        emergency_stop = true;
+        control_set_emergency_stop(true);
         Serial.println("SAFETY: laatste client weg - motoren uit + noodstop");
       }
       break;
@@ -255,12 +256,17 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
 
   // Protocol: {"T":throttle,"S":steer,"M":mode,"E":estop_clear}
   // M: 0=manual, 1=auto (PID), 2=clear emergency stop
-  cmd.throttle = doc["T"] | 0;
-  cmd.steer = doc["S"] | 0;
-  cmd.mode = doc["M"] | 0;
+  int throttle = doc["T"] | 0;
+  int steer = doc["S"] | 0;
+  int mode = doc["M"] | 0;
   bool estop_clear = doc["E"] | false;
-  cmd.timestamp = doc["t"] | millis();
-  
+  uint32_t timestamp = doc["t"] | millis();
+
+  // Commando-velden publiceren onder de portMUX (issue #33). Net als voorheen
+  // gebeurt dit VÓÓR de hb-check: een hartslag overschrijft de velden wel, maar
+  // ververst de motortimeout niet.
+  control_apply_command_fields(throttle, steer, mode, timestamp);
+
   // ---- Hartslag van de client (issue #20) ----
   // Houdt de verbinding levend (bv. door NAT/proxies), maar ververst BEWUST
   // NIET last_cmd_ms: anders zou een client de motoren kunnen laten doorlopen
@@ -269,7 +275,8 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
     return;
   }
 
-  last_cmd_ms = millis();
+  // Verse rijopdracht: timeout verversen (issue #33).
+  control_touch_last_cmd(millis());
 
   // ---- Obstakel-rem aan/uit (issue #17) ----
   // {"obst":0} om hem uit te zetten (nodig op de bank: er staat altijd iets
@@ -316,9 +323,9 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
   int  step_ms   = doc["step"] | 0;
 
   if (want_ramp || has_step) {
-    emergency_stop = false;
+    control_set_emergency_stop(false);
     motor_enable(true);
-    cmd.mode = 1;                      // PID-modus
+    control_set_mode(1);               // PID-modus
     if (want_ramp) {
       // Niet opnieuw starten als er al een ramp loopt (de client herhaalt het
       // commando om de veiligheids-timeout te ontwijken).
@@ -327,35 +334,40 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
       }
     } else {
       test_ramp_active = false;
-      pid_setpoint_L = constrain((float)step_ms, -MAX_SPEED_MM_S, MAX_SPEED_MM_S);
-      pid_setpoint_R = pid_setpoint_L;
+      control_apply_setpoint((double)step_ms, (double)step_ms);
       Serial.printf("TEST: stap naar %d mm/s\n", step_ms);
     }
     return;
   }
 
-  if (cmd.mode == 2 || estop_clear) {
+  // Rijbeslissing (puur, native getest): noodstop wissen (M:2/E) start nooit
+  // automatisch; een actieve noodstop blokkeert elke motoractie. De snapshot
+  // wordt hier vers genomen, zo dicht mogelijk bij motor_enable() - een
+  // noodstop die Core 0 intussen zette, telt zo mee.
+  ControlState cs = control_snapshot();
+  DriveDecision decision = control_state_decide_drive(cs, estop_clear);
+  if (decision.clear_estop) {
     // Clear emergency stop
-    emergency_stop = false;
+    control_set_emergency_stop(false);
     Serial.println("Emergency stop CLEARED via command");
     // Don't start motors automatically - wait for next drive command
-  } else if (cmd.mode == 0 || cmd.mode == 1) {
+  } else if (cs.mode == 0 || cs.mode == 1) {
     test_ramp_active = false;   // een gewoon rijcommando stopt een lopende test
     // Noodstop actief? Dan dit rijcommando NEGEREN - wissen moet bewust (M:2/E).
     // Anders STBY hoog zetten: zonder dat geeft de TB6612FNG geen PWM door en
     // beweegt er niets. Voorheen deden alleen de ramp/step-tests dat (#37).
-    if (!emergency_stop) {
+    if (decision.action != DriveAction::None) {
       motor_enable(true);
-      if (cmd.mode == 0) {
-        motor_drive(cmd.throttle, cmd.steer);        // open-loop (manual)
+      if (decision.action == DriveAction::OpenLoop) {
+        motor_drive(cs.throttle, cs.steer);        // open-loop (manual)
       } else {
-        motor_drive_pid(cmd.throttle, cmd.steer);    // PID-setpoints (auto)
+        motor_drive_pid(cs.throttle, cs.steer);    // PID-setpoints (auto)
       }
     }
   }
   
   // Debug echo
-  Serial.printf("CMD: T=%d S=%d M=%d E=%d\n", cmd.throttle, cmd.steer, cmd.mode, estop_clear);
+  Serial.printf("CMD: T=%d S=%d M=%d E=%d\n", cs.throttle, cs.steer, cs.mode, estop_clear);
 }
 
 // Rate-limited log voor een frame dat niet in JSON past. Het frame wordt
@@ -545,18 +557,23 @@ void send_telemetry() {
   in.enc_R = enc_count_R;
   in.speed_L = speed_L;
   in.speed_R = speed_R;
+  // Eén samenhangende snapshot voor setpoints/mode/estop (issue #33): de
+  // telemetrie kan nooit een half setpoint of een gemengde mode/estop tonen.
+  ControlState cs = control_snapshot();
   // Voor het tunen (#15): setpoint en werkelijke PWM naast de snelheid.
-  in.setpoint_L = pid_setpoint_L;
-  in.setpoint_R = pid_setpoint_R;
+  in.setpoint_L = cs.setpoint_L;
+  in.setpoint_R = cs.setpoint_R;
   // pwmL/R = werkelijk toegepaste PWM.
   // outL/R = wat de PID WIL doen - het nuttige signaal tijdens het tunen.
+  // Ook de PID-uitgave komt uit de snapshot: Core 0 publiceert hem onder
+  // dezelfde portMUX (#33), nooit een losse double over de core-grens.
   in.pwm_L = motor.pwm_L;
   in.pwm_R = motor.pwm_R;
-  in.out_L = pid_output_L;
-  in.out_R = pid_output_R;
+  in.out_L = cs.pid_output_L;
+  in.out_R = cs.pid_output_R;
   in.line_pos = sensors.line_pos;
-  in.mode = cmd.mode;
-  in.estop = emergency_stop;
+  in.mode = cs.mode;
+  in.estop = cs.emergency_stop;
   in.sim = sim_enabled;          // issue #23: nooit vergeten dat dit nep is
   // issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning.
   in.sim_v_bat = sim_v_bat;

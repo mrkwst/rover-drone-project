@@ -47,6 +47,35 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   en de nep-rover).
 
 ### Opgelost
+- #33 (cross-core data-race): rijcommando (`T`/`S`/`M`/`t`), PID-setpoints,
+  **PID-uitgave** (`pid_output_L/R`), `emergency_stop` en `last_cmd_ms` staan nu
+  in één `ControlState`-snapshot achter een **portMUX**-kritieke sectie
+  (`state.*`). Core 1 (AsyncTCP/WS) schrijft en Core 0 (1 kHz-lus) leest alleen
+  nog via `control_*`-accessors, dus een 8-byte `double` kan niet meer
+  verscheuren ("rover op een half setpoint"); dat geldt nu ook voor de
+  PID-uitgave die de telemetrie leest. De pure overgangen
+  (`control_state_apply_command_fields`, `control_state_touch_last_cmd`,
+  `control_state_decide_drive`, `control_state_apply_setpoint`,
+  `control_state_set_pid_output`, `control_state_set_estop`) zijn native
+  getest; een `static_assert(std::is_trivially_copyable<ControlState>)` borgt
+  dat de snapshot een gewone struct-kopie is. De gedeelde `LockedState`-store
+  (lock + kopie/read-modify-write) wordt native getest met een nep-lock, zodat
+  een snapshot of mutatie **buiten** de kritieke sectie een testfout is en er
+  geen enter->enter-pad bestaat. Semantiek is bewust ongewijzigd:
+  een hartslag ververst de motortimeout niet, `M:2`/`E` wissen de noodstop
+  zonder automatisch te rijden en een actieve noodstop blokkeert elk
+  rijcommando. **Eerlijkheid:** de nep-lock-tests vangen een enter->enter-pad
+  **binnen** `LockedState`, maar niet een lambda in `state.cpp` die
+  `control_snapshot()` aanroept; dat is door structuur/review geborgd. De
+  portMUX-glue (`state.cpp`) en de dunne aanroepen in
+  `comms.cpp`/`safety.cpp`/`control.cpp` worden natief niet gecompileerd; die
+  zijn door codereview + de build geborgd. De Core-0-werkkopieën
+  (`pid_setpoint_*`/`pid_output_*`) staan in `pid_work.h`, dat `comms.cpp`
+  bewust niet includeert: het lezen van een losse `double` uit de cross-core
+  state op Core 1 geeft daardoor een compilefout, tenzij iemand de extern
+  handmatig redeclareert (zachte guard; de echte afdwinging is dat `state.h` de
+  externs niet meer declareert). Vervolg (buiten #33): #62 (noodstop
+  niveau-getriggerd in Core 0) en #63 (hartslag `{"hb":1}` reset mode).
 - #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
   nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
   pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder
