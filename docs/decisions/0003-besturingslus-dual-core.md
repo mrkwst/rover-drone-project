@@ -17,7 +17,9 @@
   - Gedeelde toestand tussen cores loopt via `state.*` (met het oog op
     datacommunicatie/atomiciteit). Sinds #33 concreet: commando, setpoints,
     PID-uitgave, noodstop en safety-timeout in één `ControlState`-snapshot
-    achter een portMUX; geen losse 64-bit `double` meer tussen de cores. De
-    overige gedeelde scalars zijn ≤32-bit en daarmee op de ESP32 atomair.
+    achter een portMUX; geen losse 64-bit `double` meer in de cross-core state.
+    De overige gedeelde velden zijn ≤32-bit (geen 64-bit tearing); samenhang
+    tussen velden en het `volatile`-gebruik van die velden valt buiten #33 en is
+    niet geborgd.
   - Netwerk- en regelcode blijven strikt gescheiden; geen zwaar werk op Core 0.
 - **Gerelateerd:** `main.cpp`, `state.*`, `control.cpp`, `comms.cpp`, design.md.

@@ -57,12 +57,16 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   noodstop en de safety-timeout staan in één `ControlState`-snapshot achter een
   **portMUX** (`state.*`). Core 1 publiceert/leest alleen via
   `control_*`-accessors; geen enkele **64-bit `double`** gaat los tussen de
-  cores. De overige gedeelde scalars zijn ≤32-bit (`float`/`bool`/`int`) en
-  daarmee op de ESP32 atomair. De pure overgangen staan in `control_logic.h`
+  cores. De overige gedeelde velden zijn ≤32-bit (`float`/`bool`/`int`; geen
+  64-bit tearing); samenhang tussen velden en het `volatile`-gebruik van die
+  velden valt buiten #33 en is niet geborgd. De pure overgangen staan in
+  `control_logic.h`
   en zijn native getest (`test_control_state`), inclusief een nep-lock die
   afdwingt dat snapshot en read-modify-write binnen de kritieke sectie vallen.
   De Core-0-werkkopieën staan in `pid_work.h`; `comms.cpp` includeert dat
-  bewust niet, zodat een losse `double` lezen op Core 1 een compilefout is.
+  bewust niet, zodat het lezen van een losse `double` uit de cross-core state
+  op Core 1 een compilefout geeft — tenzij iemand de extern handmatig
+  redeclareert (zachte guard).
 
 ## Teststrategie
 | Laag | Wat | Hoe |
