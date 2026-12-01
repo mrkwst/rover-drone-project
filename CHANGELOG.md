@@ -10,6 +10,20 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 ## [Unreleased]
 
 ### Toegevoegd
+- Telemetrie (#30): **`"v":1` en monotone uint32 `seq`** in elk frame.
+  **Instelbare rate `{"tlm":N}`** (Hz, default 50, bereik 1..100) en
+  client-gestuurde replay **`{"since":N}`** (alleen deze client, `0` = alles
+  bewaard). `hello` bevat de huidige `seq` en veroorzaakt geen automatische
+  historie; een verse client vraagt `hello.seq`, een reconnect zijn laatst
+  ontvangen seq. De ringbuffer bewaart ~2 s/max. 200 frames met evictie;
+  herstel daarbuiten is expliciet **best effort**. Groundstation (`ws_test.py`
+  en dashboard) vraagt replay bij (re)connect, filtert hello/niet-telemetrie en
+  dedupliceert; de dashboard-CSV bevat `seq`. De aanwezigheid van `tlm`/`since`
+  is altijd controle: **`{"tlm":10,"T":50}` rijdt niet** en raakt cmd,
+  `last_cmd_ms` of motoracties niet. Replay gebruikt vaste ringopslag en een
+  per-client cursor (max. 8 frames/iteratie, alleen ophogen na enqueue/send).
+  Pure firmwarelogica + native tests; nep-rover met dezelfde semantiek en
+  deterministische WebSocket-e2e.
 - Protocol: **node-id** (`id`) in de begroeting en de telemetrie, plus adressering
   van commando's (`{"id":N}` richt zich tot node N; `0` of weglaten = broadcast) —
   voorbereiding op een rover-zwerm.
@@ -30,6 +44,18 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   richtingbewuste obstakel-clamp `clamp_obstacle_pwm` wordt nu ook in de
   firmware-sim `update_sim_motor()` toegepast (pariteit met `apply_pid_output`
   en de nep-rover).
+
+### Opgelost
+- PR #51/B1 (safety): `tlm` en `since` worden op **key-aanwezigheid** herkend.
+  Niet-numerieke waarden worden genegeerd en vallen nooit door naar het rijpad;
+  ook `{"tlm":10,"T":50}` voert geen rijcommando uit en ververst `last_cmd_ms`
+  niet. De 500 ms-timeout, disconnect-stop en noodstop zijn ongewijzigd.
+- PR #51/B2/B3: replay verhuisd uit de async_tcp-connectcallback naar een
+  per-client Core-1-pump (chunks van 8, cursor pas na geslaagde enqueue, live
+  pauzeert tijdens replay). Geen volledige buffercopy of aggregaat-
+  `PARTIALLY_ENQUEUED` als succes. Fixed-size ringframes (~103 KiB eenmalig),
+  gedeelde livebuffer en heap-log bij boot/na replay. Simulator heeft dezelfde
+  cursors en annuleert haar broadcaster bij serverclose.
 
 ## [0.1.0] - 2026-11-29
 

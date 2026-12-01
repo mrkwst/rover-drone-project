@@ -255,10 +255,13 @@ rover-drone/
 
 ## 📡 Communicatie Protocol
 
-Bij verbinden stuurt de rover eerst een **begroeting**:
+Bij verbinden stuurt de rover eerst **alleen een begroeting** met de toen
+laatste telemetrie-`seq`; er volgt geen automatische historie:
 ```json
-{"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1}
+{"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,"seq":123}
 ```
+De client antwoordt daarna met `{"since":123}` om live vanaf 'nu' te starten.
+Bij een reconnect gebruikt hij zijn laatst werkelijk ontvangen telemetrie-`seq`.
 
 **Pi → Rover (10-50 Hz):**
 ```json
@@ -268,16 +271,33 @@ Bij verbinden stuurt de rover eerst een **begroeting**:
 - `M` mode: **0**=manual (open-loop), **1**=auto (PID), **2**=noodstop wissen
 - `E:true` = noodstop wissen (alternatief voor `M:2`)
 - `hb:1` = hartslag (houdt de verbinding levend, ververst **niet** de motortimeout)
+- `tlm:N` = telemetrie-rate in Hz (default **50**, bereik **1..100**). Alleen
+  numeriek; string/bool/null/object/array wordt genegeerd. De aanwezigheid van
+  `tlm` maakt het bericht altijd controle: **`{"tlm":10,"T":50}` voert GEEN
+  rijcommando uit** en ververst de 500 ms-motortimeout niet (issue #30).
+- `since:N` = stuur alleen aan deze client alle nog bewaarde frames met `seq > N`,
+  in volgorde en vóór nieuwe live frames. `since:0` = alles in de buffer. Alleen
+  een integer in uint32-bereik is geldig; ook ongeldige `since` valt nooit door
+  naar het rijpad. Na de eerste `hello` wacht live telemetrie op dit bericht.
 - `ramp:1` / `step:N` = PID-test · `sim:0|1` = simulatie · `obst:0|1` = obstakel-rem
 - `id:N` = adressering (alleen node N; **0 of weglaten = broadcast**) — zwerm-voorbereiding
 
-**Rover → Pi (50 Hz):**
+**Rover → Pi (50 Hz, instelbaar met `tlm`):**
+> De ringbuffer bewaart maximaal 200 frames én alleen frames binnen circa **2 s**.
+> Replay op aanvraag dekt een korte WiFi-dip zonder CSV-gat. Buiten dat venster
+> zijn oudere frames ge-evict en is herstel expliciet **best effort**; er is geen
+> garantie voor langere onderbrekingen. Replay loopt per client in chunks van 8;
+> live wacht voor die client zodat volgorde behouden blijft zonder duplicaten.
+
 ```json
-{"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,"dF":45,"dR":120,"bat":11.3,
+{"v":1,"seq":124,"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,"dF":45,"dR":120,"bat":11.3,
  "imu":{"r":1,"p":-2,"y":0},"enc":{"L":450,"R":448},
  "spd":{"L":450,"R":448,"setL":450,"setR":450,"pwmL":0,"pwmR":0,"outL":500,"outR":500},
  "line":0.0,"mode":1,"estop":false,"sim":false,"obst":{"F":false,"R":false,"on":true}}
 ```
+- `v` telemetrie-schema-versie (huidig `1`, issue #30)
+- `seq` monotone uint32 per frame; dashboard en `ws_test.py` onthouden de laatste
+  ontvangen seq voor reconnect, en de CSV filtert duplicaten en bevat `seq`.
 - `up` uptime (s) · `cl` aantal verbonden clients · `fw` firmwareversie · `id` node-id
 - `dF`/`dR` afstand voor/achter (cm) · `bat` accuspanning (V)
 - `imu` roll/pitch/yaw (graden) · `enc` encoder-tellers

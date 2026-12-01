@@ -130,11 +130,14 @@ SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
-Bij verbinden stuurt de rover EERST een begroeting:
-  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1}  up/fw/id
+Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
+  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,"seq":123}
+  hello.seq = huidige laatste seq. Client start daarna met {"since":hello.seq};
+  bij reconnect gebruikt hij zijn laatst ONTVANGEN telemetrie-seq.
 
-Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
-{"T":100,"S":0,"M":0}             {"t":12345,"up":42,"cl":1,"fw":"0.1.0","id":1,
+Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
+{"T":100,"S":0,"M":0}             {"v":1,"seq":124,"t":12345,"up":42,"cl":1,
+                                  "fw":"0.1.0","id":1,
   T: throttle -100..100             "dF":45,"dR":120,"bat":11.3,
   S: steer -100..100                "imu":{"r":1,"p":-2,"y":0},
   M: mode 0=man/1=auto/2=wis estop  "enc":{"L":450,"R":448},
@@ -143,8 +146,16 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
       verbinding levend, maar          "pwmL":0,"pwmR":0,
       ververst NIET de                 "outL":500,"outR":500},
       motortimeout)                 "line":0.0,"mode":0,"estop":false,
-  ramp:1   = PID-ramp test          "sim":false,
-  step:N   = PID-stap N mm/s        "obst":{"F":false,"R":false,"on":true}}
+  tlm:N = telemetrie-rate in Hz     "sim":false,
+      (default 50, bereik 1..100;   "obst":{"F":false,"R":false,"on":true}}
+      alleen numeriek; anders negeren). Aanwezigheid tlm = ALTIJD controle:
+      {"tlm":10,"T":50} rijdt NIET; geen cmd-reset/last_cmd/motor-actie.
+  since:N = alleen DEZE client: frames seq>N uit de ring, in volgorde, voor
+      nieuwe live. since:0 = alles bewaard. Alleen uint32-integer is geldig;
+      ongeldige since is ook controle en valt nooit door naar het rijpad.
+      Live wacht na hello op since; zo kan live replay niet inhalen.
+  ramp:1   = PID-ramp test
+  step:N   = PID-stap N mm/s
   sim:0|1  = simulatiemodus
   sim_v_bat:X = gesimuleerde accuspanning in V (> 0; default 7.4; issue #34).
       Alleen in simulatiemodus: spannings-bewuste sim + batterij-feed-forward
@@ -152,7 +163,22 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz):
       Zie docs/pid_tuning.md -> Gesimuleerde accuspanning.
   obst:0|1 = obstakel-rem aan/uit
 
+  v = telemetrie-schema-versie (huidig: 1; issue #30)
+  seq = monotone uint32 in ELK frame; dashboard/ws_test onthouden hem voor
+      reconnect; dashboard-CSV bevat seq en filtert duplicaten.
   cl = aantal verbonden clients (#20)
+
+TELEMETRIE (#30):
+  * elk frame heeft "v":1 en "seq":N; rate instelbaar {"tlm":N}, 1..100 Hz,
+    default 50. {"since":0} vraagt alles aan dat nog in de ring zit.
+  * ring: laatste ~2 s EN max. 200 frames; oudere frames worden ge-evict.
+    Herstel binnen dat venster kan een WiFi-dip zonder CSV-gat overbruggen;
+    BUITEN het venster is replay BEST EFFORT (geen volledigheidsgarantie).
+  * replay-pump op Core 1 (niet async_tcp), max. 8 frames/client/iteratie;
+    cursor alleen na geslaagde enqueue, live gepauzeerd tot replay klaar is.
+  * bufferkosten: 200 x 512 JSON-bytes + metadata ~= 103 KiB, eenmalig als
+    vaste buffer gereserveerd; geen deque/string-allocatie per frame. Live
+    deelt een WS-buffer over clients. Heap-log bij boot en na elke replay.
   pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop;
       inclusief feed-forward + obstakel-clamp)
   outL/R = wat de PID WIL doen (gebruik dit bij het tunen;

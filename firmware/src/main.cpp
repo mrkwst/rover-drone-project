@@ -9,7 +9,11 @@
  * 
  * Protocol (JSON over WebSocket):
  * Pi -> ESP32 (10-50Hz): {"T":100,"S":0,"M":0}
- * ESP32 -> Pi (50-100Hz): {"t":12345,"dF":45,"dR":120,"bat":11.3,"imu":{"r":1,"p":-2},"enc":{"L":450,"R":448}}
+ * Pi -> ESP32 telemetrie-rate: {"tlm":N} (Hz, default 50, #30)
+ * Pi -> ESP32 replay na hello: {"since":N} (alleen deze client, #30)
+ * ESP32 -> Pi (50Hz, instelbaar): {"v":1,"seq":123,"t":12345,"dF":45,
+ *     "dR":120,"bat":11.3,"imu":{"r":1,"p":-2},"enc":{"L":450,"R":448}}
+ * Ringbuffer ~2s; replay is best effort en loopt gechunkd op Core 1.
  */
 
 #include <Arduino.h>
@@ -117,6 +121,9 @@ void setup() {
   delay(100);
   Serial.println("\n\n=== ESP32 ROVER STARTING ===");
   Serial.printf("Firmware versie: %s\n", FW_VERSION);
+  Serial.printf("HEAP boot: %u bytes vrij; telemetrie-ring %u bytes eenmalig gereserveerd\n",
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame)));
   
   // ==================== PIN INIT ====================
   // Motor driver
@@ -342,8 +349,13 @@ void loop() {
     }
   }
 
-  // Telemetrie sturen (50Hz = elke 20ms)
-  if (millis() - last_telemetry_ms >= 20) {
+  // Replay-pump op Core 1 (nooit in de async_tcp-callback): max. 8 frames per
+  // client per iteratie, vóór live telemetrie zodat replay niet kan worden
+  // ingehaald. De veiligheids-/motorloop op Core 0 blijft onafhankelijk.
+  pump_telemetry_replay();
+
+  // Telemetrie sturen; rate instelbaar met {"tlm":N} (Hz, default 50, #30)
+  if (millis() - last_telemetry_ms >= telemetry_period_ms()) {
     last_telemetry_ms = millis();
     send_telemetry();
   }

@@ -186,7 +186,7 @@
 
 // Test-modi voor het tunen (issue #15)
 #define RAMP_MM_S_PER_S     100.0f  // setpoint-oploopsnelheid in de ramp-test
-#define TELEMETRY_RATE_HZ   50     // Telemetrie naar Pi 50Hz
+#define TELEMETRY_RATE_HZ   50     // Telemetrie naar Pi 50Hz (default; instelbaar `{"tlm":N}`, #30)
 #define WS_HEARTBEAT_MS     1000   // WebSocket heartbeat
 
 #endif // PINOUT_H

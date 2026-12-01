@@ -131,8 +131,9 @@ def test_hello_and_telemetry_shape():
     assert sim.hello()["hello"] == 1
     assert sim.hello()["fw"] == "0.1.0"
     assert sim.hello()["id"] == 1
+    assert sim.hello()["seq"] == 0
     tel = sim.telemetry()
-    for k in ("t", "fw", "id", "dF", "dR", "bat", "imu", "enc", "spd",
+    for k in ("v", "seq", "t", "fw", "id", "dF", "dR", "bat", "imu", "enc", "spd",
               "line", "mode", "estop", "sim", "obst"):
         assert k in tel, k
     for k in ("L", "R", "setL", "setR", "pwmL", "pwmR", "outL", "outR"):
@@ -153,6 +154,9 @@ def test_end_to_end_websocket():
             async with websockets.connect(f"ws://127.0.0.1:{port}/ws") as ws:
                 hello = json.loads(await asyncio.wait_for(ws.recv(), timeout=3))
                 assert hello["hello"] == 1
+                # Nieuw client-gestuurd protocol (#30): eerst since, daarna
+                # replay/live. Verse client start op hello.seq (geen historie).
+                await ws.send(json.dumps({"since": hello["seq"]}))
 
                 await ws.send(json.dumps({"T": 100, "S": 0, "M": 1}))
                 got = None
