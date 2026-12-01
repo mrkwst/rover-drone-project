@@ -9,16 +9,82 @@
 #include "control_logic.h"
 #include "version.h"
 #include <mutex>
+#include <memory>
+#include <vector>
 
 // ==================== TELEMETRIE-RATE + RINGBUFFER (issue #30) ====================
-// Telemetrie-schema-versie `"v":1`, instelbare rate `{"tlm":N}` (Hz, default 50)
-// en een kleine ringbuffer met de laatste ~2 s telemetrie. Bij herverbinden
-// spelen we frames met `seq` > laatst-verstuurde bij, zodat een WiFi-dip geen
-// gat laat in de CSV. Pure logica in control_logic.h; hier alleen de staat.
+// Telemetrie-schema-versie `"v":1`, instelbare rate `{"tlm":N}` (Hz, default
+// 50) en een vaste ringbuffer met de laatste ~2 s telemetrie. Elke client
+// vraagt replay zelf aan met `{"since":N}`; alleen die client krijgt daarna
+// frames met seq > N. De vaste ringopslag alloceert nooit per frame heap.
 static float tlm_rate_hz = TELEMETRY_RATE_HZ;     // default 50 Hz
 static TelemetryRingBuffer tlm_buffer;            // laatste ~2 s telemetrie
-static uint32_t tlm_last_sent_seq = 0;            // hoogste seq verstuurd naar een client
 static std::mutex tlm_mtx;                        // Core1-loop <-> WS-event-callback
+
+// Per-client cursor = laatste seq die succesvol in DEZE clients WS-wachtrij is
+// gezet. Live verkeer wordt gehouden tot de client zijn hello.seq of een oudere
+// seq met `since` heeft bevestigd. Zo kan live nooit vóór replay inhalen.
+struct ClientReplayState {
+  uint32_t id = 0;
+  uint32_t cursor = 0;
+  bool awaiting_since = true;
+  bool replay_pending = false;
+  uint32_t replay_frames = 0;
+};
+static std::vector<ClientReplayState> replay_clients;
+
+static ClientReplayState* find_replay_client(uint32_t id) {
+  for (ClientReplayState& state : replay_clients) {
+    if (state.id == id) return &state;
+  }
+  return nullptr;
+}
+
+// Alleen in WS_EVT_CONNECT/DISCONNECT en de Core-1-loop aanroepen; tlm_mtx is
+// bij alle toegangen tot replay_clients/tlm_buffer vereist.
+static void note_client_connected(uint32_t id) {
+  std::lock_guard<std::mutex> lock(tlm_mtx);
+  ClientReplayState* state = find_replay_client(id);
+  if (!state) {
+    replay_clients.push_back(ClientReplayState{});
+    state = &replay_clients.back();
+    state->id = id;
+  }
+  state->cursor = tlm_buffer.last_seq();  // verse start = 'nu' (hello.seq)
+  state->awaiting_since = true;           // GEEN automatische replay/live
+  state->replay_pending = false;
+  state->replay_frames = 0;
+}
+
+static void note_client_disconnected(uint32_t id) {
+  std::lock_guard<std::mutex> lock(tlm_mtx);
+  for (auto it = replay_clients.begin(); it != replay_clients.end(); ++it) {
+    if (it->id == id) {
+      replay_clients.erase(it);           // per-client state opruimen
+      return;
+    }
+  }
+}
+
+// Verwerk `since` uitsluitend als controlebericht; geen last_cmd_ms-refresh en
+// geen motorcommando. Ongeldige since start live vanaf nu, zonder historie.
+static void handle_since_control(uint32_t client_id, bool valid, uint32_t since_seq) {
+  if (client_id == 0) return;              // seriële commando's hebben geen WS-client
+  std::lock_guard<std::mutex> lock(tlm_mtx);
+  ClientReplayState* state = find_replay_client(client_id);
+  if (!state) return;
+  state->awaiting_since = false;
+  state->replay_frames = 0;
+  if (valid) {
+    state->cursor = since_seq;
+    state->replay_pending = true;
+  } else {
+    state->cursor = tlm_buffer.last_seq();
+    state->replay_pending = false;
+    Serial.printf("REPLAY: client #%lu stuurde ongeldige since; genegeerd\n",
+                  client_id);
+  }
+}
 
 // Verzendperiode in ms voor de huidige (geklemde) rate; gebruikt door main.cpp.
 uint32_t telemetry_period_ms() {
@@ -46,6 +112,10 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
       // Begroeting naar DEZE client. De ground station ziet zo meteen of hij
       // eerst de noodstop moet wissen - we wissen hem bewust NIET automatisch
       // (veiligheid: wegrijden moet een bewuste handeling blijven).
+      // Queue-vol is geen reden om de verbinding af te breken: text() geeft
+      // dan false en de replay-pump probeert hetzelfde frame later opnieuw.
+      client->setCloseClientOnQueueFull(false);
+      note_client_connected(client->id());
       {
         JsonDocument hello;
         hello["hello"] = 1;
@@ -54,32 +124,21 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
         hello["up"]    = millis() / 1000;
         hello["fw"]    = FW_VERSION;
         hello["id"]    = NODE_ID;
+        {
+          std::lock_guard<std::mutex> lock(tlm_mtx);
+          hello["seq"] = tlm_buffer.last_seq();  // verse client start op 'nu'
+        }
         String out;
         serializeJson(hello, out);
         client->text(out);
       }
-      // ---- Replay gemiste frames bij herverbinden (issue #30) ----
-      // Ringbuffer bevat de laatste ~2 s telemetrie; stuur wat deze client
-      // (nog) niet kreeg (seq > laatst-verstuurde), in volgorde, NA de begroeting.
-      {
-        std::vector<TelemetryFrame> missed;
-        {
-          std::lock_guard<std::mutex> lock(tlm_mtx);
-          missed = tlm_buffer.since(tlm_last_sent_seq);
-          if (!missed.empty()) tlm_last_sent_seq = tlm_buffer.last_seq();
-        }
-        for (const TelemetryFrame& f : missed) {
-          client->text(f.json.c_str(), f.json.size());
-        }
-        if (!missed.empty()) {
-          Serial.printf("REPLAY: %u gemiste telemetrie-frames bij client #%lu\n",
-                        (unsigned)missed.size(), client->id());
-        }
-      }
+      // Bewust GEEN replay in deze async_tcp-callback. De client stuurt na de
+      // hello {"since":N}; de Core-1-replay-pump doet het gechunkte versturen.
       break;
     case WS_EVT_DISCONNECT:
       Serial.printf("WS Client #%lu disconnected  (clients: %u)\n",
                     client->id(), (unsigned)ws.count());
+      note_client_disconnected(client->id());
       // Veiligheid: stop de motoren als de LAATSTE client weg is. Bij meerdere
       // clients mag het weggaan van één niet de hele rover stilzetten (#20).
       if (ws.count() == 0) {
@@ -91,7 +150,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
     case WS_EVT_DATA:
       if (len > 0) {
         data[len] = 0;  // Null-terminate
-        handle_ws_command((char*)data);
+        handle_ws_command((char*)data, client->id());
       }
       break;
     default:
@@ -99,7 +158,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
   }
 }
 
-void handle_ws_command(const char* json_str) {
+void handle_ws_command(const char* json_str, uint32_t client_id) {
   JsonDocument doc;
   DeserializationError err = deserializeJson(doc, json_str);
   if (err) {
@@ -114,12 +173,18 @@ void handle_ws_command(const char* json_str) {
     if (target != 0 && target != NODE_ID) return;   // niet voor deze node
   }
   
-  // ---- Telemetrie-rate (issue #30): {"tlm":N} in Hz (default 50) ----
-  // Puur controlebericht: rijtoestand + motortimeout ongemoeid laten.
-  // VÓÓR het rijcommando lezen, anders zou een kale `{"tlm":N}` de
-  // rijtoestand resetten. ArduinoJson `is<int>/is<float>` sluiten bool uit.
-  if (doc["tlm"].is<int>() || doc["tlm"].is<float>()) {
-    set_telemetry_rate_hz(doc["tlm"].as<float>());
+  // ---- Telemetrie-controle (issue #30 / PR #51 B1+B3) ----
+  // De AANWEZIGHEID van tlm/since wint ALTIJD van het rijpad. Numerieke tlm
+  // zet de rate; geldige since plant alleen replay voor DEZE client. Ongeldige
+  // waarden worden genegeerd. Alle varianten returnen vóór cmd-reset,
+  // last_cmd_ms en motor_enable/motor_drive. Dus {"tlm":10,"T":50} rijdt NIET.
+  TelemetryControl control = telemetry_control_message(doc.as<JsonVariantConst>(),
+                                                        tlm_rate_hz);
+  if (control.handled) {
+    if (control.rate_valid) set_telemetry_rate_hz(control.rate_hz);
+    if (control.since_present) {
+      handle_since_control(client_id, control.since_valid, control.since_seq);
+    }
     return;
   }
 
@@ -228,13 +293,75 @@ void handle_ws_command(const char* json_str) {
   Serial.printf("CMD: T=%d S=%d M=%d E=%d\n", cmd.throttle, cmd.steer, cmd.mode, estop_clear);
 }
 
+// ==================== REPLAY-PUMP (Core 1, NOOIT async_tcp) ====================
+void pump_telemetry_replay() {
+  std::lock_guard<std::mutex> lock(tlm_mtx);
+  for (ClientReplayState& state : replay_clients) {
+    if (!state.replay_pending) continue;
+
+    // Bounded: geen vector kopie van de ringbuffer en max. 8 frames per client
+    // per loop-iteratie. De pointers blijven geldig omdat push() op dezezelfde
+    // Core-1-loop loopt en de mutex de WS-callbacks buiten houdt.
+    const TelemetryFrame* chunk[TLM_REPLAY_CHUNK];
+    size_t n = tlm_buffer.since(state.cursor, chunk, TLM_REPLAY_CHUNK);
+    if (n == 0) {
+      state.replay_pending = false;
+      state.cursor = tlm_buffer.last_seq(); // ook een toekomstige since normaliseren
+      Serial.printf("REPLAY klaar: client #%lu, %lu frames, heap %u bytes\n",
+                    state.id, state.replay_frames,
+                    (unsigned)ESP.getFreeHeap());
+      continue;
+    }
+
+    if (state.cursor != UINT32_MAX && chunk[0]->seq > state.cursor + 1) {
+      // De gevraagde seq is al ge-evict: dit is expliciet best effort, geen
+      // valse garantie voor dips langer dan het ringbuffer-venster.
+      Serial.printf("REPLAY: client #%lu mist seq %lu..%lu door evictie\n",
+                    state.id, state.cursor + 1, chunk[0]->seq - 1);
+    }
+
+    bool stopped = false;
+    for (size_t i = 0; i < n; ++i) {
+      AsyncWebSocketClient* client = ws.client(state.id);
+      if (!client || !ws.availableForWrite(state.id)) {
+        stopped = true;                  // volle WS-queue: later verder
+        break;
+      }
+
+      // client->text(...) == true is de ENIGE enqueue-success voor deze client.
+      // Geen textAll/PARTIALLY_ENQUEUED/DISCARDED meer: die aggregaatstatussen
+      // kunnen nooit een individuele cursor veilig ophogen.
+      if (!client->text(chunk[i]->json, chunk[i]->json_len)) {
+        stopped = true;                  // cursor bewust NIET ophogen
+        break;
+      }
+      state.cursor = chunk[i]->seq;      // pas NA geslaagde enqueue
+      ++state.replay_frames;
+    }
+
+    if (stopped) continue;               // live blijft voor deze client gepauzeerd
+    if (n < TLM_REPLAY_CHUNK) {
+      // Alles dat nu in de ring zit is verstuurd. Bij een volle chunk van 8
+      // controleert de volgende iteratie eerst of er nog replay volgt.
+      state.replay_pending = false;
+      state.cursor = tlm_buffer.last_seq();
+      Serial.printf("REPLAY klaar: client #%lu, %lu frames, heap %u bytes\n",
+                    state.id, state.replay_frames,
+                    (unsigned)ESP.getFreeHeap());
+    }
+  }
+}
+
 // ==================== TELEMETRY ====================
 void send_telemetry() {
-  // issue #30: frames worden ook zonder verbonden client gegenereerd en in de
+  // Frames worden ook zonder verbonden client gegenereerd en in de vaste
   // ringbuffer bewaard; alleen VERSTUREN slaan we over als er niemand luistert.
-  
   JsonDocument doc;
   doc["v"] = TELEMETRY_SCHEMA_VERSION;  // telemetrie-schema-versie ("v":1, #30)
+  {
+    std::lock_guard<std::mutex> lock(tlm_mtx);
+    doc["seq"] = tlm_buffer.next_seq(); // monotone uint32 in ELK frame (#30)
+  }
   doc["t"] = millis();
   doc["up"] = millis() / 1000;      // uptime in s (#20)
   doc["cl"] = ws.count();           // aantal verbonden clients (#20)
@@ -271,27 +398,47 @@ void send_telemetry() {
   doc["obst"]["F"] = obst_front; // issue #17: obstakel voor/achter
   doc["obst"]["R"] = obst_rear;
   doc["obst"]["on"] = obst_stop_enabled;
-  
-  String out;
-  serializeJson(doc, out);
 
-  // issue #30: ALTIJD in de ringbuffer (laatste ~2 s), ook zonder client;
-  // versturen alleen als er iemand verbonden is. Replay bij herverbinden.
-  uint32_t now_ms = millis();
-  uint32_t seq;
-  bool any_client;
-  {
-    std::lock_guard<std::mutex> lock(tlm_mtx);
-    seq = tlm_buffer.push(now_ms, out.c_str());
-    any_client = (ws.count() > 0);
+  // Geen Arduino String en geen std::string per frame: vaste stackbuffer +
+  // vaste ringopslag. measureJson voorkomt een afgekapte telemetrie-payload.
+  char out[TLM_FRAME_JSON_BYTES];
+  if (measureJson(doc) >= sizeof(out)) {
+    Serial.println("TELEMETRIE: JSON past niet in vaste framebuffer");
+    return;
   }
-  if (any_client) {
-    // Alleen als het niet meteen weggegooid is markeren we het als verstuurd;
-    // anders kan herverbinden het frame alsnog laten bijspelen (geen gat).
-    AsyncWebSocket::SendStatus st = ws.textAll(out);
-    if (st != AsyncWebSocket::DISCARDED) {
-      std::lock_guard<std::mutex> lock(tlm_mtx);
-      if (seq > tlm_last_sent_seq) tlm_last_sent_seq = seq;
+  size_t out_len = serializeJson(doc, out, sizeof(out));
+
+  std::lock_guard<std::mutex> lock(tlm_mtx);
+  uint32_t seq = tlm_buffer.push(millis(), out, out_len);
+  if (seq == 0) return;
+
+  // Eén AsyncWebSocket-buffer per LIVE frame, gedeeld door alle clients die
+  // live mogen ontvangen (geen JSON/shared_ptr-kopie per client). Replay is
+  // per definitie voor één client en gechunkd; daar kopieert de WS-library één
+  // bounded payload naar haar eigen wachtrij.
+  AsyncWebSocketSharedBuffer live_buffer;
+  for (ClientReplayState& state : replay_clients) {
+    // Replay eerst; ook vóór de eerste since geen live die historie kan inhalen.
+    if (state.awaiting_since || state.replay_pending) continue;
+    AsyncWebSocketClient* client = ws.client(state.id);
+    if (!client) {
+      state.replay_pending = true;
+      continue;
+    }
+    if (!ws.availableForWrite(state.id)) {
+      state.replay_pending = true;       // hervat vanaf oude cursor via ring
+      state.replay_frames = 0;
+      continue;
+    }
+    if (!live_buffer) {
+      live_buffer = std::make_shared<std::vector<uint8_t>>(out_len);
+      memcpy(live_buffer->data(), out, out_len);
+    }
+    if (client->text(live_buffer)) {
+      state.cursor = seq;                // alleen echte enqueue-success
+    } else {
+      state.replay_pending = true;       // DISCARDED voor deze client: geen succes
+      state.replay_frames = 0;
     }
   }
 }
