@@ -132,8 +132,13 @@ WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
   {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,"seq":123}
-  hello.seq = huidige laatste seq. Client start daarna met {"since":hello.seq};
-  bij reconnect gebruikt hij zijn laatst ONTVANGEN telemetrie-seq.
+  hello.seq = snapshot van de laatste seq, in dezelfde lock als de replay-cursor
+  (issue #52 punt 3). Client start daarna met {"since":hello.seq}; bij reconnect
+  gebruikt hij zijn laatst ONTVANGEN telemetrie-seq. Het groundstation stuurt
+  alleen een since als hello.seq een geldige uint32 is: oude firmware heeft
+  geen seq en leest {"since":N} als T=0,S=0,M=0 (motoren uit). Nieuw dashboard
+  + oude firmware doet dus niets onbedoelds; oud dashboard + nieuwe firmware
+  blijft werken via de normale since-verwerking.
 
 Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
 {"T":100,"S":0,"M":0}             {"v":1,"seq":124,"t":12345,"up":42,"cl":1,
@@ -154,6 +159,9 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
       nieuwe live. since:0 = alles bewaard. Alleen uint32-integer is geldig;
       ongeldige since is ook controle en valt nooit door naar het rijpad.
       Live wacht na hello op since; zo kan live replay niet inhalen.
+      tlm én since in één bericht ({"tlm":10,"since":N}) worden BEIDE verwerkt:
+      eerst de rate, daarna de replay (issue #52 punt 2). De client blijft dus
+      niet in awaiting_since hangen.
   ramp:1   = PID-ramp test
   step:N   = PID-stap N mm/s
   sim:0|1  = simulatiemodus
@@ -168,7 +176,7 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
       reconnect; dashboard-CSV bevat seq en filtert duplicaten.
   cl = aantal verbonden clients (#20)
 
-TELEMETRIE (#30):
+TELEMETRIE (#30, #52):
   * elk frame heeft "v":1 en "seq":N; rate instelbaar {"tlm":N}, 1..100 Hz,
     default 50. {"since":0} vraagt alles aan dat nog in de ring zit.
   * ring: laatste ~2 s EN max. 200 frames; oudere frames worden ge-evict.
@@ -176,9 +184,21 @@ TELEMETRIE (#30):
     BUITEN het venster is replay BEST EFFORT (geen volledigheidsgarantie).
   * replay-pump op Core 1 (niet async_tcp), max. 8 frames/client/iteratie;
     cursor alleen na geslaagde enqueue, live gepauzeerd tot replay klaar is.
-  * bufferkosten: 200 x 512 JSON-bytes + metadata ~= 103 KiB, eenmalig als
-    vaste buffer gereserveerd; geen deque/string-allocatie per frame. Live
-    deelt een WS-buffer over clients. Heap-log bij boot en na elke replay.
+    De pure kern `replay_step()` in control_logic.h is native getest op
+    chunking, stop-bij-falen en geen duplicaten (issue #52 punt 5).
+  * epoch (issue #52 punt 4): een lagere hello.seq OF een dalende hello.up is
+    een reboot. Groundstation reset dan zijn replay/dedupe-cursors en laat de
+    CSV-tijdas via een offset doorlopen; nieuwe frames worden niet verworpen en
+    `t` loopt niet achteruit.
+  * bufferkosten: 200 x 524 bytes (512 JSON + metadata) ~= 104,8 KiB, eenmalig
+    als vaste buffer gereserveerd; geen deque/string-allocatie per frame. Live
+    deelt een WS-buffer over clients. De firmware logt de vrije heap bij boot,
+    NA WiFi/WS-init (`server.begin()`) en na elke afgeronde replay. Meet die
+    waarde op echte hardware en noteer haar hier (issue #52 punt 6).
+  * concurrency (issue #52 punt 7): `ws.client()`/`availableForWrite()` lopen
+    op Core 1 over de clientlijst, terwijl de AsyncTCP-taak op Core 0
+    `_newClient` kan muteren; de library lockt dat niet. Dit is pre-existing.
+    We cachen bewust geen client-pointer (die kan na disconnect dangling zijn).
   pwmL/R = werkelijk toegepaste PWM (0 op de bank, accu-noodstop;
       inclusief feed-forward + obstakel-clamp)
   outL/R = wat de PID WIL doen (gebruik dit bij het tunen;

@@ -132,6 +132,47 @@ void test_tlm_plus_drive_is_control_only(void) {
   TEST_ASSERT_EQUAL_INT(0, drive.throttle);
 }
 
+// Issue #52 punt 2: tlm + since in één bericht. De tlm-branch retourneerde
+// vroeger vóór de since-branch, waardoor de client in awaiting_since bleef.
+void test_tlm_and_since_are_both_processed(void) {
+  float rate = 50.0f;
+  DriveProbe drive;
+  TelemetryControl c = parse_control("{\"tlm\":20,\"since\":7}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_TRUE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(20.0f, rate);       // rate eerst
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_TRUE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(7, c.since_seq);   // daarna since
+  TEST_ASSERT_EQUAL_UINT32(1234, drive.last_cmd_ms);
+  TEST_ASSERT_FALSE(drive.motor_enabled);
+  TEST_ASSERT_EQUAL_INT(0, drive.throttle);
+}
+
+void test_tlm_and_since_keep_valid_half_when_other_is_invalid(void) {
+  float rate = 50.0f;
+  DriveProbe drive;
+  // Ongeldige tlm, geldige since: rate ongemoeid, replay wel plannen.
+  TelemetryControl c = parse_control("{\"tlm\":\"x\",\"since\":9}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_FALSE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(50.0f, rate);
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_TRUE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(9, c.since_seq);
+
+  // Geldige tlm, ongeldige since: rate zetten, since blijft controle.
+  c = parse_control("{\"tlm\":20,\"since\":\"x\"}", rate, drive);
+  TEST_ASSERT_TRUE(c.handled);
+  TEST_ASSERT_TRUE(c.rate_valid);
+  TEST_ASSERT_EQUAL_FLOAT(20.0f, rate);
+  TEST_ASSERT_TRUE(c.since_present);
+  TEST_ASSERT_FALSE(c.since_valid);
+  TEST_ASSERT_EQUAL_UINT32(1234, drive.last_cmd_ms);
+  TEST_ASSERT_FALSE(drive.motor_enabled);
+  TEST_ASSERT_EQUAL_INT(0, drive.throttle);
+}
+
 void test_invalid_since_is_control_and_never_drives(void) {
   const char* messages[] = {
     "{\"since\":\"x\"}", "{\"since\":true}", "{\"since\":null}",
@@ -206,6 +247,46 @@ void test_seq_is_serialized_in_telemetry_frame(void) {
   JsonDocument stored;
   TEST_ASSERT_FALSE(deserializeJson(stored, all[0]->json, all[0]->json_len));
   TEST_ASSERT_EQUAL_UINT32(1, stored["seq"].as<uint32_t>());
+}
+
+// #52 punt 6: 384 bytes is te klein voor een worst-case frame; 512 past.
+void test_worst_case_telemetry_fits_frame_buffer(void) {
+  JsonDocument doc;
+  doc["v"] = TELEMETRY_SCHEMA_VERSION;
+  doc["seq"] = 4294967295u;
+  doc["t"] = 4294967295u;
+  doc["up"] = 4294967295u;
+  doc["cl"] = 4294967295u;
+  doc["fw"] = "0.1.0";
+  doc["id"] = 1;
+  doc["dF"] = 400;
+  doc["dR"] = 400;
+  doc["bat"] = 8.4;
+  doc["imu"]["r"] = -180.0;
+  doc["imu"]["p"] = -180.0;
+  doc["imu"]["y"] = -180.0;
+  doc["enc"]["L"] = -2147483648;
+  doc["enc"]["R"] = -2147483648;
+  doc["spd"]["L"] = -350;
+  doc["spd"]["R"] = -350;
+  doc["spd"]["setL"] = -350;
+  doc["spd"]["setR"] = -350;
+  doc["spd"]["pwmL"] = -716;
+  doc["spd"]["pwmR"] = -716;
+  doc["spd"]["outL"] = -716;
+  doc["spd"]["outR"] = -716;
+  doc["line"] = -1.5;
+  doc["mode"] = 2;
+  doc["estop"] = false;
+  doc["sim"] = false;
+  doc["sim_v_bat"] = 8.4;
+  doc["obst"]["F"] = false;
+  doc["obst"]["R"] = false;
+  doc["obst"]["on"] = true;
+
+  size_t len = measureJson(doc);
+  TEST_ASSERT_TRUE(len < TLM_FRAME_JSON_BYTES);
+  TEST_ASSERT_TRUE(len > 384);              // daarom bleef de buffer op 512
 }
 
 void test_buffer_rejects_oversize_json_without_consuming_seq(void) {
@@ -334,6 +415,101 @@ void test_reconnect_replay_scenario_one_second_dip(void) {
   }
 }
 
+// ---------------------------------------------------- replay_step (#52 punt 5)
+// De firmware-pump is nu pure logica: stop-bij-falen, chunking en geen
+// duplicaten zijn native getest in plaats van alleen via de sim.
+void test_replay_step_chunks_without_duplicates(void) {
+  TelemetryRingBuffer buf(16, 100000);
+  for (uint32_t i = 0; i < 10; ++i) buf.push(i * 20, "f");
+
+  uint32_t cursor = 0;
+  std::vector<uint32_t> received;
+  std::vector<size_t> chunk_sizes;
+  size_t iterations = 0;
+  for (;;) {
+    ReplayStep step = replay_step(buf, cursor, 3,
+                                  [&](const TelemetryFrame* f) {
+                                    received.push_back(f->seq);
+                                    return true;
+                                  });
+    cursor = step.cursor;
+    chunk_sizes.push_back(step.sent);
+    ++iterations;
+    if (step.done) break;
+    TEST_ASSERT_FALSE(step.stopped);
+    TEST_ASSERT_TRUE(iterations <= 10);
+  }
+  TEST_ASSERT_EQUAL_UINT(4, iterations);          // 3 + 3 + 3 + 1
+  TEST_ASSERT_EQUAL_UINT(10, received.size());
+  TEST_ASSERT_EQUAL_UINT(1, chunk_sizes.back());
+  for (uint32_t i = 0; i < received.size(); ++i) {
+    TEST_ASSERT_EQUAL_UINT32(i + 1, received[i]);
+  }
+  TEST_ASSERT_EQUAL_UINT32(10, cursor);
+}
+
+void test_replay_step_stops_at_failed_enqueue_and_resumes(void) {
+  TelemetryRingBuffer buf(8, 100000);
+  for (uint32_t i = 0; i < 5; ++i) buf.push(i * 20, "f");
+
+  std::vector<uint32_t> received;
+  uint32_t cursor = 0;
+  bool fail_once = true;
+  ReplayStep first = replay_step(buf, cursor, TLM_REPLAY_CHUNK,
+                                 [&](const TelemetryFrame* f) {
+                                   if (f->seq == 2 && fail_once) {
+                                     fail_once = false;
+                                     return false;  // queue vol
+                                   }
+                                   received.push_back(f->seq);
+                                   return true;
+                                 });
+  TEST_ASSERT_TRUE(first.stopped);
+  TEST_ASSERT_FALSE(first.done);
+  TEST_ASSERT_EQUAL_UINT(1, first.sent);
+  TEST_ASSERT_EQUAL_UINT32(1, first.cursor);      // cursor niet opgehoogd
+  TEST_ASSERT_EQUAL_UINT(1, received.size());
+
+  ReplayStep second = replay_step(buf, first.cursor, TLM_REPLAY_CHUNK,
+                                  [&](const TelemetryFrame* f) {
+                                    received.push_back(f->seq);
+                                    return true;
+                                  });
+  TEST_ASSERT_FALSE(second.stopped);
+  TEST_ASSERT_TRUE(second.done);
+  TEST_ASSERT_EQUAL_UINT(4, second.sent);
+  TEST_ASSERT_EQUAL_UINT32(5, second.cursor);
+  TEST_ASSERT_EQUAL_UINT(5, received.size());
+  for (uint32_t i = 0; i < received.size(); ++i) {
+    TEST_ASSERT_EQUAL_UINT32(i + 1, received[i]); // seq 1..5, geen dup
+  }
+}
+
+void test_replay_step_empty_normalizes_future_since(void) {
+  TelemetryRingBuffer buf(8, 100000);
+  buf.push(20, "a");
+  buf.push(40, "b");
+  ReplayStep step = replay_step(buf, 99, TLM_REPLAY_CHUNK,
+                                [](const TelemetryFrame*) { return true; });
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_FALSE(step.stopped);
+  TEST_ASSERT_EQUAL_UINT(0, step.sent);
+  TEST_ASSERT_EQUAL_UINT32(2, step.cursor);       // toekomstige since normaliseren
+}
+
+void test_replay_step_reports_eviction_gap(void) {
+  TelemetryRingBuffer buf(3, 100000);
+  for (uint32_t i = 0; i < 5; ++i) buf.push(i * 20, "f"); // seq 3,4,5
+  ReplayStep step = replay_step(buf, 0, TLM_REPLAY_CHUNK,
+                                [](const TelemetryFrame*) { return true; });
+  TEST_ASSERT_TRUE(step.evicted);
+  TEST_ASSERT_EQUAL_UINT32(1, step.missing_from);
+  TEST_ASSERT_EQUAL_UINT32(2, step.missing_to);
+  TEST_ASSERT_EQUAL_UINT(3, step.sent);
+  TEST_ASSERT_TRUE(step.done);
+  TEST_ASSERT_EQUAL_UINT32(5, step.cursor);
+}
+
 int main(int argc, char **argv) {
   UNITY_BEGIN();
   RUN_TEST(test_schema_version_is_1);
@@ -344,11 +520,14 @@ int main(int argc, char **argv) {
   RUN_TEST(test_numeric_tlm_sets_rate_and_returns_before_drive);
   RUN_TEST(test_non_numeric_tlm_is_ignored_and_never_drives);
   RUN_TEST(test_tlm_plus_drive_is_control_only);
+  RUN_TEST(test_tlm_and_since_are_both_processed);
+  RUN_TEST(test_tlm_and_since_keep_valid_half_when_other_is_invalid);
   RUN_TEST(test_invalid_since_is_control_and_never_drives);
   RUN_TEST(test_valid_since_is_control_including_zero);
   RUN_TEST(test_buffer_empty);
   RUN_TEST(test_buffer_assigns_monotonic_seq_and_keeps_order);
   RUN_TEST(test_seq_is_serialized_in_telemetry_frame);
+  RUN_TEST(test_worst_case_telemetry_fits_frame_buffer);
   RUN_TEST(test_buffer_rejects_oversize_json_without_consuming_seq);
   RUN_TEST(test_buffer_capacity_evicts_oldest);
   RUN_TEST(test_buffer_time_window_evicts_old_frames);
@@ -357,5 +536,9 @@ int main(int argc, char **argv) {
   RUN_TEST(test_since_is_bounded_and_chunk_cursor_has_no_duplicates);
   RUN_TEST(test_failed_enqueue_does_not_advance_cursor_or_duplicate);
   RUN_TEST(test_reconnect_replay_scenario_one_second_dip);
+  RUN_TEST(test_replay_step_chunks_without_duplicates);
+  RUN_TEST(test_replay_step_stops_at_failed_enqueue_and_resumes);
+  RUN_TEST(test_replay_step_empty_normalizes_future_since);
+  RUN_TEST(test_replay_step_reports_eviction_gap);
   return UNITY_END();
 }

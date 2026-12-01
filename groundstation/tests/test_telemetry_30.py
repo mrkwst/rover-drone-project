@@ -144,6 +144,162 @@ def test_command_helpers_and_rate_period():
     assert sim.telemetry_dt == pytest.approx(0.1)
 
 
+# ---------------------------------------------------- #52 punt 1/2/3
+def test_tlm_and_since_combined_handles_rate_and_replay():
+    """#52 punt 2: de tlm-branch mag since niet meer overslaan."""
+    clock = FakeClock()
+    sim = RoverSim(clock=clock.monotonic)
+    for _ in range(5):
+        clock.advance(20)
+        sim._emit_frame()
+
+    state = sim_rover.ReplayClient(FakeWsStub(), cursor=sim.seq)
+    sim.handle_command({"tlm": 10, "since": 3, "T": 100, "M": 1}, client=state)
+    assert sim.tlm_rate_hz == 10.0
+    assert state.awaiting_since is False
+    assert state.cursor == 3
+    assert state.replay_pending is True
+    assert state.since_event.is_set()
+    # Controlebericht: nooit het rijpad op.
+    assert sim.motor_enabled is False
+    assert sim.mode == 0
+
+
+def test_hello_uses_the_cursor_captured_at_connect():
+    """#52 punt 3: hello.seq is dezelfde snapshot als de replay-cursor."""
+    sim = RoverSim()
+    for _ in range(3):
+        sim._emit_frame()
+    assert sim.hello()["seq"] == 3
+    # Een frame dat na de connect-snapshot in de ring komt, mag hello.seq niet
+    # veranderen: de client zou dat frame anders nooit meer opvragen.
+    assert sim.hello(2)["seq"] == 2
+
+
+# ---------------------------------------------------- #52 punt 4: epoch
+def test_epoch_reset_on_decreasing_up_even_when_seq_is_higher(tmp_path):
+    """#52 punt 4: reboot met hoge nieuwe seq; up daalt -> reset + monotone t."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    csv_path = tmp_path / "epoch_up.csv"
+    store = dashboard.Store(maxlen=10)
+    writer = dashboard.CsvWriter(str(csv_path))
+    old = json.dumps({"v": 1, "seq": 100, "t": 500000, "spd": {}})
+    assert store.add(old) and writer.row(old)
+
+    async def scenario():
+        session = {"last_seq": 100, "last_up": 500,
+                   "store": store, "writer": writer}
+        ws = FakeWs()
+        # Nieuwe epoch seq=150 > oude 100, maar up=2 < 500: toch een reboot.
+        await dashboard.request_replay(ws, session, {"hello": 1, "seq": 150, "up": 2})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        assert store.last_seq == writer.last_seq == 150
+
+        # Geen frame kwijt: de eerste live frame na hello wordt geaccepteerd.
+        msg = json.dumps({"v": 1, "seq": 151, "t": 0, "spd": {}})
+        assert store.add(msg) is True
+        assert writer.row(msg) is True
+
+    asyncio.run(scenario())
+    writer.close()
+    with open(csv_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    ts = [float(r["t"]) for r in rows]
+    assert ts == sorted(ts) and len(ts) == 2       # geen achteruitlopende t
+    assert [int(r["seq"]) for r in rows] == [100, 151]
+
+
+def test_same_epoch_with_climbing_up_does_not_reset_cursor(tmp_path):
+    """Alleen een dalende up (of lagere seq) is een nieuwe epoch."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    store = dashboard.Store(maxlen=10)
+    writer = dashboard.CsvWriter(str(tmp_path / "epoch_same.csv"))
+
+    async def scenario():
+        session = {"last_seq": 100, "last_up": 5,
+                   "store": store, "writer": writer}
+        ws = FakeWs()
+        await dashboard.request_replay(ws, session, {"hello": 1, "seq": 150, "up": 6})
+        assert ws.sent == [{"since": 100}]         # gewone reconnect
+        assert session["last_seq"] == 100
+        assert store.last_seq == writer.last_seq == 0
+
+    asyncio.run(scenario())
+    writer.close()
+
+
+def test_ws_test_epoch_reset_on_decreasing_up():
+    """Ook ws_test.py herkent een reboot aan een dalende hello.up (#52)."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    async def scenario():
+        session = {"last_seq": 100, "last_up": 500}
+        ws = FakeWs()
+        await ws_test.request_replay(ws, session, {"hello": 1, "seq": 150, "up": 2})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        # En de volgende gewone reconnect gebruikt weer de ontvangen seq.
+        session["last_seq"] = 151
+        await ws_test.request_replay(ws, session, {"hello": 1, "seq": 160, "up": 3})
+        assert ws.sent[-1] == {"since": 151}
+
+    asyncio.run(scenario())
+
+
+def test_legacy_hello_without_seq_sends_no_since():
+    """#52 punt 1: geen since naar oude firmware; dat zou T=0/S=0/M=0 zijn."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    async def scenario():
+        ws = FakeWs()
+        session = {"last_seq": None}
+        assert await ws_test.request_replay(ws, session, {"hello": 1}) is False
+        assert ws.sent == []
+        assert session["last_seq"] is None
+
+        # Ook een reconnect met oude dedupe-state mag geen since sturen als de
+        # firmware geen seq in de hello heeft.
+        reconnect = {"last_seq": 42}
+        assert await ws_test.request_replay(ws, reconnect, {"hello": 1}) is False
+        assert await dashboard.request_replay(ws, reconnect, {"hello": 1}) is False
+        assert ws.sent == []
+        assert reconnect["last_seq"] == 42
+
+        # Niet-hello/legacy eerste bericht: evenmin een since sturen.
+        assert await dashboard.request_replay(ws, {"last_seq": None}, {}) is False
+        assert ws.sent == []
+
+    asyncio.run(scenario())
+
+
+class FakeWsStub:
+    async def send(self, payload):        # noqa: D401 - stub
+        return None
+
+
 # ---------------------------------------------------- groundstation filter/dedup
 def test_dashboard_filters_hello_and_non_telemetry():
     store = dashboard.Store(maxlen=10)

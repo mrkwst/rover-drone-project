@@ -274,6 +274,16 @@ void setup() {
   
   server.begin();
   Serial.println("HTTP + WS Server started");
+  // Issue #52 punt 6: rapporteer de vrije heap NA WiFi/WS-init, zodat de
+  // werkelijke kosten van AP+server+ring op hardware meetbaar zijn. De replay
+  // logt daarnaast na elke afgeronde replay (comms.cpp).
+  Serial.printf("HEAP na WiFi/WS-init: %u bytes vrij; ring %u bytes "
+                "(%u frames x %u B), frame-JSON %u B\n",
+                (unsigned)ESP.getFreeHeap(),
+                (unsigned)(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame)),
+                (unsigned)TLM_BUFFER_FRAMES,
+                (unsigned)sizeof(TelemetryFrame),
+                (unsigned)TLM_FRAME_JSON_BYTES);
   
   // ==================== START CORE 0 TASK ====================
   xTaskCreatePinnedToCore(

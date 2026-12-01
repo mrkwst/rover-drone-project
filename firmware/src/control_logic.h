@@ -175,7 +175,9 @@ inline float ramp_setpoint(float elapsed_s, float rate_mm_s_per_s, float target_
 // ==================== VEILIGE CONTROLEBERICHT-GATE (PR #51 / B1) ==========
 // De AANWEZIGHEID van `tlm` of `since` maakt het bericht een controlebericht.
 // Ook null/bool/string/object/array keren dus hier terug; een ongeldige waarde
-// valt NOOIT door naar het rijpad. `tlm` heeft prioriteit als beide er staan.
+// valt NOOIT door naar het rijpad. `tlm` en `since` worden BEIDE verwerkt
+// (issue #52 punt 2): eerst de rate, daarna de replay-aanvraag. Zo blijft een
+// client die `{"tlm":N,"since":M}` stuurt niet in awaiting_since hangen.
 // `isUnbound()` onderscheidt een afwezige key van een expliciete JSON-null.
 inline float tlm_rate_clamp(float hz, float fallback);
 struct TelemetryControl {
@@ -204,7 +206,6 @@ inline TelemetryControl telemetry_control_message(JsonVariantConst root,
         out.rate_hz = tlm_rate_clamp(hz, current_rate_hz);
       }
     }
-    return out;                             // ook bij ongeldige tlm
   }
 
   JsonVariantConst since = obj["since"];
@@ -217,7 +218,6 @@ inline TelemetryControl telemetry_control_message(JsonVariantConst root,
       out.since_valid = true;
       out.since_seq = since.as<uint32_t>();
     }
-    return out;                             // ook bij ongeldige since
   }
   return out;
 }
@@ -230,6 +230,9 @@ inline TelemetryControl telemetry_control_message(JsonVariantConst root,
 // Daarna groeit de ring nooit meer; de WS-wachtrij heeft eigen buffers.
 #define TLM_BUFFER_FRAMES   200     // ~2 s @100Hz; tijdvenster knipt bij 50Hz
 #define TLM_BUFFER_WINDOW_MS 2000   // ~2 s telemetrie bewaren voor replay
+// Bewust 512 en niet 384 (#52 punt 6): een worst-case frame met ALLE velden
+// (incl. sim_v_bat, uint32-max en negatieve encoders) is ~400 bytes; 384 zou
+// kunnen afkappen. De ring kost daarmee 200 x 524 = 104,8 KiB eenmalig.
 #define TLM_FRAME_JSON_BYTES 512    // inclusief afsluitende NUL
 #define TLM_REPLAY_CHUNK 8          // max. frames per client per pump-iteratie
 
@@ -330,6 +333,70 @@ class TelemetryRingBuffer {
   // Eén vaste allocatie bij constructie; verder geen allocaties door push().
   std::vector<TelemetryFrame> frames_;
 };
+
+// ==================== REPLAY-STEP (#52 punt 5) =============================
+// Pure, hardware-vrije kern van de firmware-replay-pump. De aanroeper levert
+// een `send`-functie die true teruggeeft als het frame écht in de WS-wachtrij
+// van DEZE client staat. De cursor schuift alleen na zo'n succes; bij falen
+// stopt de stap en hervat de volgende aanroep bij hetzelfde frame (geen dup).
+//
+// - maximaal `chunk_size` frames per aanroep (hard begrensd op TLM_REPLAY_CHUNK)
+// - `done` als de ring niets meer na de cursor heeft (of alles in deze chunk zat)
+// - `evicted` + missing_from/missing_to als de gevraagde seq al uit de ring is
+struct ReplayStep {
+  uint32_t cursor = 0;       // laatste succesvol verzonden seq
+  size_t sent = 0;           // aantal frames in DEZE stap verzonden
+  size_t chunk_frames = 0;   // aantal frames dat de ring teruggaf
+  bool done = false;         // ring leeg na cursor (of chunk was de laatste)
+  bool stopped = false;      // send gaf false; cursor staat op het mislukte frame
+  bool evicted = false;      // gevraagde seq is al uit de ring verdwenen
+  uint32_t missing_from = 0;
+  uint32_t missing_to = 0;
+};
+
+template <typename SendFn>
+inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor,
+                              size_t chunk_size, SendFn send) {
+  ReplayStep out;
+  out.cursor = cursor;
+
+  if (chunk_size == 0) {
+    out.done = true;
+    out.cursor = buffer.last_seq();
+    return out;
+  }
+  if (chunk_size > TLM_REPLAY_CHUNK) chunk_size = TLM_REPLAY_CHUNK;
+
+  const TelemetryFrame* frames[TLM_REPLAY_CHUNK];
+  size_t n = buffer.since(cursor, frames, chunk_size);
+  out.chunk_frames = n;
+  if (n == 0) {
+    out.done = true;
+    out.cursor = buffer.last_seq();   // toekomstige since normaliseren
+    return out;
+  }
+
+  if (cursor != UINT32_MAX && frames[0]->seq > cursor + 1) {
+    out.evicted = true;
+    out.missing_from = cursor + 1;
+    out.missing_to = frames[0]->seq - 1;
+  }
+
+  for (size_t i = 0; i < n; ++i) {
+    if (!send(frames[i])) {
+      out.stopped = true;             // cursor bewust NIET ophogen
+      break;
+    }
+    out.cursor = frames[i]->seq;      // pas NA geslaagde enqueue/send
+    ++out.sent;
+  }
+
+  if (!out.stopped && n < chunk_size) {
+    out.done = true;
+    out.cursor = buffer.last_seq();
+  }
+  return out;
+}
 
 
 #endif // CONTROL_LOGIC_H

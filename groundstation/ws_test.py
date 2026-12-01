@@ -79,6 +79,20 @@ def make_since_command(seq: int) -> str:
     return json.dumps({"since": int(seq)})
 
 
+def hello_seq(hello) -> Optional[int]:
+    """Geldige uint32-seq uit een ECHTE hello, anders None (#52 punt 1).
+
+    Zonder seq (oude firmware) mag er geen since-commando worden gestuurd: oude
+    firmware leest {"since":N} als T=0,S=0,M=0 en zet de motoren stil.
+    """
+    if not isinstance(hello, dict) or not hello.get("hello"):
+        return None
+    seq = hello.get("seq")
+    if isinstance(seq, int) and not isinstance(seq, bool) and 0 <= seq <= 0xFFFFFFFF:
+        return seq
+    return None
+
+
 def note_received_frame(session: Optional[dict], data) -> bool:
     """Accepteer echte, nog niet ontvangen telemetrie en onthoud haar seq.
 
@@ -99,18 +113,35 @@ def note_received_frame(session: Optional[dict], data) -> bool:
     return True
 
 
-async def request_replay(ws, session: dict, hello: dict) -> None:
+async def request_replay(ws, session: dict, hello: dict) -> bool:
     """Verse start = hello.seq; reconnect = laatst ontvangen telemetrie-seq.
 
-    Een lagere hello.seq is een nieuwe rover-epoch (reboot), geen duplicaat.
+    Alleen een echte hello met uint32-seq is een replay-anker. Legacy-firmware
+    zonder seq krijgt GEEN since (dat zou T=0/S=0/M=0 zijn, #52 punt 1). Een
+    lagere hello.seq of een DALENDE hello.up is een nieuwe rover-epoch (#52
+    punt 4): reset dan de dedupe-cursor naar de nieuwe hello.seq.
+
+    Geeft True terug als er een since-commando is verstuurd.
     """
-    seq = hello.get("seq", 0) if isinstance(hello, dict) else 0
-    if not isinstance(seq, int) or isinstance(seq, bool) or not 0 <= seq <= 0xFFFFFFFF:
-        seq = 0
+    seq = hello_seq(hello)
+    if seq is None:
+        return False
+
+    up = hello.get("up") if isinstance(hello, dict) else None
+    if not (isinstance(up, int) and not isinstance(up, bool) and up >= 0):
+        up = None
+    last_up = session.get("last_up")
     last_seq = session.get("last_seq")
-    if last_seq is None or seq < last_seq:
+
+    new_epoch = ((last_seq is not None and seq < last_seq) or
+                 (last_up is not None and up is not None and up < last_up))
+    if up is not None:
+        session["last_up"] = up
+    if last_seq is None or new_epoch:
         session["last_seq"] = seq
+
     await ws.send(make_since_command(session["last_seq"]))
+    return True
 
 # ==================== TEST SEQUENCES ====================
 async def test_basic_movement(ws):
@@ -463,7 +494,12 @@ async def main():
                             note_received_frame(session, d)
                         # Verse sessie vraagt hello.seq; reconnect vraagt de
                         # laatst ontvangen seq. Hello zelf is geen telemetrie.
-                        await request_replay(ws, session, d if isinstance(d, dict) else {})
+                        # Legacy-firmware zonder seq: GEEN since sturen (#52).
+                        sent = await request_replay(
+                            ws, session, d if isinstance(d, dict) else {})
+                        if not sent:
+                            print("ℹ️ hello zonder seq (legacy firmware) - "
+                                  "geen replay/since verstuurd")
                     except asyncio.TimeoutError:
                         print("⚠️ geen eerste bericht ontvangen")
 
