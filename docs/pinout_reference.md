@@ -243,14 +243,27 @@ TELEMETRIE (#30, #52):
     vervolg staat in #58.
     Een client die eeuwig `Retry` bleef (volle queue) is opgelost in #59: de
     pump telt per client opeenvolgende Retry-passes ZONDER vooruitgang. Na
-    `TLM_REPLAY_RETRY_LIMIT` (2000 passes, ~2 s bij de 1 kHz-pump) breekt hij de
-    replay expliciet af (overslaan: `replay_pending` uit) met één rate-limited
-    log (max. 1/min per client). Een afgebroken client wordt niet opnieuw
-    pending door een volle live-wachtrij; live hervat pas als er weer ruimte
-    is. Reconnect of een nieuwe `since` reset de stall-status. De pure
-    `replay_stall_update()`/`replay_step_made_progress()` zijn native getest op
-    de exacte grens, voortgang en reset; de replay-semantiek voor gezonde
-    clients is ongewijzigd.
+    `TLM_REPLAY_RETRY_LIMIT` (2000 passes = **minimaal ~2 s** zonder één
+    geaccepteerd frame bij de 1 kHz-pump; onder belasting langer, want een pass
+    is `vTaskDelay(1)` en geen exacte klok) breekt hij de replay expliciet af
+    (overslaan: `replay_pending` uit) met één rate-limited log (max. 1/min per
+    client). Een afgebroken client wordt niet opnieuw pending door een volle
+    live-wachtrij; live hervat pas als er weer ruimte is. Reconnect of een
+    nieuwe `since` reset de stall-status. De beslissingen zijn pure helpers:
+    `replay_stall_update()`, `replay_step_made_progress()` (native getest op
+    **echte `ReplayStep`-uitkomsten**: alleen Retry, Skip+Retry en Sent+Retry),
+    `replay_note_connect()`, `replay_note_since()`, `replay_apply_pass()` (zet
+    `replay_pending` uit bij afbreken/afronden) en
+    `telemetry_live_plan()`/`telemetry_apply_live_result()` (de
+    `!stalled`-guards). **Eerlijkheid:** `comms.cpp` wordt natief niet
+    gecompileerd (`build_src_filter = -<*>`); de dunne aanroepen van die
+    helpers in `comms.cpp` zijn daarom alleen door codereview geborgd, niet
+    native getest.
+    Na afbreken hervat de client (zodra er weer ruimte is) met **live** frames
+    vanaf de huidige seq; de overgeslagen replay-frames worden niet nagestuurd.
+    Dat is zichtbaar als een seq-sprong in de telemetrie. Alleen de
+    rate-limited abandon-log meldt de onderbreking; er is geen apart
+    protocol-marker. De replay-semantiek voor gezonde clients is ongewijzigd.
   * epoch (issue #52 punt 4): een ANDERE hello.boot is een reboot-signaal,
     maar een lagere hello.seq of een dalende hello.up telt ALTIJD mee (ook bij
     een gelijke boot-id; review B1). Zonder boot-id werkt dezelfde fallback.

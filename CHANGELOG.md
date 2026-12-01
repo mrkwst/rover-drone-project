@@ -50,14 +50,22 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 - #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
   nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
   pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder
-  vooruitgang** bij; na `TLM_REPLAY_RETRY_LIMIT` (2000, ~2 s bij de 1 kHz-pump)
-  breekt hij de replay expliciet af (client overslaan, `replay_pending` uit)
-  met één **rate-limited** log (max. 1/min per client). Een afgebroken client
-  wordt niet opnieuw pending door een volle live-wachtrij; live hervat pas als
-  er weer ruimte is. Reconnect of een nieuwe `since` reset de stall-status.
-  Replay-semantiek voor gezonde clients is ongewijzigd. Pure
-  `replay_stall_update()`/`replay_step_made_progress()` met native tests op de
-  exacte limiet, voortgang, reset en een gezonde replay.
+  vooruitgang** bij; na `TLM_REPLAY_RETRY_LIMIT` (2000 passes = **minimaal
+  ~2 s** zonder één geaccepteerd frame bij de 1 kHz-pump; onder belasting
+  langer) breekt hij de replay expliciet af (client overslaan,
+  `replay_pending` uit) met één **rate-limited** log (max. 1/min per client).
+  Een afgebroken client wordt niet opnieuw pending door een volle
+  live-wachtrij; live hervat pas als er weer ruimte is. Reconnect of een
+  nieuwe `since` reset de stall-status. Na afbreken volgt een seq-sprong: de
+  overgeslagen replay-frames worden niet nagestuurd en alleen de abandon-log
+  meldt de onderbreking (geen protocol-marker). Replay-semantiek voor gezonde
+  clients is ongewijzigd. De pure `replay_stall_update()`,
+  `replay_step_made_progress()` (getest op echte `ReplayStep`-uitkomsten),
+  `replay_note_connect()`, `replay_note_since()`, `replay_apply_pass()` en
+  `telemetry_live_plan()`/`telemetry_apply_live_result()` zijn native getest.
+  **Eerlijkheid:** `comms.cpp` zelf wordt natief niet gecompileerd
+  (`build_src_filter = -<*>`); de dunne aanroepen daar zijn alleen door
+  codereview geborgd.
 - #56 (replay-pump, review A8 + WS-clientgrens): een replay-frame dat
   niet in de vaste JSON-buffer past, wordt nu **overgeslagen** (cursor schuift
   op) i.p.v. de client voor altijd in `replay_pending` te laten hangen; de
