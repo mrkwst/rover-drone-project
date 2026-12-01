@@ -67,7 +67,15 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   skip, retry en buffer-overflow. **Eerlijkheid:** dit maakt het pump-pad niet
   heap-vrij; `client->text()` alloceert in de library nog per frame een
   WS-buffer (vervolg #58). Een vastgelopen client die eeuwig `Retry` blijft,
-  is #59.
+  is #59. Bewust geen TCP-hard-close (`client->client()->close(true)`) bij de
+  weigering: die kan via `onDisconnect` de `AsyncClient`-facade synchroon
+  vrijgeven terwijl de connect-callback nog loopt. **Restrisico (afgeleid uit
+  de librarybron, NIET empirisch getest):** een geweigerde client die de
+  close-handshake niet afrondt, blijft in `_clients`; `shouldBeDeleted()` is
+  `!_client` (`AsyncWebSocket.h:212`), `setRxTimeout(0)` staat in de
+  constructor en `cleanupClients()` ruimt pas op als TCP echt weg is.
+  `count()` blijft dan laag, maar het geheugen groeit per halfopen verbinding.
+  Samen met de eeuwige-`Retry`-kwestie is dat #59.
 - #54 (**boot-crash op echte hardware**): de telemetrie-ring bewaarde 200 x
   524 B JSON = 104.800 B (104,8 kB / 102,3 KiB) en probeerde dat bij static
   init op de heap te alloceren. Op de ESP32 (dram0_0_seg 124.580 B, ~75 kB vrij

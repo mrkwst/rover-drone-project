@@ -144,6 +144,23 @@ als de connect-grens. De replay-pump gebruikt een vaste pending-buffer van 8;
 past daar onverwacht toch een pending client niet in, dan logt de firmware dat
 expliciet i.p.v. hem stil over te slaan.
 
+Waarom alleen het WS-closeframe en geen TCP-hard-close:
+`client->client()->close(true)` kan via `onDisconnect` de `AsyncClient`-facade
+synchroon vrijgeven (`delete c`) terwijl `_newClient()`/`_ack()` nog in de
+connect-callback zitten. Die reentrancy/iterator-veiligheid is niet met
+zekerheid vast te stellen; daarom is het datapad de veiligheidsgrens, niet de
+snelheid van sluiten. Deze afweging staat ook als comment bij de reject-branch
+in `comms.cpp`.
+
+Restrisico halfopen verbinding (afgeleid uit de librarybron, **niet** empirisch
+getest): een geweigerde client die de close-handshake niet afrondt, blijft in
+`_clients` staan. `shouldBeDeleted()` is `!_client` (`AsyncWebSocket.h:212`),
+de constructor zet `setRxTimeout(0)` (`AsyncWebSocket.cpp:283`) en
+`cleanupClients()` verwijdert een client pas als de TCP-verbinding echt weg is.
+Gevolg: `count()` blijft laag (telt alleen `WS_CONNECTED`), maar het geheugen
+groeit per halfopen verbinding. Dit wordt samen met de eeuwige-`Retry`-kwestie
+opgelost in **#59**.
+
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
   {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,
  "seq":123,"boot":3891869997}
