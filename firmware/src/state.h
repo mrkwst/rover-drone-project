@@ -76,8 +76,10 @@ extern float speed_R;
 // (update_pid_speed) na een snapshot van de gedeelde state (issue #33).
 // Publiceren gebeurt via control_apply_setpoint(); andere cores lezen het
 // setpoint uit control_snapshot().
-extern double pid_setpoint_L, pid_input_L, pid_output_L;
-extern double pid_setpoint_R, pid_input_R, pid_output_R;
+// pid_output_L/R zijn om dezelfde reden Core-0-werkkopieën; na elke PID-stap
+// publiceert control_set_pid_output() ze in dezelfde snapshot (telemetrie).
+// De work-copy-doubles zelf staan in pid_work.h, dat bewust NIET door
+// comms.cpp wordt geïncludeerd: Core 1 kan ze dus niet per ongeluk los lezen.
 extern PID pid_L;
 extern PID pid_R;
 
@@ -101,15 +103,17 @@ extern uint32_t last_ws_heartbeat_ms;
 extern uint32_t boot_id;
 
 // ==================== CROSS-CORE COMMANDO-STATE (issue #33) =================
-// Enige toegang tot het rijcommando, de setpoints, de noodstop en de
-// safety-timeout. state.cpp bewaart één ControlState achter een portMUX; elke
-// lezer krijgt een samenhangende kopie en elke schrijver een volledige
-// read-modify-write. Nooit meer een losse 8-byte double tussen de cores.
+// Enige toegang tot het rijcommando, de setpoints, de PID-uitgave, de noodstop
+// en de safety-timeout. state.cpp bewaart één ControlState in een LockedState
+// achter een portMUX; elke lezer krijgt een samenhangende kopie en elke
+// schrijver een volledige read-modify-write. Nooit meer een losse 8-byte
+// double tussen de cores.
 ControlState control_snapshot();
 void control_apply_command_fields(int throttle, int steer, int mode,
                                   uint32_t timestamp);
 void control_touch_last_cmd(uint32_t now_ms);
 void control_apply_setpoint(double left, double right);
+void control_set_pid_output(double left, double right);
 void control_set_emergency_stop(bool on);
 void control_set_mode(int mode);
 

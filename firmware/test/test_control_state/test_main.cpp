@@ -13,14 +13,13 @@
  *   - commando-velden opslaan + begrenzen (zonder de rest te raken),
  *   - de safety-timeout alleen expliciet verversen,
  *   - de rijbeslissing (manual/auto/noodstop/wissen),
- *   - setpoints begrenzen en exact (64-bit) bewaren,
- *   - de snapshot is trivially copyable, zodat een kopie onder de lock een
- *     samenhangende memcpy is en geen verscheurde double.
+ *   - setpoints en PID-uitgave begrenzen/exact (64-bit) bewaren,
+ *   - de snapshot-kopie en de read-modify-write BINNEN de lock gebeuren,
+ *     getest met een nep-lock die de kritieke sectie meet (mutatie-gevoelig).
  */
 
 #include <unity.h>
 #include <cstdint>
-#include <cstring>
 #include <type_traits>
 #include "control_logic.h"
 #include "pinout.h"
@@ -188,44 +187,149 @@ void test_set_estop_both_ways(void) {
   TEST_ASSERT_FALSE(s.emergency_stop);
 }
 
-// ------------------------------------------------------- snapshot-kopie
-void test_snapshot_copy_is_independent(void) {
-  ControlState published;
-  published.setpoint_L = 123.4567890123;
-  published.setpoint_R = -98.7654321;
-  published.emergency_stop = true;
-  published.last_cmd_ms = 42;
+// --------------------------------------------------------------- PID-uitgave
+void test_set_pid_output_stores_exact_doubles(void) {
+  // 64-bit waarden: een verscheurde of afgeronde waarde wordt hier zichtbaar.
+  ControlState s;
+  s = control_state_set_pid_output(s, 123.4567890123, -0.000123456789);
 
-  // state.cpp kopieert precies zo onder de portMUX.
-  ControlState snapshot = published;
-
-  published.setpoint_L = 0.0;
-  published.emergency_stop = false;
-
-  TEST_ASSERT_EQUAL_DOUBLE(123.4567890123, snapshot.setpoint_L);
-  TEST_ASSERT_EQUAL_DOUBLE(-98.7654321, snapshot.setpoint_R);
-  TEST_ASSERT_TRUE(snapshot.emergency_stop);
-  TEST_ASSERT_EQUAL_UINT32(42, snapshot.last_cmd_ms);
+  TEST_ASSERT_EQUAL_DOUBLE(123.4567890123, s.pid_output_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-0.000123456789, s.pid_output_R);
 }
 
-void test_memcpy_snapshot_matches_struct_copy(void) {
-  ControlState published;
-  published.throttle = -100;
-  published.mode = 1;
-  published.setpoint_L = 350.0;
-  published.setpoint_R = -350.0;
-  published.emergency_stop = true;
-  published.last_cmd_ms = 9001;
+void test_set_pid_output_keeps_other_state(void) {
+  // De PID-uitgave publiceren mag commando/setpoint/noodstop/timeout niet raken.
+  ControlState s;
+  s.throttle = -40;
+  s.steer = 12;
+  s.mode = 1;
+  s.timestamp = 555;
+  s.setpoint_L = 100.0;
+  s.setpoint_R = -100.0;
+  s.emergency_stop = true;
+  s.last_cmd_ms = 8080;
 
-  ControlState snapshot;
-  std::memcpy(&snapshot, &published, sizeof(snapshot));
+  s = control_state_set_pid_output(s, 5.5, -6.5);
 
-  TEST_ASSERT_EQUAL_INT(published.throttle, snapshot.throttle);
-  TEST_ASSERT_EQUAL_INT(published.mode, snapshot.mode);
-  TEST_ASSERT_EQUAL_DOUBLE(published.setpoint_L, snapshot.setpoint_L);
-  TEST_ASSERT_EQUAL_DOUBLE(published.setpoint_R, snapshot.setpoint_R);
-  TEST_ASSERT_EQUAL_INT(published.emergency_stop, snapshot.emergency_stop);
-  TEST_ASSERT_EQUAL_UINT32(published.last_cmd_ms, snapshot.last_cmd_ms);
+  TEST_ASSERT_EQUAL_DOUBLE(5.5, s.pid_output_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-6.5, s.pid_output_R);
+  TEST_ASSERT_EQUAL_INT(-40, s.throttle);
+  TEST_ASSERT_EQUAL_INT(12, s.steer);
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+  TEST_ASSERT_EQUAL_UINT32(555, s.timestamp);
+  TEST_ASSERT_EQUAL_DOUBLE(100.0, s.setpoint_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-100.0, s.setpoint_R);
+  TEST_ASSERT_TRUE(s.emergency_stop);
+  TEST_ASSERT_EQUAL_UINT32(8080, s.last_cmd_ms);
+}
+
+// ------------------------------------------- kritieke sectie (nep-lock)
+// De echte lock is een portMUX (state.cpp) en compileert niet native. Daarom
+// testen we hier de LockedState-store die state.cpp gebruikt, met een nep-lock
+// die precies bijhoudt of de kopie/mutatie BINNEN de sectie valt. Dit vervangt
+// de oude tests die alleen een C++-structkopie/memcpy testten en groen bleven
+// als de snapshot buiten de sectie stond.
+struct ProbeLock {
+  static int depth;
+  static int entries;
+  static int max_depth;
+  static int copies_in_lock;
+  static int assigns_in_lock;
+  static int fn_calls_in_lock;
+  static int fn_calls_outside_lock;
+  static bool nested;
+
+  static void reset() {
+    depth = entries = max_depth = 0;
+    copies_in_lock = assigns_in_lock = 0;
+    fn_calls_in_lock = fn_calls_outside_lock = 0;
+    nested = false;
+  }
+
+  void lock() {
+    if (depth > 0) nested = true;   // enter -> enter is verboden
+    ++depth;
+    if (depth > max_depth) max_depth = depth;
+    ++entries;
+  }
+  void unlock() { --depth; }
+};
+
+int ProbeLock::depth = 0;
+int ProbeLock::entries = 0;
+int ProbeLock::max_depth = 0;
+int ProbeLock::copies_in_lock = 0;
+int ProbeLock::assigns_in_lock = 0;
+int ProbeLock::fn_calls_in_lock = 0;
+int ProbeLock::fn_calls_outside_lock = 0;
+bool ProbeLock::nested = false;
+
+struct ProbeState {
+  int value = 0;
+  ProbeState() = default;
+  explicit ProbeState(int v) : value(v) {}
+  ProbeState(const ProbeState& other) : value(other.value) {
+    if (ProbeLock::depth > 0) ++ProbeLock::copies_in_lock;
+  }
+  ProbeState& operator=(const ProbeState& other) {
+    value = other.value;
+    if (ProbeLock::depth > 0) ++ProbeLock::assigns_in_lock;
+    return *this;
+  }
+};
+
+void test_locked_snapshot_copies_inside_lock(void) {
+  ProbeLock::reset();
+  LockedState<ProbeState, ProbeLock> store;
+  store.update([](const ProbeState&) { return ProbeState(42); });
+  ProbeLock::reset();   // alleen de snapshot hieronder meten
+
+  ProbeState snap = store.snapshot();
+
+  TEST_ASSERT_EQUAL_INT(42, snap.value);
+  // De kopie van de state moet onder de lock vallen; buiten de sectie = 0.
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::copies_in_lock);
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::entries);
+  TEST_ASSERT_EQUAL_INT(0, ProbeLock::depth);
+  TEST_ASSERT_FALSE(ProbeLock::nested);
+}
+
+void test_locked_update_read_modify_write_inside_lock(void) {
+  ProbeLock::reset();
+  LockedState<ProbeState, ProbeLock> store;
+
+  store.update([](const ProbeState& s) {
+    if (ProbeLock::depth > 0) ++ProbeLock::fn_calls_in_lock;
+    else ++ProbeLock::fn_calls_outside_lock;
+    return ProbeState(s.value + 7);
+  });
+
+  // De mutatie (fn + toewijzing) moet binnen de sectie vallen.
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::fn_calls_in_lock);
+  TEST_ASSERT_EQUAL_INT(0, ProbeLock::fn_calls_outside_lock);
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::assigns_in_lock);
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::entries);
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::max_depth);
+  TEST_ASSERT_EQUAL_INT(0, ProbeLock::depth);
+  TEST_ASSERT_FALSE(ProbeLock::nested);
+}
+
+void test_locked_store_never_nests_or_leaks_lock(void) {
+  ProbeLock::reset();
+  LockedState<ProbeState, ProbeLock> store;
+
+  store.update([](const ProbeState& s) { return ProbeState(s.value + 1); });
+  ProbeState a = store.snapshot();
+  ProbeState b = store.snapshot();
+
+  TEST_ASSERT_EQUAL_INT(1, a.value);
+  TEST_ASSERT_EQUAL_INT(1, b.value);
+  // Elke operatie opent precies één keer de lock (geen enter -> enter) en
+  // sluit hem weer; max_depth blijft dus 1.
+  TEST_ASSERT_EQUAL_INT(3, ProbeLock::entries);
+  TEST_ASSERT_EQUAL_INT(1, ProbeLock::max_depth);
+  TEST_ASSERT_EQUAL_INT(0, ProbeLock::depth);
+  TEST_ASSERT_FALSE(ProbeLock::nested);
 }
 
 int main(int, char**) {
@@ -249,8 +353,12 @@ int main(int, char**) {
 
   RUN_TEST(test_set_estop_both_ways);
 
-  RUN_TEST(test_snapshot_copy_is_independent);
-  RUN_TEST(test_memcpy_snapshot_matches_struct_copy);
+  RUN_TEST(test_set_pid_output_stores_exact_doubles);
+  RUN_TEST(test_set_pid_output_keeps_other_state);
+
+  RUN_TEST(test_locked_snapshot_copies_inside_lock);
+  RUN_TEST(test_locked_update_read_modify_write_inside_lock);
+  RUN_TEST(test_locked_store_never_nests_or_leaks_lock);
 
   return UNITY_END();
 }

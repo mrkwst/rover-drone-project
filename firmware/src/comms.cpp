@@ -565,10 +565,12 @@ void send_telemetry() {
   in.setpoint_R = cs.setpoint_R;
   // pwmL/R = werkelijk toegepaste PWM.
   // outL/R = wat de PID WIL doen - het nuttige signaal tijdens het tunen.
+  // Ook de PID-uitgave komt uit de snapshot: Core 0 publiceert hem onder
+  // dezelfde portMUX (#33), nooit een losse double over de core-grens.
   in.pwm_L = motor.pwm_L;
   in.pwm_R = motor.pwm_R;
-  in.out_L = pid_output_L;
-  in.out_R = pid_output_R;
+  in.out_L = cs.pid_output_L;
+  in.out_R = cs.pid_output_R;
   in.line_pos = sensors.line_pos;
   in.mode = cs.mode;
   in.estop = cs.emergency_stop;

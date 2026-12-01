@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "pinout.h"
 #include "control_logic.h"
+#include "pid_work.h"
 #include "state.h"
 #include "motor.h"
 #include "control.h"
@@ -166,6 +167,12 @@ void update_pid_speed() {
     pid_output_L = 0;
     pid_output_R = 0;
   }
+
+  // Publiceer de PID-uitgave onder dezelfde portMUX (#33): de telemetrie op
+  // Core 1 leest nooit een losse double. Dit gebeurt NA Compute() en na een
+  // eventuele integraal-reset, zodat de snapshot de werkelijk gebruikte waarde
+  // bevat.
+  control_set_pid_output(pid_output_L, pid_output_R);
 
   // Simulatiemodus: 2 Hz statusregel zodat je op de bank kunt meekijken (#23).
   // `uit` = PID-uitgave (EXCLUSIEF duty_ff; wat de regelaar zelf wil);

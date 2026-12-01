@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include "pinout.h"
 #include "control_logic.h"
+#include "pid_work.h"
 #include "state.h"
 #include "motor.h"
 

@@ -53,11 +53,16 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   bron `firmware/src/comms.cpp`.
 - **Eenheden:** snelheid in **mm/s**, encoders in **ticks**, afstand in **cm**,
   spanning in **V**.
-- **Cross-core commando-state (#33):** rijcommando, PID-setpoints, noodstop en
-  de safety-timeout staan in één `ControlState`-snapshot achter een **portMUX**
-  (`state.*`). Core 1 publiceert/leest alleen via `control_*`-accessors; nooit
-  een losse `double` tussen de cores. De pure overgangen staan in
-  `control_logic.h` en zijn native getest (`test_control_state`).
+- **Cross-core commando-state (#33):** rijcommando, PID-setpoints, PID-uitgave,
+  noodstop en de safety-timeout staan in één `ControlState`-snapshot achter een
+  **portMUX** (`state.*`). Core 1 publiceert/leest alleen via
+  `control_*`-accessors; geen enkele **64-bit `double`** gaat los tussen de
+  cores. De overige gedeelde scalars zijn ≤32-bit (`float`/`bool`/`int`) en
+  daarmee op de ESP32 atomair. De pure overgangen staan in `control_logic.h`
+  en zijn native getest (`test_control_state`), inclusief een nep-lock die
+  afdwingt dat snapshot en read-modify-write binnen de kritieke sectie vallen.
+  De Core-0-werkkopieën staan in `pid_work.h`; `comms.cpp` includeert dat
+  bewust niet, zodat een losse `double` lezen op Core 1 een compilefout is.
 
 ## Teststrategie
 | Laag | Wat | Hoe |

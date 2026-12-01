@@ -7,6 +7,7 @@
 #include <Wire.h>
 #include <type_traits>
 #include "pinout.h"
+#include "pid_work.h"
 #include "state.h"
 
 // ==================== OBJECTEN ====================
@@ -67,54 +68,66 @@ uint32_t boot_id = 0;
 // hele struct binnen de kritieke sectie: een lezer ziet nooit een half
 // setpoint en een schrijver nooit een verloren update van de andere core.
 // De sectie is kort (een memcpy) en bevat geen Serial/logica.
-static portMUX_TYPE control_mux = portMUX_INITIALIZER_UNLOCKED;
-static ControlState control_state;
+//
+// De lock zelf zit in PortMuxLock; LockedState (control_logic.h) maakt de
+// combinatie "lock + kopie/mutatie" native testbaar met een nep-lock.
+class PortMuxLock {
+ public:
+  void lock() { portENTER_CRITICAL(&mux_); }
+  void unlock() { portEXIT_CRITICAL(&mux_); }
 
-// De snapshot hieronder is een gewone struct-kopie; dat mag alleen als het type
-// triviaal kopieerbaar blijft (geen pointers/virtuals). -Wall vangt dit niet,
-// dus borgen we het expliciet (acceptatiecriterium #33).
+ private:
+  portMUX_TYPE mux_ = portMUX_INITIALIZER_UNLOCKED;
+};
+
+// De snapshot is een gewone struct-kopie; dat mag alleen als het type triviaal
+// kopieerbaar blijft (geen pointers/virtuals). -Wall vangt dit niet, dus borgen
+// we het expliciet (acceptatiecriterium #33).
 static_assert(std::is_trivially_copyable<ControlState>::value,
               "ControlState moet trivially copyable zijn: de portMUX-snapshot "
               "is een struct-kopie");
 
-ControlState control_snapshot() {
-  portENTER_CRITICAL(&control_mux);
-  ControlState copy = control_state;
-  portEXIT_CRITICAL(&control_mux);
-  return copy;
-}
+static LockedState<ControlState, PortMuxLock> control_store;
+
+ControlState control_snapshot() { return control_store.snapshot(); }
 
 void control_apply_command_fields(int throttle, int steer, int mode,
                                   uint32_t timestamp) {
-  portENTER_CRITICAL(&control_mux);
-  control_state = control_state_apply_command_fields(control_state, throttle,
-                                                     steer, mode, timestamp);
-  portEXIT_CRITICAL(&control_mux);
+  control_store.update([&](const ControlState& s) {
+    return control_state_apply_command_fields(s, throttle, steer, mode,
+                                              timestamp);
+  });
 }
 
 void control_touch_last_cmd(uint32_t now_ms) {
-  portENTER_CRITICAL(&control_mux);
-  control_state = control_state_touch_last_cmd(control_state, now_ms);
-  portEXIT_CRITICAL(&control_mux);
+  control_store.update([&](const ControlState& s) {
+    return control_state_touch_last_cmd(s, now_ms);
+  });
 }
 
 void control_apply_setpoint(double left, double right) {
-  portENTER_CRITICAL(&control_mux);
-  control_state = control_state_apply_setpoint(control_state, left, right,
-                                               MAX_SPEED_MM_S);
-  portEXIT_CRITICAL(&control_mux);
+  control_store.update([&](const ControlState& s) {
+    return control_state_apply_setpoint(s, left, right, MAX_SPEED_MM_S);
+  });
+}
+
+void control_set_pid_output(double left, double right) {
+  control_store.update([&](const ControlState& s) {
+    return control_state_set_pid_output(s, left, right);
+  });
 }
 
 void control_set_emergency_stop(bool on) {
-  portENTER_CRITICAL(&control_mux);
-  control_state = control_state_set_estop(control_state, on);
-  portEXIT_CRITICAL(&control_mux);
+  control_store.update(
+      [&](const ControlState& s) { return control_state_set_estop(s, on); });
 }
 
 void control_set_mode(int mode) {
-  portENTER_CRITICAL(&control_mux);
-  control_state.mode = mode;
-  portEXIT_CRITICAL(&control_mux);
+  control_store.update([&](const ControlState& s) {
+    ControlState next = s;
+    next.mode = mode;
+    return next;
+  });
 }
 
 // ==================== VEILIGHEID ====================

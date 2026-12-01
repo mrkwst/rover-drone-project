@@ -158,10 +158,11 @@ inline float ramp_setpoint(float elapsed_s, float rate_mm_s_per_s, float target_
 }
 
 // ==================== CROSS-CORE COMMANDO-STATE (issue #33) =================
-// Alles wat Core 1 (netwerk/WS) aan Core 0 (regellus) doorgeeft en wat beide
-// kanten lezen, in ÉÉN samenhangende snapshot:
+// Alles wat de cores aan elkaar doorgeven en wat beide kanten lezen, in ÉÉN
+// samenhangende snapshot:
 //   - het rijcommando (T/S/M + tijdstempel),
 //   - de PID-setpoints (mm/s),
+//   - de PID-uitgave (voor de telemetrie),
 //   - de noodstop en de safety-timeout (last_cmd_ms).
 //
 // Waarom: Core 1 schreef deze velden los en Core 0 las ze los. Een 8-byte
@@ -179,6 +180,10 @@ struct ControlState {
   uint32_t timestamp = 0;    // client-tijdstempel (of millis() bij ontvangst)
   double setpoint_L = 0.0;   // mm/s (64-bit: NOOIT los lezen/schrijven)
   double setpoint_R = 0.0;   // mm/s
+  // PID-uitgave (exclusief batterij-feed-forward), gepubliceerd door Core 0
+  // voor de telemetrie op Core 1. Ook 64-bit en daarom in dezelfde snapshot.
+  double pid_output_L = 0.0;
+  double pid_output_R = 0.0;
   bool emergency_stop = false;
   uint32_t last_cmd_ms = 0;  // laatste ECHTE rijcommando (safety-timeout, #20)
 };
@@ -247,6 +252,45 @@ inline ControlState control_state_set_estop(ControlState s, bool on) {
   s.emergency_stop = on;
   return s;
 }
+
+// Publiceer de PID-uitgave. Core 0 doet dit na Compute()/apply_pid_output();
+// de telemetrie op Core 1 leest hem uit dezelfde snapshot. Beide doubles gaan
+// dus nooit los over de core-grens.
+inline ControlState control_state_set_pid_output(ControlState s, double left,
+                                                 double right) {
+  s.pid_output_L = left;
+  s.pid_output_R = right;
+  return s;
+}
+
+// ==================== GETESTE KRITIEKE SECTIE (issue #33) ==================
+// Kleine state-store die de lock en de kopie/read-modify-write aan elkaar
+// vastmaakt. state.cpp instantieert hem met een portMUX-lock; de native tests
+// gebruiken een nep-lock die bijhoudt of de kopie en de mutatie écht BINNEN de
+// sectie gebeuren. Zo is "snapshot buiten de sectie" een testfout i.p.v. een
+// review-opmerking. De store is niet reentrant: elke operatie opent precies één
+// keer de lock, dus er is geen enter->enter-pad.
+template <typename State, typename Lock>
+class LockedState {
+ public:
+  State snapshot() {
+    lock_.lock();
+    State copy = state_;
+    lock_.unlock();
+    return copy;
+  }
+
+  template <typename Fn>
+  void update(Fn fn) {
+    lock_.lock();
+    state_ = fn(state_);
+    lock_.unlock();
+  }
+
+ private:
+  State state_{};
+  Lock lock_{};
+};
 
 
 // ============================================================================
