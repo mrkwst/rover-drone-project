@@ -166,14 +166,27 @@ def test_tlm_and_since_combined_handles_rate_and_replay():
 
 
 def test_hello_uses_the_cursor_captured_at_connect():
-    """#52 punt 3: hello.seq is dezelfde snapshot als de replay-cursor."""
+    """#52 punt 3: hello.seq is dezelfde snapshot als de replay-cursor.
+
+    Via `RoverSim.connect()` (dezelfde pure snapshot als de handler gebruikt),
+    niet door handmatig een seq in `hello()` te stoppen.
+    """
+    class FakeWsStub2:
+        async def send(self, payload):
+            return None
+
     sim = RoverSim()
     for _ in range(3):
         sim._emit_frame()
-    assert sim.hello()["seq"] == 3
+    state = sim.connect(FakeWsStub2())
+    assert state.cursor == 3
     # Een frame dat na de connect-snapshot in de ring komt, mag hello.seq niet
     # veranderen: de client zou dat frame anders nooit meer opvragen.
-    assert sim.hello(2)["seq"] == 2
+    sim._emit_frame()
+    assert sim.seq == 4
+    assert sim.hello(state.cursor)["seq"] == 3
+    # De cursor van de client blijft ook op de connect-snapshot staan.
+    assert state.cursor == 3
 
 
 # ---------------------------------------------------- #52 punt 4: epoch
@@ -260,6 +273,136 @@ def test_ws_test_epoch_reset_on_decreasing_up():
         session["last_seq"] = 151
         await ws_test.request_replay(ws, session, {"hello": 1, "seq": 160, "up": 3})
         assert ws.sent[-1] == {"since": 151}
+
+    asyncio.run(scenario())
+
+
+def test_telemetry_up_refreshes_stale_last_up_and_keeps_csv_monotone(tmp_path):
+    """Realistische stale hello.up (20 min) vs. actuele up (2 uur, #52 punt 4).
+
+    Zonder `up` uit telemetrieframes blijft `last_up` op 1200 staan. Een reboot
+    met hello.up=1500 en een nieuwe seq=150 (beide hoger dan de oude waarden)
+    zou dan GEEN epoch lijken, waarna de nieuwe frames met t=0 de CSV-tijdas
+    achteruit laten lopen. Met de fix is last_up=7200 en wél een epoch.
+    """
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    class MsgWs:
+        def __init__(self, messages):
+            self.messages = list(messages)
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            if not self.messages:
+                raise StopAsyncIteration
+            return self.messages.pop(0)
+
+    csv_path = tmp_path / "stale_up.csv"
+    store = dashboard.Store(maxlen=20)
+    writer = dashboard.CsvWriter(str(csv_path))
+    # De laatste hello was 20 min geleden; de sessie loopt inmiddels al 2 uur.
+    session = {"last_seq": 100, "last_up": 1200, "boot_id": None,
+               "store": store, "writer": writer}
+    frames = [
+        json.dumps({"v": 1, "seq": 101, "t": 3_600_000, "up": 3600, "spd": {}}),
+        json.dumps({"v": 1, "seq": 102, "t": 7_200_000, "up": 7200, "spd": {}}),
+    ]
+
+    async def scenario():
+        await dashboard.recv_loop(MsgWs(frames), store, writer, session)
+        assert session["last_up"] == 7200       # uit het laatste frame
+        assert store.count == 2
+        assert writer.rows == 2
+
+        # Reboot: nieuwe seq is al boven de oude last_seq (150 > 102) en de
+        # nieuwe up (1500) ligt boven de OUDE hello.up (1200), maar onder de
+        # werkelijk geziene up (7200). Alleen de bijgewerkte last_up vangt dit.
+        ws = FakeWs()
+        await dashboard.request_replay(
+            ws, session, {"hello": 1, "seq": 150, "up": 1500})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        assert session["last_up"] == 1500        # nieuwe epoch -> reset
+        assert store.last_seq == writer.last_seq == 150
+
+        # Eerste frame van de nieuwe epoch heeft t=0; de CSV-offset maakt de
+        # tijdas toch monotoon.
+        msg = json.dumps({"v": 1, "seq": 151, "t": 0, "up": 1, "spd": {}})
+        assert store.add(msg) is True
+        assert writer.row(msg) is True
+
+    asyncio.run(scenario())
+    writer.close()
+    with open(csv_path, newline="") as f:
+        rows = list(csv.DictReader(f))
+    ts = [float(r["t"]) for r in rows]
+    assert ts == sorted(ts) and len(ts) == 3
+    assert [int(r["seq"]) for r in rows] == [101, 102, 151]
+
+
+def test_boot_id_is_primary_epoch_signal(tmp_path):
+    """#52 punt 4: andere boot-id = nieuwe epoch, ook bij stijgende seq/up."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    store = dashboard.Store(maxlen=10)
+    writer = dashboard.CsvWriter(str(tmp_path / "boot.csv"))
+    session = {"last_seq": 100, "last_up": 5000, "boot_id": 0xAAAA,
+               "store": store, "writer": writer}
+
+    async def scenario():
+        ws = FakeWs()
+        # Zowel seq als up stijgen, maar de boot-id verandert -> reboot.
+        await dashboard.request_replay(
+            ws, session, {"hello": 1, "seq": 150, "up": 6000, "boot": 0xBBBB})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        assert session["boot_id"] == 0xBBBB
+        assert store.last_seq == writer.last_seq == 150
+
+        # Zelfde boot-id: gewone reconnect, geen reset.
+        await dashboard.request_replay(
+            ws, session, {"hello": 1, "seq": 160, "up": 6100, "boot": 0xBBBB})
+        assert ws.sent[-1] == {"since": 150}
+        assert session["last_seq"] == 150
+        assert store.last_seq == writer.last_seq == 150
+
+    asyncio.run(scenario())
+    writer.close()
+
+
+def test_ws_test_uses_telemetry_up_and_boot_id():
+    """ws_test: last_up uit frames + boot-id als primaire reboot-detectie."""
+    class FakeWs:
+        def __init__(self):
+            self.sent = []
+
+        async def send(self, payload):
+            self.sent.append(json.loads(payload))
+
+    session = {"last_seq": 100, "last_up": 1200, "boot_id": 0xAAAA}
+    assert ws_test.note_received_frame(
+        session, {"seq": 101, "t": 7_200_000, "up": 7200}) is True
+    assert session["last_up"] == 7200
+
+    async def scenario():
+        ws = FakeWs()
+        await ws_test.request_replay(
+            ws, session, {"hello": 1, "seq": 150, "up": 8000, "boot": 0xBBBB})
+        assert ws.sent == [{"since": 150}]
+        assert session["last_seq"] == 150
+        assert session["boot_id"] == 0xBBBB
 
     asyncio.run(scenario())
 

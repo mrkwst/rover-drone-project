@@ -31,8 +31,10 @@ import argparse
 import asyncio
 import json
 import math
+import random
 import time
 from collections import deque
+from typing import Optional
 
 # ==================== CONSTANTEN (uit pinout.h / control_logic.h) ====================
 TICKS_PER_WHEEL_REV = 12 * 2 * 120          # ENCODER_PPR * EDGES * GEAR_RATIO
@@ -215,6 +217,8 @@ class RoverSim:
         self.clients = 0
         self._clock = clock or time.monotonic   # injecteerbare klok voor e2e
         self._t0 = self._clock()
+        # Willekeurige boot-id per gesimuleerde firmwarestart (#52 punt 4).
+        self.boot_id = random.getrandbits(32)
         self.reset()
 
     def reset(self):
@@ -503,17 +507,32 @@ class RoverSim:
         return out
 
     # ---------- berichten ----------
-    def hello(self, seq: int = None) -> dict:
+    def connect(self, websocket) -> ReplayClient:
+        """Leg de connect-snapshot ÉÉN keer vast en maak de clientstate (#52 punt 3).
+
+        De handler gebruikt dezelfde `state.cursor` in `hello()`. Een frame dat
+        tussen connect en hello wordt gepusht, verhoogt hello.seq dus niet; de
+        client kan dat frame later gewoon met `since` opvragen.
+        """
+        cursor = self.seq
+        state = ReplayClient(websocket, cursor)
+        self.websockets.add(websocket)
+        self.client_states[websocket] = state
+        self.clients = len(self.websockets)
+        return state
+
+    def hello(self, seq: Optional[int] = None) -> dict:
         """Begroeting; seq is de cursor-snapshot van DEZE connect (#52 punt 3).
 
         Zonder expliciete seq valt hij terug op de huidige stand (handig in
         tests/CLI). De handler geeft altijd de snapshot mee die ook de
         ReplayClient-cursor werd, zodat een frame tussen connect en hello niet
-        stil uit de replay valt.
+        stil uit de replay valt. `boot` is de primaire reboot-detectie (#52
+        punt 4); up/seq blijven de fallback.
         """
         return {"hello": 1, "estop": self.estop, "sim": self.sim,
                 "up": self._now_ms() // 1000, "fw": SIM_FW_VERSION,
-                "id": SIM_NODE_ID,
+                "id": SIM_NODE_ID, "boot": self.boot_id,
                 "seq": self.seq if seq is None else seq}
 
     def telemetry(self) -> dict:
@@ -571,13 +590,9 @@ def make_handler(sim: RoverSim):
         # replay en dus geen 2 s historie voor een verse client.
         # Leg de cursor één keer vast en gebruik diezelfde snapshot in hello
         # (#52 punt 3), net als de firmware.
-        cursor = sim.seq
-        state = ReplayClient(websocket, cursor)
-        sim.websockets.add(websocket)
-        sim.client_states[websocket] = state
-        sim.clients = len(sim.websockets)
+        state = sim.connect(websocket)
         try:
-            await websocket.send(json.dumps(sim.hello(cursor)))
+            await websocket.send(json.dumps(sim.hello(state.cursor)))
             async for message in websocket:
                 try:
                     sim.handle_command(json.loads(message), client=state)

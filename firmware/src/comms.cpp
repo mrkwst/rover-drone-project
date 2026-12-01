@@ -11,6 +11,7 @@
 #include <mutex>
 #include <memory>
 #include <vector>
+#include <cmath>
 
 // ==================== TELEMETRIE-RATE + RINGBUFFER (issue #30) ====================
 // Telemetrie-schema-versie `"v":1`, instelbare rate `{"tlm":N}` (Hz, default
@@ -131,6 +132,7 @@ void ws_on_event(AsyncWebSocket *server, AsyncWebSocketClient *client,
         hello["fw"]    = FW_VERSION;
         hello["id"]    = NODE_ID;
         hello["seq"]   = hello_seq;   // zelfde snapshot als de replay-cursor (#52)
+        hello["boot"]  = boot_id;     // primaire reboot-detectie (#52 punt 4)
         String out;
         serializeJson(hello, out);
         client->text(out);
@@ -321,11 +323,15 @@ void pump_telemetry_replay() {
           if (!client || !ws.availableForWrite(state.id)) {
             return false;                // volle WS-queue/weg: later verder
           }
+          // JSON pas hier opbouwen (issue #54): de ring bewaart binair.
+          char out[TLM_FRAME_JSON_BYTES];
+          size_t out_len = serialize_telemetry_frame(*frame, out, sizeof(out));
+          if (out_len == 0) return false;   // past niet -> geen valse send
           // client->text(...) == true is de ENIGE enqueue-success voor deze
           // client. Geen textAll/PARTIALLY_ENQUEUED/DISCARDED: die
           // aggregaatstatussen kunnen nooit een individuele cursor veilig
           // ophogen.
-          return client->text(frame->json, frame->json_len);
+          return client->text(out, out_len);
         });
 
     state.cursor = step.cursor;
@@ -350,65 +356,76 @@ void pump_telemetry_replay() {
 }
 
 // ==================== TELEMETRY ====================
+// Begrens float/int-sensordata tot het compacte ringformaat (issue #54).
+static int16_t sat_i16(long long v) {
+  if (v > 32767) return 32767;
+  if (v < -32768) return -32768;
+  return (int16_t)v;
+}
+
+static int16_t sat_i16_round(double v) {
+  return sat_i16((long long)llround(v));
+}
+
+static int32_t sat_i32(long long v) {
+  if (v > 2147483647LL) return 2147483647LL;
+  if (v < -2147483648LL) return (-2147483647LL - 1);
+  return (int32_t)v;
+}
+
 void send_telemetry() {
-  // Frames worden ook zonder verbonden client gegenereerd en in de vaste
-  // ringbuffer bewaard; alleen VERSTUREN slaan we over als er niemand luistert.
-  JsonDocument doc;
-  doc["v"] = TELEMETRY_SCHEMA_VERSION;  // telemetrie-schema-versie ("v":1, #30)
+  // Frames worden ook zonder verbonden client gegenereerd en binair in de
+  // vaste ringbuffer bewaard; alleen VERSTUREN slaan we over als niemand
+  // luistert. JSON wordt pas op het send-moment opgebouwd (issue #54).
+  TelemetrySample sample{};
+  sample.dist_front = sat_i16(sensors.dist_front);
+  sample.dist_rear = sat_i16(sensors.dist_rear);
+  sample.bat_d10 = sat_i16_round(sensors.bat_voltage * 10.0);
+  sample.roll_d10 = sat_i16_round(sensors.roll * 10.0);
+  sample.pitch_d10 = sat_i16_round(sensors.pitch * 10.0);
+  sample.yaw_d10 = sat_i16_round(sensors.yaw * 10.0);
+  sample.enc_L = sat_i32(enc_count_L);
+  sample.enc_R = sat_i32(enc_count_R);
+  sample.speed_L = sat_i16_round(speed_L);
+  sample.speed_R = sat_i16_round(speed_R);
+  // Voor het tunen (#15): setpoint en werkelijke PWM naast de snelheid.
+  sample.setpoint_L = sat_i16_round(pid_setpoint_L);
+  sample.setpoint_R = sat_i16_round(pid_setpoint_R);
+  // pwmL/R = werkelijk toegepaste PWM.
+  // outL/R = wat de PID WIL doen - het nuttige signaal tijdens het tunen.
+  sample.pwm_L = sat_i16(motor.pwm_L);
+  sample.pwm_R = sat_i16(motor.pwm_R);
+  sample.out_L = sat_i16_round(pid_output_L);
+  sample.out_R = sat_i16_round(pid_output_R);
+  sample.line_x100 = sat_i16_round(sensors.line_pos * 100.0);
+  sample.mode = (uint8_t)(cmd.mode < 0 ? 0 : (cmd.mode > 255 ? 255 : cmd.mode));
+  sample.estop = emergency_stop;
+  sample.sim = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
+  // issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning.
+  sample.sim_v_bat_x100 = sat_i16_round(sim_v_bat * 100.0);
+  sample.obst_front = obst_front;      // issue #17: obstakel voor/achter
+  sample.obst_rear = obst_rear;
+  sample.obst_enabled = obst_stop_enabled;
+
+  TelemetryFrame frame = make_telemetry_frame(
+      sample, millis(), (uint16_t)ws.count());   // aantal clients (#20)
+
+  uint32_t seq;
   {
     std::lock_guard<std::mutex> lock(tlm_mtx);
-    doc["seq"] = tlm_buffer.next_seq(); // monotone uint32 in ELK frame (#30)
+    seq = tlm_buffer.push(frame);   // kent de monotone seq toe (#30)
   }
-  doc["t"] = millis();
-  doc["up"] = millis() / 1000;      // uptime in s (#20)
-  doc["cl"] = ws.count();           // aantal verbonden clients (#20)
-  doc["fw"] = FW_VERSION;           // firmwareversie (issue #36)
-  doc["id"] = NODE_ID;              // node-id (zwerm-voorbereiding)
-  doc["dF"] = sensors.dist_front;
-  doc["dR"] = sensors.dist_rear;
-  doc["bat"] = round(sensors.bat_voltage * 10) / 10.0;
-  doc["imu"]["r"] = round(sensors.roll * 10) / 10.0;
-  doc["imu"]["p"] = round(sensors.pitch * 10) / 10.0;
-  doc["imu"]["y"] = round(sensors.yaw * 10) / 10.0;
-  doc["enc"]["L"] = enc_count_L;
-  doc["enc"]["R"] = enc_count_R;
-  doc["spd"]["L"] = round(speed_L);
-  doc["spd"]["R"] = round(speed_R);
-  // Voor het tunen (#15): setpoint en werkelijke PWM naast de gemeten snelheid
-  doc["spd"]["setL"] = round(pid_setpoint_L);
-  doc["spd"]["setR"] = round(pid_setpoint_R);
-  // pwmL/R = werkelijk toegepaste PWM (op de bank 0 door de accu-noodstop).
-  // outL/R = wat de PID WIL doen - dat is het nuttige signaal tijdens het tunen.
-  doc["spd"]["pwmL"] = motor.pwm_L;
-  doc["spd"]["pwmR"] = motor.pwm_R;
-  doc["spd"]["outL"] = round(pid_output_L);
-  doc["spd"]["outR"] = round(pid_output_R);
-  doc["line"] = round(sensors.line_pos * 100) / 100.0;
-  doc["mode"] = cmd.mode;
-  doc["estop"] = emergency_stop;
-  doc["sim"] = sim_enabled;      // issue #23: nooit vergeten dat dit nep is
-  // issue #34: in simulatiemodus echo-en van de gesimuleerde accuspanning,
-  // zodat het effect op feed-forward + motormodel afleesbaar is.
-  if (sim_enabled) {
-    doc["sim_v_bat"] = round(sim_v_bat * 100.0) / 100.0;
-  }
-  doc["obst"]["F"] = obst_front; // issue #17: obstakel voor/achter
-  doc["obst"]["R"] = obst_rear;
-  doc["obst"]["on"] = obst_stop_enabled;
+  if (seq == 0) return;
 
-  // Geen Arduino String en geen std::string per frame: vaste stackbuffer +
-  // vaste ringopslag. measureJson voorkomt een afgekapte telemetrie-payload.
+  // JSON op send-moment; de ring bewaart alleen het binaire frame.
   char out[TLM_FRAME_JSON_BYTES];
-  if (measureJson(doc) >= sizeof(out)) {
+  size_t out_len = serialize_telemetry_frame(frame, out, sizeof(out));
+  if (out_len == 0) {
     Serial.println("TELEMETRIE: JSON past niet in vaste framebuffer");
     return;
   }
-  size_t out_len = serializeJson(doc, out, sizeof(out));
 
   std::lock_guard<std::mutex> lock(tlm_mtx);
-  uint32_t seq = tlm_buffer.push(millis(), out, out_len);
-  if (seq == 0) return;
-
   // Eén AsyncWebSocket-buffer per LIVE frame, gedeeld door alle clients die
   // live mogen ontvangen (geen JSON/shared_ptr-kopie per client). Replay is
   // per definitie voor één client en gechunkd; daar kopieert de WS-library één

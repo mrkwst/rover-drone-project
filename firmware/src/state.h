@@ -98,6 +98,9 @@ extern int line_max[4];
 // Communicatie-timing
 extern uint32_t last_telemetry_ms;
 extern uint32_t last_ws_heartbeat_ms;
+// Willekeurige boot-id (issue #52 punt 4): groundstation herkent een reboot
+// primair hieraan; hello.up/hello.seq blijven de fallback voor oude firmware.
+extern uint32_t boot_id;
 
 // Veiligheid
 extern bool emergency_stop;

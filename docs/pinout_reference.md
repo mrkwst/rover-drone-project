@@ -131,7 +131,8 @@ SOLDER VOLGORDE
 WEBSOCKET PROTOCOL
 ═════════════════════════════════════════════════════════════════════════
 Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
-  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,"seq":123}
+  {"hello":1,"estop":false,"sim":false,"up":42,"fw":"0.1.0","id":1,
+ "seq":123,"boot":3891869997}
   hello.seq = snapshot van de laatste seq, in dezelfde lock als de replay-cursor
   (issue #52 punt 3). Client start daarna met {"since":hello.seq}; bij reconnect
   gebruikt hij zijn laatst ONTVANGEN telemetrie-seq. Het groundstation stuurt
@@ -139,6 +140,9 @@ Bij verbinden stuurt de rover EERST ALLEEN een begroeting (geen auto-replay):
   geen seq en leest {"since":N} als T=0,S=0,M=0 (motoren uit). Nieuw dashboard
   + oude firmware doet dus niets onbedoelds; oud dashboard + nieuwe firmware
   blijft werken via de normale since-verwerking.
+  hello.boot = willekeurige uint32 per firmwarestart (esp_random(), issue #54);
+  het groundstation gebruikt dit als PRIMAIRE reboot-detectie. Oudere firmware
+  zonder `boot` valt terug op een lagere seq of dalende up.
 
 Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
 {"T":100,"S":0,"M":0}             {"v":1,"seq":124,"t":12345,"up":42,"cl":1,
@@ -186,15 +190,31 @@ TELEMETRIE (#30, #52):
     cursor alleen na geslaagde enqueue, live gepauzeerd tot replay klaar is.
     De pure kern `replay_step()` in control_logic.h is native getest op
     chunking, stop-bij-falen en geen duplicaten (issue #52 punt 5).
-  * epoch (issue #52 punt 4): een lagere hello.seq OF een dalende hello.up is
-    een reboot. Groundstation reset dan zijn replay/dedupe-cursors en laat de
-    CSV-tijdas via een offset doorlopen; nieuwe frames worden niet verworpen en
-    `t` loopt niet achteruit.
-  * bufferkosten: 200 x 524 bytes (512 JSON + metadata) ~= 104,8 KiB, eenmalig
-    als vaste buffer gereserveerd; geen deque/string-allocatie per frame. Live
-    deelt een WS-buffer over clients. De firmware logt de vrije heap bij boot,
-    NA WiFi/WS-init (`server.begin()`) en na elke afgeronde replay. Meet die
-    waarde op echte hardware en noteer haar hier (issue #52 punt 6).
+  * epoch (issue #52 punt 4): een ANDERE hello.boot is een reboot (primair);
+    zonder boot-id vallen we terug op een lagere hello.seq of een dalende
+    hello.up. Het groundstation werkt `last_up` uit ELK telemetrieframe bij,
+    zodat die fallback na een lange sessie niet verouderd is. Bij een herkende
+    epoch reset het de replay/dedupe-cursors en laat de CSV-tijdas via een
+    offset doorlopen; nieuwe frames worden dan niet verworpen en de CSV-`t`
+    blijft monotoon.
+    NUANCE: die monotonie is gegarandeerd zolang de reboot herkend wordt. Bij
+    legacy-firmware zonder boot-id kan een reboot die zowel `up` als `seq`
+    laat stijgen ongemerkt blijven; ook een millis()-wrap (~49 dagen) of een
+    reconnect waarbij de nieuwe epoch niet als zodanig te onderscheiden is,
+    valt buiten de garantie. Zonder herkenning is de tijdas dus best effort.
+  * bufferkosten (issue #54): de ring bewaart BINAIRE frames, geen JSON.
+    Gemeten op de ESP32: sizeof(TelemetryFrame) = 60 B, dus 200 x 60 B =
+    12.000 B = 12,0 kB (11,7 KiB), als vaste array in .bss. Dat is 12.020 B
+    inclusief ringmetadata (`sizeof(TelemetryRingBuffer)`). De oude JSON-ring
+    was 200 x 524 B = 104.800 B = 104,8 kB (102,3 KiB) en paste niet in DRAM.
+    JSON wordt pas bij live-send/replay opgebouwd in een tijdelijke stackbuffer
+    van 512 B; live deelt één WS-buffer over clients.
+    Gemeten hardware-heap (ESP32 DevKitC, 2026-12-01, CH340):
+      - vóór WiFi/WS: 267.656 B vrij (261,4 KiB / 267,7 kB)
+      - ná `server.begin()`: 190.232 B vrij (185,8 KiB / 190,2 kB)
+    De firmware logt daarnaast na elke afgeronde replay de vrije heap; die
+    regel verschijnt bij de eerste echte WS-client (in deze meetomgeving was
+    geen WiFi-adapter beschikbaar om zelf een client te verbinden).
   * concurrency (issue #52 punt 7): `ws.client()`/`availableForWrite()` lopen
     op Core 1 over de clientlijst, terwijl de AsyncTCP-taak op Core 0
     `_newClient` kan muteren; de library lockt dat niet. Dit is pre-existing.

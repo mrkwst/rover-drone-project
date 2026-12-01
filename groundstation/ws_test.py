@@ -93,14 +93,33 @@ def hello_seq(hello) -> Optional[int]:
     return None
 
 
+def hello_boot(hello) -> Optional[int]:
+    """Willekeurige boot-id uit een ECHTE hello (#52 punt 4), anders None."""
+    if not isinstance(hello, dict) or not hello.get("hello"):
+        return None
+    boot = hello.get("boot")
+    if isinstance(boot, int) and not isinstance(boot, bool) and 0 <= boot <= 0xFFFFFFFF:
+        return boot
+    return None
+
+
 def note_received_frame(session: Optional[dict], data) -> bool:
-    """Accepteer echte, nog niet ontvangen telemetrie en onthoud haar seq.
+    """Accepteer echte, nog niet ontvangen telemetrie en onthoud seq + up.
 
     Hello, niet-telemetrie en replay-duplicaten geven False. Legacy-frames
     zonder seq blijven bruikbaar, maar kunnen uiteraard niet worden gededupliceerd.
+    `last_up` wordt uit ELK frame bijgewerkt (#52 punt 4), zodat de
+    reboot-fallback na een lange sessie niet verouderd is. Replay-frames mogen
+    de teller niet verlagen; bij een nieuwe epoch zet request_replay() hem terug.
     """
     if not isinstance(data, dict) or data.get("hello") or "t" not in data:
         return False
+    if session is not None:
+        up = data.get("up")
+        if isinstance(up, int) and not isinstance(up, bool) and up >= 0:
+            previous = session.get("last_up")
+            if previous is None or up >= previous:
+                session["last_up"] = up
     seq = data.get("seq")
     if not (isinstance(seq, int) and not isinstance(seq, bool)
             and 0 <= seq <= 0xFFFFFFFF):
@@ -118,8 +137,11 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
 
     Alleen een echte hello met uint32-seq is een replay-anker. Legacy-firmware
     zonder seq krijgt GEEN since (dat zou T=0/S=0/M=0 zijn, #52 punt 1). Een
-    lagere hello.seq of een DALENDE hello.up is een nieuwe rover-epoch (#52
-    punt 4): reset dan de dedupe-cursor naar de nieuwe hello.seq.
+    reboot wordt **primair** herkend aan een andere `hello.boot`; zonder
+    boot-id vallen we terug op een lagere hello.seq of een DALENDE hello.up
+    (#52 punt 4). `last_up` wordt tijdens de sessie uit elk telemetrieframe
+    bijgewerkt (note_received_frame), zodat die fallback niet veroudert. Reset
+    bij een epoch de dedupe-cursor naar de nieuwe hello.seq.
 
     Geeft True terug als er een since-commando is verstuurd.
     """
@@ -127,14 +149,21 @@ async def request_replay(ws, session: dict, hello: dict) -> bool:
     if seq is None:
         return False
 
+    boot = hello_boot(hello)
     up = hello.get("up") if isinstance(hello, dict) else None
     if not (isinstance(up, int) and not isinstance(up, bool) and up >= 0):
         up = None
     last_up = session.get("last_up")
     last_seq = session.get("last_seq")
+    last_boot = session.get("boot_id")
 
-    new_epoch = ((last_seq is not None and seq < last_seq) or
-                 (last_up is not None and up is not None and up < last_up))
+    if boot is not None and last_boot is not None:
+        new_epoch = boot != last_boot
+    else:
+        new_epoch = ((last_seq is not None and seq < last_seq) or
+                     (last_up is not None and up is not None and up < last_up))
+    if boot is not None:
+        session["boot_id"] = boot
     if up is not None:
         session["last_up"] = up
     if last_seq is None or new_epoch:
@@ -466,7 +495,8 @@ async def main():
     
     ws_url = f"ws://{args.ip}:{args.port}{WS_PATH}"
     attempt = 0
-    session = {"last_seq": None}       # bewaar laatst ontvangen seq over reconnects
+    # Bewaar seq/up/boot-id over reconnects (reboot-detectie, #52 punt 4).
+    session = {"last_seq": None, "last_up": None, "boot_id": None}
 
     while True:
         attempt += 1
@@ -483,7 +513,8 @@ async def main():
                     try:
                         first = await asyncio.wait_for(ws.recv(), timeout=5.0)
                         d = parse_telemetry(first)
-                        if isinstance(d, dict) and d.get("hello"):
+                        first_is_hello = isinstance(d, dict) and bool(d.get("hello"))
+                        if first_is_hello:
                             print(f"👋 rover: noodstop={d.get('estop')}  sim={d.get('sim')}  "
                                   f"uptime={d.get('up')}s")
                             if d.get("estop"):
@@ -498,8 +529,12 @@ async def main():
                         sent = await request_replay(
                             ws, session, d if isinstance(d, dict) else {})
                         if not sent:
-                            print("ℹ️ hello zonder seq (legacy firmware) - "
-                                  "geen replay/since verstuurd")
+                            if first_is_hello:
+                                why = "hello zonder seq (legacy firmware)"
+                            else:
+                                why = ("geen hello met seq (legacy firmware of "
+                                       "telemetrie als eerste bericht)")
+                            print(f"ℹ️ {why} - geen replay/since verstuurd")
                     except asyncio.TimeoutError:
                         print("⚠️ geen eerste bericht ontvangen")
 

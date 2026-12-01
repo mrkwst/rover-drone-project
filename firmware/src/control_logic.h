@@ -16,6 +16,7 @@
 #define CONTROL_LOGIC_H
 
 #include "pinout.h"   // MOTOR_MAX_DUTY, MAX_SPEED_MM_S, MAX_TURN_MM_S, TICKS_PER_MM
+#include "version.h"  // FW_VERSION (telemetrie-JSON wordt pas bij verzenden opgebouwd)
 
 #include <cstdint>
 #include <cstddef>
@@ -222,18 +223,22 @@ inline TelemetryControl telemetry_control_message(JsonVariantConst root,
   return out;
 }
 
-// ==================== RINGBUFFER-OMVANG ====================
-// Laatste ~2 s telemetrie bewaren (TLM_BUFFER_WINDOW_MS) + harde capacity.
-// Fixed-size opslag voorkomt deque/std::string-allocaties per telemetrie-frame.
-// 200 × (512 JSON-bytes + metadata) ≈ 103 KiB, EÉNMALIG gereserveerd bij de
-// constructie (niet als BSS: dat past niet in het ESP32 DRAM-linksegment).
-// Daarna groeit de ring nooit meer; de WS-wachtrij heeft eigen buffers.
+// ==================== RINGBUFFER-OMVANG (issue #54) ====================
+// De oude ring bewaarde per frame de volledige JSON-string (200 x 524 B =
+// 104.800 B = 102,3 KiB) en alloceerde die bij static init. Dat past niet in
+// het ESP32-DRAM (dram0_0_seg 124.580 B; ~75 kB vrij bij boot) -> bad_alloc.
+//
+// Nu bewaart de ring alleen de compacte binaire waarden; JSON wordt pas op het
+// send-moment opgebouwd. De opslag is een vaste array in .bss (geen heap, geen
+// allocatie bij static init). De harde bovengrens staat in de static_asserts
+// onderaan: <= 120 B/frame en <= 24 KiB voor de hele ring.
 #define TLM_BUFFER_FRAMES   200     // ~2 s @100Hz; tijdvenster knipt bij 50Hz
 #define TLM_BUFFER_WINDOW_MS 2000   // ~2 s telemetrie bewaren voor replay
-// Bewust 512 en niet 384 (#52 punt 6): een worst-case frame met ALLE velden
-// (incl. sim_v_bat, uint32-max en negatieve encoders) is ~400 bytes; 384 zou
-// kunnen afkappen. De ring kost daarmee 200 x 524 = 104,8 KiB eenmalig.
+// Tijdelijke stackbuffer voor het JSON maken; NIET de ringopslag. Bewust 512
+// en niet 384: een worst-case frame met ALLE velden is ~400 B.
 #define TLM_FRAME_JSON_BYTES 512    // inclusief afsluitende NUL
+#define TLM_FRAME_BINARY_MAX_BYTES 120  // hard budget per binair ringframe
+#define TLM_RING_BUDGET_BYTES (24 * 1024)  // hard budget voor de hele ring
 #define TLM_REPLAY_CHUNK 8          // max. frames per client per pump-iteratie
 
 // Begrens een gevraagde rate; NaN/invalid -> default; buiten bereik -> klem.
@@ -251,13 +256,98 @@ inline uint32_t tlm_period_ms(float hz) {
   return period < 1 ? 1 : period;
 }
 
-// ==================== TELEMETRY RINGBUFFER ====================
-struct TelemetryFrame {
-  uint32_t seq = 0;                  // monotone volgnummer (1,2,3,...)
-  uint32_t t_ms = 0;                 // frame-tijd in ms (millis() op de rover)
-  size_t json_len = 0;
-  char json[TLM_FRAME_JSON_BYTES] = {0};
+// ==================== TELEMETRY RINGBUFFER (binair, #54) ====================
+// Alleen de waarden die in het JSON-frame terechtkomen. Geen strings, geen
+// pointers: dit is één compact, vast formaat dat veilig in .bss past.
+struct TelemetrySample {
+  int16_t dist_front;       // cm
+  int16_t dist_rear;        // cm
+  int16_t bat_d10;          // V x 10
+  int16_t roll_d10;         // graden x 10
+  int16_t pitch_d10;        // graden x 10
+  int16_t yaw_d10;          // graden x 10
+  int16_t speed_L;          // mm/s (afgerond)
+  int16_t speed_R;
+  int16_t setpoint_L;       // mm/s (afgerond)
+  int16_t setpoint_R;
+  int16_t pwm_L;            // werkelijk toegepaste PWM
+  int16_t pwm_R;
+  int16_t out_L;            // PID-uitgave exclusief feed-forward
+  int16_t out_R;
+  int16_t line_x100;        // lijnpositie x 100
+  int16_t sim_v_bat_x100;   // V x 100 (alleen relevant als sim)
+  uint8_t mode;             // 0=manual, 1=auto, 2=estop-clear
+  bool estop;
+  bool sim;
+  bool obst_front;
+  bool obst_rear;
+  bool obst_enabled;
+  int32_t enc_L;            // encoder-teller
+  int32_t enc_R;
 };
+
+struct TelemetryFrame {
+  TelemetrySample sample;
+  uint32_t seq;             // monotone volgnummer (1,2,3,...)
+  uint32_t t_ms;            // frame-tijd in ms (millis() op de rover)
+  uint16_t clients;         // ws.count() op het frame-moment
+};
+
+// Bouw een binair frame. `seq` wordt pas door TelemetryRingBuffer::push()
+// toegekend, zodat de ring de enige seq-bron blijft.
+inline TelemetryFrame make_telemetry_frame(const TelemetrySample& sample,
+                                           uint32_t t_ms, uint16_t clients) {
+  TelemetryFrame f;
+  f.sample = sample;
+  f.seq = 0;
+  f.t_ms = t_ms;
+  f.clients = clients;
+  return f;
+}
+
+// Bouw het JSON-frame op het SEND-moment (live of replay). De velden en hun
+// betekenis zijn identiek aan het oude protocol; alleen de opslag is binair.
+// Geeft 0 terug als de buffer te klein is (nooit een afgekapt frame).
+inline size_t serialize_telemetry_frame(const TelemetryFrame& f, char* out,
+                                        size_t cap) {
+  if (!out || cap == 0) return 0;
+  JsonDocument doc;
+  doc["v"] = TELEMETRY_SCHEMA_VERSION;
+  doc["seq"] = f.seq;
+  doc["t"] = f.t_ms;
+  doc["up"] = f.t_ms / 1000;             // uptime in s (#20)
+  doc["cl"] = f.clients;
+  doc["fw"] = FW_VERSION;
+  doc["id"] = NODE_ID;
+  doc["dF"] = f.sample.dist_front;
+  doc["dR"] = f.sample.dist_rear;
+  doc["bat"] = f.sample.bat_d10 / 10.0;
+  doc["imu"]["r"] = f.sample.roll_d10 / 10.0;
+  doc["imu"]["p"] = f.sample.pitch_d10 / 10.0;
+  doc["imu"]["y"] = f.sample.yaw_d10 / 10.0;
+  doc["enc"]["L"] = f.sample.enc_L;
+  doc["enc"]["R"] = f.sample.enc_R;
+  doc["spd"]["L"] = f.sample.speed_L;
+  doc["spd"]["R"] = f.sample.speed_R;
+  doc["spd"]["setL"] = f.sample.setpoint_L;
+  doc["spd"]["setR"] = f.sample.setpoint_R;
+  doc["spd"]["pwmL"] = f.sample.pwm_L;
+  doc["spd"]["pwmR"] = f.sample.pwm_R;
+  doc["spd"]["outL"] = f.sample.out_L;
+  doc["spd"]["outR"] = f.sample.out_R;
+  doc["line"] = f.sample.line_x100 / 100.0;
+  doc["mode"] = f.sample.mode;
+  doc["estop"] = f.sample.estop;
+  doc["sim"] = f.sample.sim;
+  // Alleen in simulatiemodus echo-en (firmware-pariteit #34).
+  if (f.sample.sim) doc["sim_v_bat"] = f.sample.sim_v_bat_x100 / 100.0;
+  doc["obst"]["F"] = f.sample.obst_front;
+  doc["obst"]["R"] = f.sample.obst_rear;
+  doc["obst"]["on"] = f.sample.obst_enabled;
+
+  if (measureJson(doc) >= cap) return 0;
+  return serializeJson(doc, out, cap);
+}
 
 class TelemetryRingBuffer {
  public:
@@ -265,30 +355,19 @@ class TelemetryRingBuffer {
                                uint32_t window_ms = TLM_BUFFER_WINDOW_MS)
       : capacity_(capacity == 0 ? 1 :
                   (capacity > TLM_BUFFER_FRAMES ? TLM_BUFFER_FRAMES : capacity)),
-        window_ms_(window_ms), frames_(TLM_BUFFER_FRAMES) {}
+        window_ms_(window_ms) {}
 
   uint32_t next_seq() const { return last_seq_ + 1; }
 
-  // Voeg een frame toe; kent een nieuwe `seq` toe en geeft die terug.
-  // Te lang JSON wordt veilig geweigerd (0) zonder een seq te verbruiken.
-  uint32_t push(uint32_t t_ms, const char* json, size_t json_len) {
-    if (!json || json_len == 0 || json_len >= TLM_FRAME_JSON_BYTES) return 0;
-
+  // Voeg een binair frame toe; kent de seq toe in `frame` en in de ring.
+  uint32_t push(TelemetryFrame& frame) {
     while (count_ >= capacity_) pop_front();  // harde capacity, oudste eerst
     size_t tail = (head_ + count_) % TLM_BUFFER_FRAMES;
-    TelemetryFrame& f = frames_[tail];
-    f.seq = ++last_seq_;
-    f.t_ms = t_ms;
-    f.json_len = json_len;
-    memcpy(f.json, json, json_len);
-    f.json[json_len] = '\0';
+    frame.seq = ++last_seq_;
+    frames_[tail] = frame;
     ++count_;
-    evict_time(t_ms);
-    return f.seq;
-  }
-
-  uint32_t push(uint32_t t_ms, const std::string& json) {
-    return push(t_ms, json.c_str(), json.size());
+    evict_time(frame.t_ms);
+    return frame.seq;
   }
 
   // Hooguit max_count frames met seq > since_seq, in volgorde. Er worden GEEN
@@ -330,9 +409,16 @@ class TelemetryRingBuffer {
   uint32_t last_seq_ = 0;
   size_t head_ = 0;
   size_t count_ = 0;
-  // Eén vaste allocatie bij constructie; verder geen allocaties door push().
-  std::vector<TelemetryFrame> frames_;
+  // Vaste opslag in .bss: geen heap/allcatie bij static init of per frame.
+  TelemetryFrame frames_[TLM_BUFFER_FRAMES];
 };
+
+// Harde compile-time budgetten (issue #54). Deze gelden op ELKE target, dus
+// ook op de ESP32; een native test herhaalt ze zodat een regressie opvalt.
+static_assert(sizeof(TelemetryFrame) <= TLM_FRAME_BINARY_MAX_BYTES,
+              "telemetrie-ringframe past niet in het binaire budget");
+static_assert(TLM_BUFFER_FRAMES * sizeof(TelemetryFrame) <= TLM_RING_BUDGET_BYTES,
+              "telemetrie-ring past niet in het DRAM-budget");
 
 // ==================== REPLAY-STEP (#52 punt 5) =============================
 // Pure, hardware-vrije kern van de firmware-replay-pump. De aanroeper levert
@@ -341,13 +427,14 @@ class TelemetryRingBuffer {
 // stopt de stap en hervat de volgende aanroep bij hetzelfde frame (geen dup).
 //
 // - maximaal `chunk_size` frames per aanroep (hard begrensd op TLM_REPLAY_CHUNK)
-// - `done` als de ring niets meer na de cursor heeft (of alles in deze chunk zat)
+// - `done` pas als de ring niets meer na de cursor heeft. Bij een exact volle
+//   chunk is `done` dus nog false: de volgende stap bevestigt het einde met een
+//   lege `since()` (geen duplicaten, alleen één extra pump-iteratie).
 // - `evicted` + missing_from/missing_to als de gevraagde seq al uit de ring is
 struct ReplayStep {
   uint32_t cursor = 0;       // laatste succesvol verzonden seq
   size_t sent = 0;           // aantal frames in DEZE stap verzonden
-  size_t chunk_frames = 0;   // aantal frames dat de ring teruggaf
-  bool done = false;         // ring leeg na cursor (of chunk was de laatste)
+  bool done = false;         // ring heeft niets meer na cursor (lege since)
   bool stopped = false;      // send gaf false; cursor staat op het mislukte frame
   bool evicted = false;      // gevraagde seq is al uit de ring verdwenen
   uint32_t missing_from = 0;
@@ -369,7 +456,6 @@ inline ReplayStep replay_step(const TelemetryRingBuffer& buffer, uint32_t cursor
 
   const TelemetryFrame* frames[TLM_REPLAY_CHUNK];
   size_t n = buffer.since(cursor, frames, chunk_size);
-  out.chunk_frames = n;
   if (n == 0) {
     out.done = true;
     out.cursor = buffer.last_seq();   // toekomstige since normaliseren
