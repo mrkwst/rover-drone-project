@@ -80,14 +80,15 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   modeltest in `test_control_state` dekt de pure beslissing en de interleaving
   **als model**; de koppeling in `main.cpp` is niet geautomatiseerd getest. Het
   wissen (`M:2`/`E`) blijft ongewijzigd: dat heft alleen de noodstop op en start
-  de motor niet automatisch. Bekend, apart te volgen gat (buiten #62): het
-  `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp` wist de e-stop en zet de motor
-  aan zonder `control_state_decide_drive()`.
+  de motor niet automatisch. Het `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp`
+  gebruikt dezelfde e-stop-guard via `control_state_decide_test_drive()` (#67):
+  een actieve noodstop blokkeert het testcommando, dat de e-stop nooit zelfstandig
+  wist en de motor niet start. Eerst bewust `M:2`/`E` sturen blijft de regel.
 
 ## Teststrategie
 | Laag | Wat | Hoe |
 |---|---|---|
-| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (136 tests) |
+| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (139 tests) |
 | Firmware | bouwt + lint | `pio run`, `pio check` (CI) |
 | Protocol-pariteit | rover vs. nep-rover | pytest-suite `groundstation/tests/` (58 tests: sim_rover 24, telemetry 28, dashboard 6) |
 | Integratie | dashboard/CSV tegen nep-rover | handmatig + `ws_test.py` |

@@ -252,6 +252,34 @@ inline DriveDecision control_state_decide_drive(const ControlState& s,
   return d;
 }
 
+// ==================== TEST-MODI VIA DEZELFDE E-STOP-GUARD (#67) =============
+// {"ramp":1}/{"step":N} schakelt naar PID en zet de motor aan, maar mag NOOIT
+// zelfstandig een noodstop wissen. Daarom dezelfde beslissing als een gewoon
+// rijcommando: een actieve e-stop blokkeert; wissen blijft een aparte, bewuste
+// M:2/E-stap. `blocked_by_estop` geeft de comms-laag een expliciete reden om
+// het testcommando te weigeren in plaats van het stil te negeren.
+struct TestDriveDecision {
+  bool allowed = false;
+  bool blocked_by_estop = false;
+};
+
+inline TestDriveDecision control_state_decide_test_drive(const ControlState& s) {
+  TestDriveDecision d;
+  if (s.emergency_stop) {
+    d.blocked_by_estop = true;
+    return d;
+  }
+  // Zelfde beslispunt als een gewoon rijcommando in PID-modus (de testmodus
+  // zet mode 1). clear_estop is hier bewust false: met mode 1 kan
+  // control_state_decide_drive() dus nooit clear_estop zetten - dit pad wist
+  // nooit iets. Alleen de PID-actie telt.
+  ControlState probe = s;
+  probe.mode = 1;
+  DriveDecision drive = control_state_decide_drive(probe, false);
+  d.allowed = (drive.action == DriveAction::Pid);
+  return d;
+}
+
 // Publiceer een setpoint (ramp, stap-test of obstacle-clamp). Beide kanten
 // worden op ±max_speed_mm_s begrensd; de rest van de state blijft ongemoeid.
 inline ControlState control_state_apply_setpoint(ControlState s, double left,
