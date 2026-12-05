@@ -11,8 +11,9 @@
 
 ## ✅ Waar staat het project
 
-**Legenda:** ✅ = geverifieerd op de hardware · 🟡 = code klaar, nog niet op de
-echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
+**Legenda:** ✅ = geverifieerd op de hardware · 🟡 = deels klaar (code of
+hardware), nog niet end-to-end geverifieerd op de rover · ⏳ = wacht op
+onderdelen of nog te bouwen
 
 **Hardware**
 

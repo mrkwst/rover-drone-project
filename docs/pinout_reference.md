@@ -55,7 +55,7 @@ US Rear Echo   → GPIO 15  ● ⚠
 TCRT5000 LINE SENSORS (4x)                  BATTERY MONITOR
 ═════════════════════════════════════════════════════════════════════════
 Line L2 (linksbuiten)  → GPIO 36  ● ADC1   Bat Voltage → GPIO 33  ● ADC1
-Line L1 (linksbinnen)  → GPIO 39  ● ADC1   Divider: 100k+100k+10k / 10k = 21:1
+Line L1 (linksbinnen)  → GPIO 39  ● ADC1   Divider: 200k (2×100k) / 10k = 21:1
 Line R1 (rechtsbinnen) → GPIO 34  ● ADC1   Max 8.4V → 0.4V (veilig)
 Line R2 (rechtsbuiten) → GPIO 35  ● ADC1   Meet op ADC1_CH5 (GPIO33)
 

@@ -16,7 +16,7 @@ staan steeds gelinkt.
 > kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en gemeten**, maar
 > het **aankoppelen (#11)** is nog open. **Fase 6 (firmware & ground station) is
 > code-matig klaar** (🟡: nog niet op de echte rover geverifieerd); alleen de
-> **rijtest in §7** is open. **Fase 3** (Romi-aandrijflijn) wacht op de levering
+> **rijtest in §7 (fase 7)** is open. **Fase 3** (Romi-aandrijflijn) wacht op de levering
 > van Romi + encoders (verwacht **2026-12-05**); **fase 4** volgt daarna. De
 > accu-monitor (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog
 > open. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
@@ -135,7 +135,7 @@ gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (8,0 V pack,
 ## 6. Firmware & ground station 🟡
 
 > 🟡 **Code-matig klaar** (#24, #25, #20, #30), maar nog niet op de echte rover
-> geverifieerd. Alleen de **rijtest in §7** is hier nog open.
+> geverifieerd. Alleen de **rijtest in §7 (fase 7)** is hier nog open.
 
 1. **Clonen:**
    ```bash
