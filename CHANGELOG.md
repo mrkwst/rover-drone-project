@@ -77,13 +77,41 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   `control_snapshot()` aanroept; dat is door structuur/review geborgd. De
   portMUX-glue (`state.cpp`) en de dunne aanroepen in
   `comms.cpp`/`safety.cpp`/`control.cpp` worden natief niet gecompileerd; die
-  zijn door codereview + de build geborgd. De Core-0-werkkopieën
+  zijn door codereview geborgd; de build compileert ze, maar controleert de
+  aanroepen niet. De Core-0-werkkopieën
   (`pid_setpoint_*`/`pid_output_*`) staan in `pid_work.h`, dat `comms.cpp`
   bewust niet includeert: het lezen van een losse `double` uit de cross-core
   state op Core 1 geeft daardoor een compilefout, tenzij iemand de extern
   handmatig redeclareert (zachte guard; de echte afdwinging is dat `state.h` de
-  externs niet meer declareert). Vervolg (buiten #33): #62 (noodstop
-  niveau-getriggerd in Core 0) en #63 (hartslag `{"hb":1}` reset mode).
+  externs niet meer declareert). Vervolg (buiten #33): #63 (hartslag
+  `{"hb":1}` reset mode).
+- #62 (noodstop-check-then-act): Core 0 dwingt de noodstop nu **niveau-
+  getriggerd en onvoorwaardelijk** af in de 1 kHz-lus, als laatste stap vóór
+  `vTaskDelayUntil`. Nam Core 1 bij een rijcommando een snapshot terwijl de
+  noodstop nog vrij was en zette Core 0 hem daarna, dan kon
+  `motor_enable(true)` + `motor_drive*()` de motor met een actieve noodstop
+  aanzetten; `update_pid_speed()` controleert de noodstop niet, dus de rover
+  reed door tot de 500 ms-timeout. De afdwinging kijkt bewust **niet** naar
+  `motor.enabled`: `motor_enable(true)` zet eerst `enabled` en pas daarna STBY
+  HIGH, dus een preemptie daartussen kan een eindstand `enabled == false` /
+  STBY HIGH / PWM != 0 geven waarin een gate blind is. `core0_estop_action()`
+  (puur, native getest in `test_control_state`) laat Core 0 daarom elke cyclus
+  **onvoorwaardelijk** `motor_enable(false)` uitvoeren zolang de noodstop
+  actief is; dat is idempotent en draait een te late schrijf terug.
+  **Ontwerpdoel, niet op hardware gemeten:** een e-stop is binnen ≈1 ms +
+  loopjitter (één Core-0-cyclus) ongedaan gemaakt in plaats van pas bij de
+  500 ms-timeout. De native modeltest speelt de interleaving
+  (`enabled=true` → Core-0-tick → STBY HIGH + PWM != 0 → volgende tick) na. Het
+  wissen van de noodstop
+  (`M:2`/`E`) is ongewijzigd: dat heft de afdwinging op en start de motor niet
+  automatisch. **Bekend, apart te volgen gat (buiten #62):** het
+  `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp` wist de e-stop en zet de motor
+  aan zonder `control_state_decide_drive()`.
+  **Eerlijkheid:** `main.cpp` wordt natief niet gecompileerd. De pure
+  `core0_estop_action()` en de interleaving zijn **als model** native getest
+  (inclusief de `FakeMotor`-koppeling). De **echte** koppeling in de 1 kHz-lus
+  is **niet geautomatiseerd getest**; de build compileert `main.cpp` maar
+  controleert de aanroep niet. Niet op hardware gemeten.
 - #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
   nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
   pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder

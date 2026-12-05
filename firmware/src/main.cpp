@@ -62,6 +62,8 @@ void core0_task(void *pvParameters) {
   
   const TickType_t interval = pdMS_TO_TICKS(1);  // 1ms = 1kHz
   TickType_t last_wake = xTaskGetTickCount();
+  // Rate-limit voor de gedwongen-stop-log: één regel per e-stop-activatie.
+  bool estop_stop_logged = false;
   
   for (;;) {
     // Feed watchdog every loop
@@ -98,19 +100,43 @@ void core0_task(void *pvParameters) {
     
     // 5. Emergency stop pin check (1kHz)
     // Issue #33: de noodstop is gedeeld met Core 1 -> lezen via een snapshot en
-    // zetten via dezelfde portMUX als de commando's.
+    // zetten via dezelfde portMUX als de commando's. Issue #62: dezelfde
+    // snapshot wordt hieronder hergebruikt voor de afdwinging.
+    ControlState cs = control_snapshot();
     if (digitalRead(PIN_EMERGENCY_STOP) == LOW) {  // Active LOW with pull-up
-      if (!control_snapshot().emergency_stop) {
+      if (!cs.emergency_stop) {
         Serial.println("SAFETY: Emergency stop button pressed!");
-        motor_enable(false);
         control_set_emergency_stop(true);
+        cs = control_state_set_estop(cs, true);
       }
     }
-    
+
     // 6. Encoder snapshot voor telemetrie
     sensors.enc_L = enc_count_L;
     sensors.enc_R = enc_count_R;
-    
+
+    // 7. Noodstop niveau-getriggerd afdwingen (issue #62), als LAATSTE stap van
+    // de cyclus: de laatste schrijfactie is dan de disable. Onvoorwaardelijk
+    // (niet gegated op motor.enabled) en idempotent. Ontwerpdoel: een te late
+    // schrijf van Core 1 is binnen ≈1 ms + loopjitter (één Core-0-cyclus)
+    // teruggedraaid; dit is niet op hardware gemeten. Wissen blijft de bestaande
+    // bewuste stap (M:2/E). Log één keer per e-stop-activatie, niet elke
+    // milliseconde.
+    //
+    // Bewuste trade-off: `cs` is de snapshot van stap 5 (vóór de digitalRead).
+    // Wist Core 1 de e-stop (M:2) ná die snapshot maar vóór deze disable, dan
+    // kan Core 0 één cyclus onterecht motor_enable(false) doen. Gevolg: het
+    // rijcommando moet opnieuw gestuurd worden; dat is veilig (motor uit).
+    if (core0_estop_action(cs) == Core0MotorAction::Disable) {
+      if (!estop_stop_logged) {
+        Serial.println("SAFETY: Emergency stop active - motor disabled");
+        estop_stop_logged = true;
+      }
+      motor_enable(false);
+    } else {
+      estop_stop_logged = false;
+    }
+
     // Precise 1kHz timing
     vTaskDelayUntil(&last_wake, interval);
   }
