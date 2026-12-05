@@ -110,8 +110,6 @@ extern uint32_t boot_id;
 // double tussen de cores.
 ControlState control_snapshot();
 void control_apply_drive_message(JsonVariantConst root, uint32_t now_ms);
-void control_apply_command_fields(int throttle, int steer, int mode,
-                                  uint32_t timestamp);
 void control_touch_last_cmd(uint32_t now_ms);
 void control_apply_setpoint(double left, double right);
 void control_set_pid_output(double left, double right);

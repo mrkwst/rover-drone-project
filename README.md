@@ -276,8 +276,10 @@ Bij een reconnect gebruikt hij zijn laatst werkelijk ontvangen telemetrie-`seq`.
 - `T` throttle −100..100 · `S` steer −100..100
 - `M` mode: **0**=manual (open-loop), **1**=auto (PID), **2**=noodstop wissen
 - `E:true` = noodstop wissen (alternatief voor `M:2`)
-- `hb:1` = hartslag (houdt de verbinding levend; ververst **niet** de
-  motortimeout en wijzigt **geen** mode/setpoints, issue #63)
+- `hb:1` = hartslag (houdt de verbinding levend). Een bericht met `hb` wordt in
+  zijn geheel als keepalive behandeld: `T`/`S`/`M`/`t` worden genegeerd en de
+  motortimeout wordt **niet** ververst. Mode en setpoints blijven dus
+  ongemoeid (issue #63).
 - `tlm:N` = telemetrie-rate in Hz (default **50**, bereik **1..100**). Alleen
   numeriek; string/bool/null/object/array wordt genegeerd. De aanwezigheid van
   `tlm` maakt het bericht altijd controle: **`{"tlm":10,"T":50}` voert GEEN

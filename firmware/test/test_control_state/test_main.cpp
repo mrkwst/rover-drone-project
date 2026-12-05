@@ -113,6 +113,28 @@ void test_heartbeat_bool_keeps_mode(void) {
   TEST_ASSERT_EQUAL_INT(1, s.mode);
 }
 
+// Een bericht met `hb` is in zijn geheel keepalive: T/S/M/t worden genegeerd,
+// ook als ze zijn meegestuurd. De motortimeout wordt hier bewust niet
+// ververst (dat doet handle_ws_command() alleen voor echte rijcommando's).
+void test_heartbeat_wins_over_drive_fields(void) {
+  ControlState s;
+  s.mode = 1;              // auto/PID
+  s.throttle = 42;
+  s.steer = -7;
+  s.timestamp = 123;
+  s.setpoint_L = 150.0;
+  s.setpoint_R = -140.0;
+
+  s = apply_drive_message(s, "{\"hb\":1,\"T\":50,\"S\":5,\"M\":0,\"t\":99}");
+
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+  TEST_ASSERT_EQUAL_INT(42, s.throttle);
+  TEST_ASSERT_EQUAL_INT(-7, s.steer);
+  TEST_ASSERT_EQUAL_UINT32(123, s.timestamp);
+  TEST_ASSERT_EQUAL_DOUBLE(150.0, s.setpoint_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-140.0, s.setpoint_R);
+}
+
 void test_drive_command_sets_mode_and_fields(void) {
   ControlState s;
   s.mode = 1;              // eerst auto
@@ -530,6 +552,7 @@ int main(int, char**) {
   RUN_TEST(test_command_fields_keep_setpoints);
   RUN_TEST(test_heartbeat_keeps_mode_and_current_command);
   RUN_TEST(test_heartbeat_bool_keeps_mode);
+  RUN_TEST(test_heartbeat_wins_over_drive_fields);
   RUN_TEST(test_drive_command_sets_mode_and_fields);
   RUN_TEST(test_drive_command_without_timestamp_uses_now);
   RUN_TEST(test_touch_last_cmd_only_updates_time);

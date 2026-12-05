@@ -92,16 +92,11 @@ static LockedState<ControlState, PortMuxLock> control_store;
 ControlState control_snapshot() { return control_store.snapshot(); }
 
 void control_apply_drive_message(JsonVariantConst root, uint32_t now_ms) {
+  // Een hartslag raakt geen commandovelden: geen portMUX read-modify-write
+  // (#63). Een echt rijcommando gaat wel onder de lock.
+  if (is_heartbeat_message(root)) return;
   control_store.update([&](const ControlState& s) {
     return control_state_apply_drive_message(s, root, now_ms);
-  });
-}
-
-void control_apply_command_fields(int throttle, int steer, int mode,
-                                  uint32_t timestamp) {
-  control_store.update([&](const ControlState& s) {
-    return control_state_apply_command_fields(s, throttle, steer, mode,
-                                              timestamp);
   });
 }
 

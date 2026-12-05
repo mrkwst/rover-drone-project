@@ -28,7 +28,7 @@
   `.github/workflows/ci.yml`. Houd die lijst in sync bij nieuwe verplichte docs.
 
 ### Testbaseline (2026-12-05)
-- Native: `cd firmware && pio test -e native` = **135 tests**
+- Native: `cd firmware && pio test -e native` = **136 tests**
 - Groundstation: `cd groundstation && python -m pytest -q` = **58 tests**
 - Houd `docs/design.md` in sync als deze aantallen wijzigen.
 
