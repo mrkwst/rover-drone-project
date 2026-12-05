@@ -24,8 +24,9 @@ RIJ 2:  3V3  GND  D15  D2   D4   D16  D17  D5   D18  D19  D21  RX0  TX0  D22  D2
 > De eigenaar las de eerste pin als `VN`, maar hij staat **naast `GND`** — en daar
 > hoort op dit bord **`VIN` (5 V)**.
 >
-> ✅ **Gemeten op 2026-11-29: 4,8 V** → bevestigd `VIN`. (Iets onder 5,0 V is normaal
-> met USB: de diodelift van de CH340. Op accu via de MP1584 is het **5,06 V**.)
+> ✅ **Gemeten op 2026-11-29: 4,8 V** → bevestigd `VIN`. Iets onder 5,0 V is normaal
+> met USB (diodelift van de CH340); op accu via de MP1584 is het **5,0 V**
+> (2026-12-05; eerder 5,06 V).
 
 ---
 
@@ -103,7 +104,8 @@ rechtstreeks aan het `BOOT`-knopje solderen. Zie issue #16.
 - [x] De **`VN` naast `VP`** is **GPIO 39** (ADC, input-only) — daar hoort geen
       vaste voeding op.
 
-> **Praktisch:** op USB staat er 4,8 V op `VIN`, op accu (via de MP1584) 5,06 V.
+> **Praktisch:** op USB staat er 4,8 V op `VIN`, op accu (via de MP1584) 5,0 V
+> (2026-12-05; eerder 5,06 V).
 > De HC-SR04's werken op beide (bewezen: ze meten correct aan `VIN`).
 
 ---

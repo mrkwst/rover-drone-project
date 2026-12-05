@@ -73,7 +73,7 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
 |---|---|---|
 | Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (125 tests) |
 | Firmware | bouwt + lint | `pio run`, `pio check` (CI) |
-| Protocol-pariteit | rover vs. nep-rover | pytest op `sim_rover.py` (58 tests) |
+| Protocol-pariteit | rover vs. nep-rover | pytest-suite `groundstation/tests/` (58 tests: sim_rover 24, telemetry 28, dashboard 6) |
 | Integratie | dashboard/CSV tegen nep-rover | handmatig + `ws_test.py` |
 | Hardware | encoders, PID, veiligheid | meetprotocol (Romi, in uitvoering) |
 

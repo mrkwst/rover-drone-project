@@ -23,9 +23,9 @@ echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
 | MPU-6050 | ✅ | gekalibreerd; vectorlengte 1,00 g, yaw-drift ~1°/min (#12) |
 | HC-SR04 ×2 | ✅ | non-blocking + mediaanfilter getest |
 | TCRT5000 ×4 | ✅ | drempel gevalideerd op montagehoogte (#18) |
-| Buck MP1584 | ✅ | 5,06 V gemeten (#2) |
+| Buck MP1584 | ✅ | 5,0 V gemeten (2026-12-05; eerder 5,06 V) (#2) |
 | Encoders | ⏳ | levering verwacht **2026-12-05**; 2880 ticks per wielomwenteling (28.800 per 10 slagen) nog verifiëren (#10) |
-| Accu + 2S BMS | ✅ | gebouwd: cellen 4,00/4,00 V, pack 8,0 V, BMS aangesloten; spanningsdeler #4/#21 nog open |
+| Accu + 2S BMS | 🟡 | pack gebouwd en gemeten; #11 open (aankoppelen, deler #4/#21) |
 | Romi-aandrijflijn | ⏳ | levering verwacht **2026-12-05** (#5) |
 | Externe noodstop | ⏳ | nog bouwen (#16) |
 
@@ -66,7 +66,7 @@ echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
 | Tuimelschakelaar KCD1 ON/OFF 6 A (`OT3785`) | OTRONIC | ✅ Besteld (29-11) |
 | 2S BMS laad/beveiliging (`OT3681`) | OTRONIC | ✅ Besteld (29-11) |
 | Lader 2× 18650 (`OT6229`) | OTRONIC | ✅ Besteld (29-11) |
-| Buck Converter — **MP1584** (vast 5 V, gemeten 5,06 V) | in voorraad | ✅ In bezit |
+| Buck Converter — **MP1584** (vast 5 V, gemeten 5,0 V) | in voorraad | ✅ In bezit |
 | Mini Breadboard 170 | OTRONIC | ✅ In bezit — **alleen werkbank**, niet op de rover (zie gotcha 23 / #22) |
 | 40-pin Headers (2x) | OTRONIC | ✅ Besteld |
 | M3 200-set Standoff/Screw/Nut | OTRONIC | ✅ Besteld |
@@ -212,7 +212,7 @@ rover-drone/
 
 ## ⚡ Belangrijke Hardware Gotchas
 
-1. **Buck converter nagemeten** vóór aansluiten — MP1584 is vast 5 V (5,06 V gemeten). **Nooit USB + buck tegelijk** op de ESP32.
+1. **Buck converter nagemeten** vóór aansluiten — MP1584 is vast 5 V (5,0 V gemeten op 2026-12-05; eerder 5,06 V). **Nooit USB + buck tegelijk** op de ESP32.
 2. **HC-SR04 Echo pins** MOETEN via 1k/2k spanningsdeler (5V → 3.3V)
 3. **MPU6050 op Wire1** (GPIO 16/17), niet Wire0 (conflict motor driver BIN1/BIN2 op 21/22)
 4. **Encoders op GPIO 14, 25, 26, 27** — kanaal A (14, 26) levert de pulsen, kanaal B (25, 27) de **richting en is VERPLICHT**: zonder B telt de teller netto 0 en meet de rover 0 snelheid. **Alle vier de kanalen via 1k/2k deler** (encoderprintje draait op 5V)
@@ -234,7 +234,7 @@ rover-drone/
 | Stap | Wat | Hoe |
 |------|-----|-----|
 | 1 | Headers solderen | TB6612, MPU6050, 4x TCRT, 2x HC-SR04 |
-| 2 | Buck converter | MP1584 vast 5 V — nameten met multimeter (gedaan: 5,06 V) |
+| 2 | Buck converter | MP1584 vast 5 V — nameten met multimeter (gedaan: 5,0 V op 2026-12-05; eerder 5,06 V) |
 | 3 | Breadboard opbouw (**werkbank**) | Voeding, spanningsdelers, signalen — voor de rover daarna solderen (#22) |
 | 4 | Chassis montage | Romi: motoren in clips, wielen, caster, zelfgemaakt sensordek |
 | 5 | Encoders monteren | Magneet op achteras, printje solderen (VCC/GND/A/B) |
@@ -350,7 +350,7 @@ Bij een reconnect gebruikt hij zijn laatst werkelijk ontvangen telemetrie-`seq`.
 | Apparaten tonen geen enkel netwerk | **Locatievoorzieningen uit** — Windows én Android tonen de WiFi-lijst alleen met Locatie aan | Instellingen → Privacy → Locatie aan (Windows: `ms-settings:privacy-location`) |
 | ESP32 niet herkend (geen `/dev/ttyUSB`) | CH340 op de **USB 1.1-controller** van een VM | VM op **USB 3.0/3.1** zetten; de CH340 komt dan op xHCI. Zie plan §2F |
 | Netwerk verdwijnt uit de lijst zodra je verbindt | Normaal gedrag van je OS | Je zit erop — het staat dan bij "verbonden"/"huidige verbinding" |
-| Geen WiFi AP | Voeding instabiel | Buck converter checken, 5 V nameten (MP1584: 5,06 V) |
+| Geen WiFi AP | Voeding instabiel | Buck converter checken, 5 V nameten (MP1584: 5,0 V) |
 | Ground station herstarten → rover staat op noodstop | **Bewust**: als de **laatste** client wegvalt stoppen de motoren en gaat de noodstop aan (veiligheid). Wissen blijft een bewuste handeling (`c` in de client, of `M=2`). De client verbindt nu zelf opnieuw (backoff 1-15 s) en stuurt een hartslag (`hb`) |
 | Meerdere ground stations tegelijk | Werkt: de rover telt de clients (`cl` in de telemetrie) en stopt pas als de **laatste** weg is |
 | Motor draait niet | STBY laag, PWM 0, VM geen spanning | `digitalWrite(STBY,HIGH)`, buck→VM check |

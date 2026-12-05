@@ -50,9 +50,9 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 - Documentatie bijgewerkt naar de stand van firmware `fc4ee6b` en de gemeten
   hardware (2026-12-05): README, sprint-01, roadmap, build, wiring, design en
   AGENTS. Romi-chassis + encoders staan weer als **onderweg** (levering verwacht
-  2026-12-05); het **accupack is als gebouwd** vastgelegd (cellen 4,00/4,00 V,
-  pack 8,0 V, buck 5,0 V; spanningsdeler #4/#21 open). Geen firmware- of
-  versiewijziging.
+  2026-12-05); het **accupack-packdeel is als gebouwd** vastgelegd (cellen
+  4,00/4,00 V, pack 8,0 V, buck 5,0 V), met **#11 nog open** (aankoppelen;
+  spanningsdeler #4/#21). Geen firmware- of versiewijziging.
 
 ### Opgelost
 - #33 (cross-core data-race): rijcommando (`T`/`S`/`M`/`t`), PID-setpoints,

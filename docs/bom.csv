@@ -18,5 +18,5 @@ OTRONIC,18650 single battery holder (OT2095-B111),https://otronic.nl/en/18650-si
 OTRONIC,Tuimelschakelaar KCD1 ON/OFF 6A/250V 2-pin (OT3785),https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html,1.99,1,1.99,"Hoofdschakelaar P+ -> rover; ontbrak nog in de BOM",Besteld 2026-11-29
 OTRONIC,2S BMS laad- en protectiebordje (OT3681),https://otronic.nl/en/2s-bms-charging-and-protection-board-for-2x-18650,2.00,1,2.00,"over-ontladen / overladen / kortsluiting",Besteld 2026-11-29
 OTRONIC,Lader 2x 18650 (OT6229),https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html,15.00,1,15.00,"extern laden, cellen buiten de rover; ondersteunt flat top (onze cellen)",Besteld 2026-11-29
--,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.06V) - geen kosten",Vervallen
+-,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel

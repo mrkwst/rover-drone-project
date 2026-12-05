@@ -13,11 +13,13 @@ staan steeds gelinkt.
 | ⚠️ | **Valkuil** — hier gaat het vaak mis |
 
 > Eerlijk over de stand: **fase 1 en 5** zijn grotendeels ✅ (elektronica +
-> kalibratie op de werkbank) en **fase 2 (accupack) is gebouwd en gemeten**.
-> **Fase 3** (Romi-aandrijflijn) wacht op de levering van Romi + encoders
-> (verwacht **2026-12-05**); fase 4, 6 en 7 volgen daarna. De accu-monitor
-> (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog open. Zie de
-> status-tabel in de [README](../README.md#-waar-staat-het-project).
+> kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en gemeten**, maar
+> het **aankoppelen (#11)** is nog open. **Fase 6 (firmware & ground station) is
+> code-matig klaar** (🟡: nog niet op de echte rover geverifieerd); alleen de
+> **rijtest in §7** is open. **Fase 3** (Romi-aandrijflijn) wacht op de levering
+> van Romi + encoders (verwacht **2026-12-05**); **fase 4** volgt daarna. De
+> accu-monitor (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog
+> open. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
 
 ---
 
@@ -38,7 +40,8 @@ staan steeds gelinkt.
 **Doel:** eerst alles los testen, vóór er iets op de rover wordt geschroefd.
 
 1. **Headers solderen** op de TB6612FNG en de MPU-6050 (de ESP32 heeft ze al). ✅ (#3)
-2. **Buck nameten.** MP1584 is **vast** 5 V → meet ~5,0 V (bij ons 5,06 V). ⚠️ Nooit
+2. **Buck nameten.** MP1584 is **vast** 5 V → meet ~5,0 V (bij ons 5,0 V
+   gemeten op 2026-12-05; eerder 5,06 V met 12 V in). ⚠️ Nooit
    USB én buck tegelijk op de ESP32. ✅ (#2)
 3. **Breadboard-opbouw:** voeding, spanningsdelers en signalen. Volg
    **[`wiring.md`](wiring.md)** (dat is de gezaghebbende pinout) en
@@ -54,16 +57,20 @@ staan steeds gelinkt.
 
 ---
 
-## 2. Accu-pack bouwen ✅ (#11)
+## 2. Accu-pack bouwen 🟡 (#11 — pack-deel klaar, aankoppelen open)
 
 **Doel:** 2S 18650-pack met BMS en hoofdschakelaar.
+
+> 🟡 **Pack-deel klaar, aankoppelen open.** Het pack is gebouwd en gemeten, maar
+> #11 is pas klaar als de spanningsdeler (#4/#21) is aangesloten en de eerste
+> accutest op de rover is gedaan (USB eruit).
 
 > ⚠️ **Veiligheid eerst.** Onze cellen zijn **onbeschermd** (8 A). Soldeer **nooit**
 > direct aan een cel — gebruik de houders. De BMS is verplicht.
 
 1. Twee **losse** 18650-houders (met contacten) — niet de plastic bracket. ✅
-2. **2S BMS:** `B+`, `B−` en **`BM` exact op het midden** (tussen de twee cellen).
-   ✅ aangesloten als `B−` → `BM` → `B+`.
+2. **2S BMS:** `B+` → pack `+`, `B−` → pack `−`, en **`BM` → middenpunt**
+   (tussen de twee cellen). ✅ aangesloten.
 3. **Hoofdschakelaar** (KCD1) in de plusleiding naar de rover. ✅
 4. **Naven en meten:** pack-spanning 6,6–8,4 V; laad **extern** met de OT6229-lader
    (cellen buiten de rover). ✅ Gemeten: cellen **4,00 / 4,00 V**, pack **8,0 V**,
@@ -73,7 +80,8 @@ staan steeds gelinkt.
 6. Later in §5: de **accu-monitor** kalibreren (#21). ⏳
 
 **Verwacht resultaat:** een pack dat je met de schakelaar aan/uit zet, met een
-gemeten spanning die klopt met de multimeter. **Behaald** (8,0 V pack, 5,0 V buck).
+gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (8,0 V pack,
+5,0 V buck); **aankoppelen + deler (#11/#4/#21) nog open**.
 
 ---
 
@@ -124,7 +132,10 @@ gemeten spanning die klopt met de multimeter. **Behaald** (8,0 V pack, 5,0 V buc
 
 ---
 
-## 6. Firmware & ground station
+## 6. Firmware & ground station 🟡
+
+> 🟡 **Code-matig klaar** (#24, #25, #20, #30), maar nog niet op de echte rover
+> geverifieerd. Alleen de **rijtest in §7** is hier nog open.
 
 1. **Clonen:**
    ```bash
@@ -198,8 +209,9 @@ volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
 - [ ] Accu-monitor klopt met de multimeter (⏳)
 - [ ] Encoders: 2880 ticks/slag, 28.800 per 10 wielslagen (⏳)
 - [ ] Alles gesoldeerd, niets los op het chassis (⏳)
-- [x] Accupack gebouwd en gemeten: cellen 4,00/4,00 V, pack 8,0 V, buck 5,0 V
-- [x] Firmware bouwt vanaf een verse clone (`pio run`) ✅
+- [x] Accupack (pack-deel) gebouwd en gemeten: cellen 4,00/4,00 V, pack 8,0 V,
+      buck 5,0 V — aankoppelen (#11) nog open
+- [ ] Firmware bouwt vanaf een verse clone (`pio run`)
 
 ---
 

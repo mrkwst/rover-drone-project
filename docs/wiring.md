@@ -84,8 +84,8 @@
        ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
        │  TB6612FNG  │   │ MP1584 Buck │   │ Spannings-  │
        │  VM (motor) │   │  (vast 5V)  │   │ deler (bat) │
-       │  ~7.4V      │   │  IN: ~7.4V  │   │  210k/10k   │
-       └──────┬──────┘   │  OUT: 5.06V │   └──────┬──────┘
+       │  ~7.4V      │   │  IN: ~7.4V  │   │  200k/10k   │
+       └──────┬──────┘   │  OUT: 5.0V  │   └──────┬──────┘
               │          └──────┬──────┘          │
               ▼                 ▼                 ▼
        ┌─────────────┐   ┌─────────────┐   ┌─────────────┐
@@ -154,14 +154,15 @@ buiten het huidige budget.
 > **Geschiedenis:** de oorspronkelijk bestelde **XH957** (`OT253-B47`) bleek **defect**
 > (geen uitgang, ook niet met 12 V in en `EN` hoog). Daarna stond de **XL4015** op de
 > bestellijst — maar er bleek een **MP1584-module** in voorraad te liggen. Die is
-> **vast op 5 V** en op **2026-11-29 gemeten op 5,06 V** (12 V in). De XL4015 is
+> **vast op 5 V** en op **2026-11-29 gemeten op 5,06 V** (12 V in); met het
+> accupack **5,0 V** (2026-12-05). De XL4015 is
 > daarmee van de bestellijst. Zie het projectplan §2E.
 
 | | MP1584 |
 |---|---|
 | Chip | `MP1584EN` |
 | Ingang | 4,5–28 V |
-| Uitgang | **vast 5 V** — geen potmeter. Gemeten: **5,06 V** |
+| Uitgang | **vast 5 V** — geen potmeter. Gemeten: **5,0 V** (2026-12-05; eerder 5,06 V) |
 | Stroom | 3 A piek, praktisch ~1,5–2 A continu zonder koelplaat (wij: ~0,5 A) |
 | Rimpel | < 30 mV |
 | Afmeting | 22 × 17 × 6 mm |
@@ -171,7 +172,7 @@ buiten het huidige budget.
 
 De XL4015 was instelbaar van **1,25–36 V via een potmeter**. Eén verkeerde stand en er
 staat 20 V op de ESP32. Deze module kan dat niet: er is niets om te verstellen.
-Gemeten 5,06 V is ruim binnen spec voor de ESP32-regelaar, de HC-SR04's en de
+Gemeten 5,0 V is ruim binnen spec voor de ESP32-regelaar, de HC-SR04's en de
 TB6612-logica.
 
 
@@ -197,7 +198,7 @@ ESP32 5V-pin ◄────────────── OUT+  │
 ### ⚠️ Twee regels die blijven gelden
 
 **1. Nooit USB én buck tegelijk.**
-De buck voedt de `5V`-pin, USB doet dat ook. Bij 5,06 V loopt er stroom **terug je
+De buck voedt de `5V`-pin, USB doet dat ook. Bij ~5,0 V loopt er stroom **terug je
 USB-poort in**. Op accu = USB eruit · aan het programmeren = buck los.
 
 **2. Geen ompoolbeveiliging.**
@@ -205,7 +206,8 @@ Accu verkeerd om = module dood, en mogelijk de ESP32 erachter. Dit geldt voor vr
 elke buck. Controleer `IN+` / `IN−` twee keer voordat je inschakelt.
 
 ### ✅ Eerste test — gedaan
-12 V op `IN`, multimeter op `OUT+` vs `OUT−` → **5,06 V**. Module is goedgekeurd.
+12 V op `IN`, multimeter op `OUT+` vs `OUT−` → **5,06 V** (2026-11-29). Met het
+accupack (8,0 V in) gemeten: **5,0 V** (2026-12-05). Module is goedgekeurd.
 
 ---
 
@@ -278,7 +280,7 @@ keer dat de firmware op echte sensordata reageert.
 ### ⚠️ De valkuil die ons een ronde kostte: VCC op 3V3
 
 De HC-SR04's **moeten op 5 V** — de pin die op dit bord **`VIN`** heet (eerste pin
-van rij 1, naast `GND`; gemeten **4,8 V** op USB, **5,06 V** op accu). Let op: er
+van rij 1, naast `GND`; gemeten **4,8 V** op USB, **5,0 V** op accu). Let op: er
 staat ook een **`VN`** op het bord, maar dat is **GPIO 39** (ADC) — zie
 `docs/esp32_header_labels.md`.
 
@@ -408,7 +410,8 @@ Zet hem in de **`P+`-lijn**, ná de BMS.
 | Pack, `P+` vs `P−` (schakelaar aan) | **8,0 V** |
 | Buck OUT | **5,0 V** (eerder 5,06 V gemeten) |
 
-Het accupack is **gebouwd en gemeten** (BMS aangesloten als `B−` → `BM` → `B+`).
+Het accupack is **gebouwd en gemeten** (BMS aangesloten: `B+` → pack `+`,
+`B−` → pack `−`, `BM` → middenpunt).
 De **spanningsdeler → GPIO33 is nog open** (#4/#21).
 
 ### Laden: externe lader, niet via de BMS
@@ -442,9 +445,9 @@ achtervangnet als de code zou vastlopen terwijl de motoren nog draaien.
                       │
                      GND
 
-Totaal: 210kΩ boven, 10kΩ onder
+Boven: 200kΩ (2× 100kΩ in serie), onder: 10kΩ
 Ratio: 21:1
-Vout_max = 8.4V / 21 = 0.4V ✓ Veilig voor ESP32 ADC (0-3.3V)
+Vout = Vin × 10/210 → Vout_max = 8.4V / 21 = 0.4V ✓ Veilig voor ESP32 ADC (0-3.3V)
 
 Meet op GPIO 33 (ADC1_CH5, input only)
 ✅ ADC1 - werkt NORMAAL met actieve WiFi, geen workaround nodig!
@@ -761,7 +764,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 |------|----------|-----------|
 | **Accu-pack na BMS** | **6,0–8,4V** | Multimeter op `P+` vs `P−`, schakelaar aan |
 | **Accu-draden geen sluiting** | ∞ Ω | Continuïteit `P+`–`P−` **vóór** aansluiten |
-| Buck converter OUT | 5,0 V ±0,1 V (gemeten 5,06 V) | Multimeter op buck OUT vs GND — al gedaan, zie §2E |
+| Buck converter OUT | 5,0 V ±0,1 V (gemeten 5,0 V op 2026-12-05; eerder 5,06 V) | Multimeter op buck OUT vs GND — al gedaan, zie §2E |
 | ESP32 5V pin | 5.0V | Multimeter op ESP32 5V pin |
 | ESP32 3.3V pin | 3.3V | Multimeter op ESP32 3.3V pin |
 | TB6612FNG VCC | 3.3V | Multimeter op TB6612 VCC pin |
@@ -802,7 +805,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 7. **GPIO 32, 33, 34, 35, 36, 39**: ADC1 pinnen - **werken NORMAAL met WiFi** (geen ADC2 workaround meer!).
 8. **I²C op Wire1 (GPIO 16/17)**: Wire0 (GPIO 21/22) conflict met motor driver!
 9. **TB6612FNG STBY (GPIO 4)**: Moet HIGH voor motoren werken. Default LOW = motors vrij.
-10. **Buck converter**: MP1584 is **vast 5 V** (geen potmeter) — nagemeten 5,06 V. **Nooit USB + buck tegelijk** op de ESP32, en let op de polariteit van de accu (geen ompoolbeveiliging).
+10. **Buck converter**: MP1584 is **vast 5 V** (geen potmeter) — nagemeten 5,0 V (2026-12-05; eerder 5,06 V). **Nooit USB + buck tegelijk** op de ESP32, en let op de polariteit van de accu (geen ompoolbeveiliging).
 11. **Motorspanning**: 2S vol = 8,4 V op motoren van 3-6 V. De firmware begrenst op 70 % duty; nooit `MOTOR_MAX_DUTY` verhogen zonder de motoren te vervangen.
 12. **Extended backshaft**: het Romi-motorasje moet aan de achterkant uitsteken, anders past de encodermagneet niet. Direct bij uitpakken controleren.
 13. **Romi bodemvrijheid ≈ 10 mm**: de TCRT5000's moeten **onder** de bodemplaat, 3-5 mm boven de grond. Niet op het dek monteren.

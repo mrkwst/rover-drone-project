@@ -28,7 +28,7 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl
 | [Lader 2× 18650 (OT6229)](https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html) | 1 | OTRONIC | €15,00 | Cellen extern laden; ondersteunt flat-top |
 | [Pololu Romi Chassis Kit — Black](https://opencircuit.nl/product/romi-chassis-kit-black) | 1 | Opencircuit | €36,40 | 2× 120:1 motor + 2× 70 mm wiel + caster |
 | [Pololu Magnetic Encoder Paar 12 CPR](https://opencircuit.nl/product/magnetic-encoder-paar-mini-plastic-gearmotors) | 1 | Opencircuit | €15,10 | x2 kwadratuur → 2880 ticks/wielomwenteling |
-| Buck **MP1584** (vast 5 V) | 1 | eigen voorraad | €0,00 | Gemeten **5,06 V**; verving de defecte XH957 |
+| Buck **MP1584** (vast 5 V) | 1 | eigen voorraad | €0,00 | Gemeten **5,0 V** (2026-12-05; eerder 5,06 V); verving de defecte XH957 |
 
 **Subtotaal op de rover: €121,91**
 

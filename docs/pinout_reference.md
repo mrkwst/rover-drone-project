@@ -81,7 +81,7 @@ VOEDING
    houder2 - ──────────────┴── P-                     │
                                                       ▼
    ── TB6612FNG VM (direct, max 70% duty = 5,9V)
-   ── MP1584 Buck IN ──▶ 5.06V OUT ──▶ ESP32 5V pin
+   ── MP1584 Buck IN ──▶ 5.0V OUT ──▶ ESP32 5V pin
                   │
                   ├─▶ TB6612FNG VCC (via 3.3V reg)
                   ├─▶ HC-SR04 VCC (5V)
@@ -91,7 +91,7 @@ VOEDING
 
 ALLE GND VERBINDEN (sterpuntsbreiding op perboard)!
 
-Buck MP1584: VAST 5V (geen potmeter, gemeten 5,06V), soldeereilandjes
+Buck MP1584: VAST 5V (geen potmeter, gemeten 5,0V op 2026-12-05; eerder 5,06V), soldeereilandjes
               IN 4,5-28V · max 3A piek (~1,5-2A continu) · wij ~0,5A
               NOOIT USB + buck tegelijk · geen ompoolbeveiliging
 Accu: 2 losse houders in SERIE; BMS BM op middenpunt; laden in externe lader
@@ -117,7 +117,7 @@ TESTPUNTEN (na solderen, VOOR power-on)
 SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
 1. Headers op breakouts (TB6612, MPU6050, 4x TCRT, 2x HC-SR04)
-2. Spanningsdelers op perboard (1k/2k US, 210k/10k Bat)
+2. Spanningsdelers op perboard (1k/2k US, 200k/10k Bat)
 3. Voeding: 2S houder → Buck IN + TB6612 VM
 4. Buck OUT → ESP32 5V, TB6612 VCC, sensoren VCC
 5. Alle GND samen (sterpunt op perboard)
@@ -327,7 +327,7 @@ VEILIGHEID
 ☐ Nooit direct aan een 18650 solderen
 ☐ Laden in de EXTERNE lader, cellen buiten de rover
 ☐ Beide cellen altijd samen, zelfde lading
-☐ Buck converter nameten (MP1584 vast 5V, gedaan: 5,06V)
+☐ Buck converter nameten (MP1584 vast 5V, gedaan: 5,0V op 2026-12-05; eerder 5,06V)
 ☐ Spanningsdelers HC-SR04 Echo GEEN 5V op ESP32!
 ☐ Noodstop knop (GPIO 0) getest
 ☐ Batterij < 6.6V = hard stop in firmware
