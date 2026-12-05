@@ -102,12 +102,20 @@ void core0_task(void *pvParameters) {
     if (digitalRead(PIN_EMERGENCY_STOP) == LOW) {  // Active LOW with pull-up
       if (!control_snapshot().emergency_stop) {
         Serial.println("SAFETY: Emergency stop button pressed!");
-        motor_enable(false);
         control_set_emergency_stop(true);
       }
     }
-    
-    // 6. Encoder snapshot voor telemetrie
+
+    // 6. Noodstop niveau-getriggerd afdwingen (issue #62). Core 1 neemt bij een
+    // rijcommando eerst een snapshot en zet daarna pas motor_enable(true) +
+    // motor_drive*(). Een e-stop die daar TUSSEN komt, zou de motor anders tot
+    // de 500 ms safety-timeout laten draaien. Deze check stopt hem binnen één
+    // 1 kHz-cyclus. Wissen blijft de bestaande bewuste stap (M:2/E).
+    if (estop_should_disable_motor(control_snapshot(), motor.enabled)) {
+      motor_enable(false);
+    }
+
+    // 7. Encoder snapshot voor telemetrie
     sensors.enc_L = enc_count_L;
     sensors.enc_R = enc_count_R;
     

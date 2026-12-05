@@ -253,6 +253,22 @@ inline ControlState control_state_set_estop(ControlState s, bool on) {
   return s;
 }
 
+// ==================== NOODSTOP NIVEAU-GETRIGGERD (issue #62) ===============
+// De commando-afhandeling op Core 1 neemt een snapshot en zet daarna pas
+// motor_enable(true) + motor_drive*(). Zet Core 0 de noodstop precies TUSSEN
+// die twee, dan zou de motor met een actieve noodstop aan blijven tot de 500 ms
+// safety-timeout. Daarom dwingt de 1 kHz-lus dit elke cyclus opnieuw af:
+// zolang de noodstop actief is en de motor aan staat, moet hij uit.
+//
+// Alleen de overgang "actief + aan" vraagt om actie; is de motor al uit, dan
+// hoeft Core 0 niets te doen (en niet elke milliseconde te schrijven). Wissen
+// blijft een aparte, bewuste stap (control_state_decide_drive): deze functie
+// heft de noodstop nooit op.
+inline bool estop_should_disable_motor(const ControlState& s,
+                                       bool motor_enabled) {
+  return s.emergency_stop && motor_enabled;
+}
+
 // Publiceer de PID-uitgave. Core 0 doet dit na Compute()/apply_pid_output();
 // de telemetrie op Core 1 leest hem uit dezelfde snapshot. Beide doubles gaan
 // dus nooit los over de core-grens.

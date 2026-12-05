@@ -67,11 +67,17 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   bewust niet, zodat het lezen van een losse `double` uit de cross-core state
   op Core 1 een compilefout geeft — tenzij iemand de extern handmatig
   redeclareert (zachte guard).
+- **Noodstop niveau-getriggerd (#62):** Core 0 dwingt de noodstop elke
+  1 kHz-cyclus af (`estop_should_disable_motor()`). Staat de noodstop actief en
+  de motor aan, dan gaat de motor direct uit. Zo stopt een e-stop die Core 1
+  ná zijn snapshot zette binnen één Core-0-cyclus, in plaats van pas bij de
+  500 ms safety-timeout. Het wissen (`M:2`/`E`) blijft ongewijzigd: dat heft
+  alleen de noodstop op en start de motor niet automatisch.
 
 ## Teststrategie
 | Laag | Wat | Hoe |
 |---|---|---|
-| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (125 tests) |
+| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (130 tests) |
 | Firmware | bouwt + lint | `pio run`, `pio check` (CI) |
 | Protocol-pariteit | rover vs. nep-rover | pytest-suite `groundstation/tests/` (58 tests: sim_rover 24, telemetry 28, dashboard 6) |
 | Integratie | dashboard/CSV tegen nep-rover | handmatig + `ws_test.py` |

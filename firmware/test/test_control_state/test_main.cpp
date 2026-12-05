@@ -187,6 +187,57 @@ void test_set_estop_both_ways(void) {
   TEST_ASSERT_FALSE(s.emergency_stop);
 }
 
+// --------------------------------- noodstop niveau-getriggerd (issue #62)
+void test_estop_level_triggered_disables_enabled_motor(void) {
+  ControlState s;
+  s = control_state_set_estop(s, true);
+
+  // Noodstop actief en de motor staat aan -> Core 0 moet hem uitzetten.
+  TEST_ASSERT_TRUE(estop_should_disable_motor(s, true));
+}
+
+void test_estop_after_snapshot_stops_within_one_core0_cycle(void) {
+  // Race uit #62: Core 1 neemt een snapshot terwijl de noodstop nog vrij is,
+  // Core 0 zet daarna de noodstop, en Core 1 zet vervolgens de motor aan.
+  ControlState core1_snapshot;                       // genomen vóór de e-stop
+  TEST_ASSERT_FALSE(core1_snapshot.emergency_stop);
+
+  ControlState shared = control_state_set_estop(core1_snapshot, true);
+  bool motor_enabled = true;                         // Core 1: motor_enable(true)
+
+  // De eerstvolgende Core-0-cyclus leest vers en dwingt de stop af; geen
+  // 500 ms-venster tot de safety-timeout.
+  TEST_ASSERT_TRUE(estop_should_disable_motor(shared, motor_enabled));
+
+  // Zodra de motor uit is, blijft de afdwinging rustig (geen blijvende actie).
+  motor_enabled = false;
+  TEST_ASSERT_FALSE(estop_should_disable_motor(shared, motor_enabled));
+}
+
+void test_estop_leaves_already_disabled_motor_alone(void) {
+  ControlState s;
+  s = control_state_set_estop(s, true);
+
+  // Motor al uit -> niets te doen.
+  TEST_ASSERT_FALSE(estop_should_disable_motor(s, false));
+}
+
+void test_no_estop_does_not_disable_enabled_motor(void) {
+  ControlState s;                                    // geen noodstop
+  TEST_ASSERT_FALSE(estop_should_disable_motor(s, true));
+}
+
+void test_clearing_estop_releases_level_enforcement(void) {
+  // Semantiek van het wissen (M:2/E) blijft ongewijzigd: wissen heft de
+  // afdwinging op, maar start de motor niet automatisch (zie decide_drive).
+  ControlState s;
+  s = control_state_set_estop(s, true);
+  TEST_ASSERT_TRUE(estop_should_disable_motor(s, true));
+
+  s = control_state_set_estop(s, false);
+  TEST_ASSERT_FALSE(estop_should_disable_motor(s, true));
+}
+
 // --------------------------------------------------------------- PID-uitgave
 void test_set_pid_output_stores_exact_doubles(void) {
   // 64-bit waarden: een verscheurde of afgeronde waarde wordt hier zichtbaar.
@@ -352,6 +403,12 @@ int main(int, char**) {
   RUN_TEST(test_setpoint_keeps_estop_and_last_cmd);
 
   RUN_TEST(test_set_estop_both_ways);
+
+  RUN_TEST(test_estop_level_triggered_disables_enabled_motor);
+  RUN_TEST(test_estop_after_snapshot_stops_within_one_core0_cycle);
+  RUN_TEST(test_estop_leaves_already_disabled_motor_alone);
+  RUN_TEST(test_no_estop_does_not_disable_enabled_motor);
+  RUN_TEST(test_clearing_estop_releases_level_enforcement);
 
   RUN_TEST(test_set_pid_output_stores_exact_doubles);
   RUN_TEST(test_set_pid_output_keeps_other_state);
