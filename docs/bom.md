@@ -1,7 +1,8 @@
 # 🧾 Bestellijst (BOM) — mini
 
 Alles wat je nodig hebt om de rover te bouwen, met leverancier, link en prijs.
-Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl. verzendkosten**.
+Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**, prijzen in € **incl. btw**,
+**excl. verzendkosten**.
 
 > **Let op:** dit is de lijst met wat we *daadwerkelijk gebruiken*. Onderaan staat
 > wat we hebben geprobeerd en **niet** gebruiken, met de reden — zodat je die
@@ -32,9 +33,9 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl
 
 **Subtotaal op de rover: €121,91**
 
-> **Nog niet in deze lijst maar wel nodig:** 1k- en 2k-weerstanden
-> (spanningsdelers voor de 5 V-echo's), soldeertin en een multimeter. Draad en
-> krimpkous staan nu in de sectie hieronder.
+> **In bezit:** 1k- en 2k-weerstanden voor de spanningsdelers van de 5 V-echo's.
+> **Nog nodig:** soldeertin en een multimeter. Draad en krimpkous staan in de
+> sectie hieronder.
 
 ---
 
@@ -42,25 +43,43 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl
 ## 🔌 Voeding & bekabeling — fysiek aansluiten (#69, docs #70)
 
 Deze onderdelen zijn nodig voor het **voedingspad**: accu → zekering → schakelaar
-→ sterpunten → buck / TB6612 / spanningsdeler. Ze zijn nog niet besteld, dus de
-prijs is **n.n.b.** en deze regels tellen **niet** mee in de totalen onderaan.
-Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
+→ sterpunten → buck / TB6612 / spanningsdeler. De prijzen zijn **incl. btw** en
+**excl. verzendkosten** (peildatum **5 dec 2026**) en tellen mee in de totalen
+onderaan. Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 (topologie, kabeldiktes, stapvolgorde en meetcontroles) staan in
 [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding).
 
-| Onderdeel | Aantal | Doel | Status | Prijs |
-|---|---:|---|---|---:|
-| Siliconesnoer **20 AWG** rood/zwart, 1 m | 2 | motortak (`VM`/`GND`) | Te bestellen | n.n.b. |
-| Siliconesnoer **22 AWG** rood/zwart, 1 m | 2 | buck/ESP | Te bestellen | n.n.b. |
-| **26 AWG** of dupont-draad | 1 set | deler/signaal | Te bestellen | n.n.b. |
-| **XT30** male + female | 2 paar | pack loskoppelen | Te bestellen | n.n.b. |
-| Inline **zekeringhouder** 5×20 mm + **5 A traag** | 1 | kortsluitbeveiliging | Te bestellen | n.n.b. |
-| **WAGO 221**-413 (of 221-415) | 5 | sterpunten | Te bestellen | n.n.b. |
-| **ca. 4,8 mm** female spade + isolatiehuls | 10 | KCD1 | Te bestellen | n.n.b. |
-| **JST-XH** 2-pin | 5 paar | buck-uit, deler | Te bestellen | n.n.b. |
-| **Krimpkous** assortiment 2:1 | 1 set | isolatie/trekontlasting | Te bestellen | n.n.b. |
-| **Perfboard** 5×7 cm | 1 | deler vast | Te bestellen | n.n.b. |
-| **Tie-wraps** / P-clips / dubbelzijdig tape | 1 set | kabelmanagement | Te bestellen | n.n.b. |
+| Onderdeel | Aantal | Leverancier | Doel | Status | Prijs |
+|---|---:|---|---|---|---:|
+| [PVC draad 0,5 mm² (20 AWG) rood, 1 m](https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B82.15mm-0.5mm2-rood-1m) | 1 m | Tinytronics | motortak `VM`/`+` | Te bestellen | €1,00 |
+| [PVC draad 0,5 mm² (20 AWG) zwart, 1 m](https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B82.15mm-0.5mm2-zwart-1m) | 1 m | Tinytronics | motortak `GND` | Te bestellen | €1,00 |
+| [PVC draad 0,33 mm² (22 AWG) rood, 1 m](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/prototyping-wires/loose-wires/alpha-wire-single-core-solid-%C3%B81.5mm-0.33mm2-red-1m) | 1 m | Tinytronics | buck/ESP `+` | Te bestellen | €1,25 |
+| [PVC draad 0,33 mm² (22 AWG) zwart, 1 m](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/prototyping-wires/loose-wires/alpha-wire-single-core-solid-%C3%B81.5mm-0.33mm2-black-1m) | 1 m | Tinytronics | buck/ESP `GND` | Te bestellen | €1,25 |
+| [PVC draad 0,14 mm² (26 AWG) rood, 1 m](https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B81.2mm-0.14mm2-rood-1m) | 1 m | Tinytronics | deler/signaal (`GPIO33`) | Te bestellen | €0,60 |
+| [XT30U connector set (male + female)](https://www.tinytronics.nl/en/cables-and-connectors/connectors/others/xt30u-connector-set) | 2 sets | Tinytronics | pack loskoppelen | Te bestellen | €1,70 |
+| [Inline zekeringhouder 5×20 mm (SCI R3-32A3A, 15 A)](https://www.tinytronics.nl/en/components/fuses/sci-fuse-holder-5x20mm) | 1 | Tinytronics | kortsluitbeveiliging in `P+` | Te bestellen | €2,25 |
+| Zekering 5×20 mm, **5 A traag (Type T)** | 1 | — | kortsluitbeveiliging in `P+` | Te bestellen (elders) | n.v.t. |
+| [WAGO 221-413, 5 stuks](https://www.hornbach.nl/p/wago-verbindingsklem-compact-221-413-5-stuks/6142773) | 1 pak | Hornbach | sterpunten `+` en `−` | Te bestellen | €3,20 |
+| [HAUPA vlakstekkerhuls 0,25–1,5 mm² rood, 25 stuks](https://www.hornbach.nl/p/haupa-vlakstekkerhuls-0-25-1-5-mm-rood-25-stuks/6093971) | 1 pak | Hornbach | ca. 4,8 mm voor KCD1 | Te bestellen | €2,90 |
+| [JST-XH 2p set (kabel + PCB-connector)](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/jst-compatible/jst-connector-with-cable-and-pcb-connector) | 5 sets | Tinytronics | buck-uit, deler | Te bestellen | €2,00 |
+| [Krimpkous kit zwart (2:1, assortiment)](https://www.tinytronics.nl/nl/gereedschap-en-montage/installatie-en-montagemateriaal/krimpkousen/krimpkous-kit-zwart) | 1 set | Tinytronics | isolatie/trekontlasting | Te bestellen | €4,00 |
+| [Perfboard 5×7 cm dubbelzijdig](https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig) | 1 | Tinytronics | deler vast monteren | Te bestellen | €0,80 |
+| [Tyraps set 75 stuks zwart](https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/cable-ties-zip-ties-tyraps/perel-set-with-nylon-cable-ties-tyraps-75-pieces-black) | 1 set | Tinytronics | kabelmanagement | Te bestellen | €1,75 |
+| P-clips / dubbelzijdig tape | 1 set | — | kabelmanagement | Te bestellen (lokaal) | n.v.t. |
+| 1k/2k-weerstanden (spanningsdeler) | 4 | eigen voorraad | deler | **In bezit** | €0,00 |
+
+**Subtotaal voeding & bekabeling: €23,70** (excl. de 5 A Type T-zekering en het
+lokale P-clips/tape-materiaal, die nog geen prijs hebben).
+
+> **Kanttekeningen bij de leverancier**
+>
+> - **Draad is PVC, geen silicone.** Voor de motortak is 0,5 mm² PVC prima;
+>   silicone alleen als je dat expliciet wilt. De 22 AWG-variant is massief:
+>   gebruik die alleen voor vaste routes en neem bij beweging 0,5 mm² soepel.
+> - **5 A traag (Type T)** is niet bij Tinytronics (alleen snel/F) → apart
+>   bestellen. De inline houder (SCI, 15 A) is er wel.
+> - **Hornbach** is de gekozen leverancier voor de WAGO 221-413 en de 4,8 mm
+>   vlakstekkerhuls.
 
 **Waarom een zekering én een BMS?** De BMS bewaakt de cellen, maar een harde
 kortsluiting wil je niet alleen van de BMS-MOSFET's laten afhangen. De zekering
@@ -105,13 +124,15 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | | Bedrag |
 |---|---:|
 | Op de rover | €121,91 |
+| Voeding & bekabeling | €23,70 |
 | Werkbank & gereedschap | €23,30 |
-| **Totaal gebruikt** | **€145,21** |
+| **Totaal gebruikt** | **€168,91** |
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
-- Exclusief verzendkosten en de optionele 12 V-adapter.
-- De onderdelen uit **Voeding & bekabeling** (n.n.b.) zitten **niet** in deze
-  totalen; ze worden pas opgeteld zodra de prijzen bekend zijn.
+- Inclusief de voeding/bekabeling (€23,70); exclusief verzendkosten en de
+  optionele 12 V-adapter.
+- De **5 A Type T-zekering** en het lokale P-clips/tape-materiaal zijn nog niet
+  geprijsd en zitten dus niet in dit totaal.
 - De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld en
   **binnen**; het accupack is **gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck
   5,0 V). De Romi-aandrijflijn + encoders (€51,50) zijn **onderweg** (verwacht
