@@ -188,6 +188,11 @@ void test_set_estop_both_ways(void) {
 }
 
 // --------------------------------- noodstop niveau-getriggerd (issue #62)
+// LET OP: dit is een **model** van de motorsturing/koppeling, GEEN
+// compile-time verbinding met `main.cpp`. Deze test includeert alleen
+// `control_logic.h`/`pinout.h`; de aanroep in `main.cpp` weghalen laat elke
+// native test groen. De echte aanroep is alleen door review gedekt.
+//
 // Model van de motorsturing: `enabled` en STBY zijn LOSSE schrijfacties, net als
 // in motor_enable(). Daardoor kan een preemptie er precies tussen vallen.
 struct FakeMotor {
@@ -202,8 +207,9 @@ static void fake_motor_enable(FakeMotor& m, bool en) {
   if (!en) m.pwm = 0;
 }
 
-// De Core-0-tick voert de pure beslissing onvoorwaardelijk uit. Dit is dezelfde
-// koppeling als in main.cpp: bij Disable volgt altijd motor_enable(false).
+// De Core-0-tick voert de pure beslissing onvoorwaardelijk uit. Dit is een
+// **model** van de koppeling in main.cpp (bij Disable volgt motor_enable(false)),
+// geen compile-time verbinding: main.cpp wordt natief niet gecompileerd.
 static void fake_core0_tick(FakeMotor& m, const ControlState& s) {
   if (core0_estop_action(s) == Core0MotorAction::Disable) {
     fake_motor_enable(m, false);
@@ -249,7 +255,7 @@ void test_clearing_estop_releases_enforcement(void) {
                         static_cast<int>(core0_estop_action(s)));
 }
 
-void test_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick(void) {
+void test_model_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick(void) {
   FakeMotor m;
   ControlState core1_snapshot;                       // genomen vóór de e-stop
   TEST_ASSERT_FALSE(core1_snapshot.emergency_stop);
@@ -278,7 +284,7 @@ void test_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick(void) {
   TEST_ASSERT_EQUAL_INT(0, m.pwm);
 }
 
-void test_interleaving_preempted_enable_is_undone_by_next_core0_tick(void) {
+void test_model_interleaving_preempted_enable_is_undone_by_next_core0_tick(void) {
   FakeMotor m;
   ControlState shared = control_state_set_estop(ControlState{}, true);
 
@@ -476,8 +482,8 @@ int main(int, char**) {
   RUN_TEST(test_core0_estop_action_none_when_estop_inactive);
   RUN_TEST(test_core0_estop_action_is_idempotent);
   RUN_TEST(test_clearing_estop_releases_enforcement);
-  RUN_TEST(test_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick);
-  RUN_TEST(test_interleaving_preempted_enable_is_undone_by_next_core0_tick);
+  RUN_TEST(test_model_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick);
+  RUN_TEST(test_model_interleaving_preempted_enable_is_undone_by_next_core0_tick);
 
   RUN_TEST(test_set_pid_output_stores_exact_doubles);
   RUN_TEST(test_set_pid_output_keeps_other_state);

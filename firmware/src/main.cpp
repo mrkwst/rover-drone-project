@@ -118,9 +118,15 @@ void core0_task(void *pvParameters) {
     // 7. Noodstop niveau-getriggerd afdwingen (issue #62), als LAATSTE stap van
     // de cyclus: de laatste schrijfactie is dan de disable. Onvoorwaardelijk
     // (niet gegated op motor.enabled) en idempotent. Ontwerpdoel: een te late
-    // schrijf van Core 1 is binnen de volgende 1 kHz-cyclus teruggedraaid; dit
-    // is niet op hardware gemeten. Wissen blijft de bestaande bewuste stap
-    // (M:2/E). Log één keer per e-stop-activatie, niet elke milliseconde.
+    // schrijf van Core 1 is binnen ≈1 ms + loopjitter (één Core-0-cyclus)
+    // teruggedraaid; dit is niet op hardware gemeten. Wissen blijft de bestaande
+    // bewuste stap (M:2/E). Log één keer per e-stop-activatie, niet elke
+    // milliseconde.
+    //
+    // Bewuste trade-off: `cs` is de snapshot van stap 5 (vóór de digitalRead).
+    // Wist Core 1 de e-stop (M:2) ná die snapshot maar vóór deze disable, dan
+    // kan Core 0 één cyclus onterecht motor_enable(false) doen. Gevolg: het
+    // rijcommando moet opnieuw gestuurd worden; dat is veilig (motor uit).
     if (core0_estop_action(cs) == Core0MotorAction::Disable) {
       if (!estop_stop_logged) {
         Serial.println("SAFETY: Emergency stop active - motor disabled");

@@ -67,18 +67,20 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   bewust niet, zodat het lezen van een losse `double` uit de cross-core state
   op Core 1 een compilefout geeft — tenzij iemand de extern handmatig
   redeclareert (zachte guard).
-- **Noodstop niveau-getriggerd (#62):** Core 0 dwingt de noodstop elke
-  1 kHz-cyclus **onvoorwaardelijk** af (`core0_estop_action()` + `motor_enable(false)`).
+- **Noodstop niveau-getriggerd (#62):** Core 0 dwingt de noodstop elke cyclus
+  (nominaal 1 kHz, in de praktijk ≈1 ms + loopjitter) **onvoorwaardelijk** af
+  (`core0_estop_action()` + `motor_enable(false)`).
   De afdwinging is niet gegated op `motor.enabled`: `motor_enable(true)` zet
   eerst `enabled` en pas daarna STBY HIGH, dus een preemptie daartussen kan een
   eindstand `enabled == false` / STBY HIGH / PWM != 0 opleveren waarin een gate
   blind is. Onvoorwaardelijk uitzetten is idempotent en draait zo'n te late
   schrijf terug. **Ontwerpdoel:** een e-stop die Core 1 ná zijn snapshot zette,
-  is binnen de volgende Core-0-cyclus ongedaan gemaakt in plaats van pas bij de
-  500 ms safety-timeout. Dit is **niet op hardware gemeten**; de modeltest in
-  `test_control_state` dekt de pure beslissing en de interleaving. Het wissen
-  (`M:2`/`E`) blijft ongewijzigd: dat heft alleen de noodstop op en start de
-  motor niet automatisch. Bekend, apart te volgen gat (buiten #62): het
+  is binnen ≈1 ms + loopjitter (één Core-0-cyclus) ongedaan gemaakt in plaats
+  van pas bij de 500 ms safety-timeout. Dit is **niet op hardware gemeten**; de
+  modeltest in `test_control_state` dekt de pure beslissing en de interleaving
+  **als model**; de koppeling in `main.cpp` is niet geautomatiseerd getest. Het
+  wissen (`M:2`/`E`) blijft ongewijzigd: dat heft alleen de noodstop op en start
+  de motor niet automatisch. Bekend, apart te volgen gat (buiten #62): het
   `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp` wist de e-stop en zet de motor
   aan zonder `control_state_decide_drive()`.
 
