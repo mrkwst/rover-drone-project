@@ -188,54 +188,122 @@ void test_set_estop_both_ways(void) {
 }
 
 // --------------------------------- noodstop niveau-getriggerd (issue #62)
-void test_estop_level_triggered_disables_enabled_motor(void) {
+// Model van de motorsturing: `enabled` en STBY zijn LOSSE schrijfacties, net als
+// in motor_enable(). Daardoor kan een preemptie er precies tussen vallen.
+struct FakeMotor {
+  bool enabled = false;
+  bool stby = false;
+  int pwm = 0;
+};
+
+static void fake_motor_enable(FakeMotor& m, bool en) {
+  m.enabled = en;
+  m.stby = en;
+  if (!en) m.pwm = 0;
+}
+
+// De Core-0-tick voert de pure beslissing onvoorwaardelijk uit. Dit is dezelfde
+// koppeling als in main.cpp: bij Disable volgt altijd motor_enable(false).
+static void fake_core0_tick(FakeMotor& m, const ControlState& s) {
+  if (core0_estop_action(s) == Core0MotorAction::Disable) {
+    fake_motor_enable(m, false);
+  }
+}
+
+void test_core0_estop_action_disables_on_active_estop(void) {
   ControlState s;
   s = control_state_set_estop(s, true);
 
-  // Noodstop actief en de motor staat aan -> Core 0 moet hem uitzetten.
-  TEST_ASSERT_TRUE(estop_should_disable_motor(s, true));
+  // Onvoorwaardelijk: geen motor.enabled-argument meer nodig.
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Core0MotorAction::Disable),
+                        static_cast<int>(core0_estop_action(s)));
 }
 
-void test_estop_after_snapshot_stops_within_one_core0_cycle(void) {
-  // Race uit #62: Core 1 neemt een snapshot terwijl de noodstop nog vrij is,
-  // Core 0 zet daarna de noodstop, en Core 1 zet vervolgens de motor aan.
-  ControlState core1_snapshot;                       // genomen vóór de e-stop
-  TEST_ASSERT_FALSE(core1_snapshot.emergency_stop);
-
-  ControlState shared = control_state_set_estop(core1_snapshot, true);
-  bool motor_enabled = true;                         // Core 1: motor_enable(true)
-
-  // De eerstvolgende Core-0-cyclus leest vers en dwingt de stop af; geen
-  // 500 ms-venster tot de safety-timeout.
-  TEST_ASSERT_TRUE(estop_should_disable_motor(shared, motor_enabled));
-
-  // Zodra de motor uit is, blijft de afdwinging rustig (geen blijvende actie).
-  motor_enabled = false;
-  TEST_ASSERT_FALSE(estop_should_disable_motor(shared, motor_enabled));
-}
-
-void test_estop_leaves_already_disabled_motor_alone(void) {
-  ControlState s;
-  s = control_state_set_estop(s, true);
-
-  // Motor al uit -> niets te doen.
-  TEST_ASSERT_FALSE(estop_should_disable_motor(s, false));
-}
-
-void test_no_estop_does_not_disable_enabled_motor(void) {
+void test_core0_estop_action_none_when_estop_inactive(void) {
   ControlState s;                                    // geen noodstop
-  TEST_ASSERT_FALSE(estop_should_disable_motor(s, true));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Core0MotorAction::None),
+                        static_cast<int>(core0_estop_action(s)));
 }
 
-void test_clearing_estop_releases_level_enforcement(void) {
+void test_core0_estop_action_is_idempotent(void) {
+  ControlState s;
+  s = control_state_set_estop(s, true);
+
+  // Herhaald aanroepen blijft Disable; de motor is inmiddels al uit.
+  for (int i = 0; i < 3; ++i) {
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(Core0MotorAction::Disable),
+                          static_cast<int>(core0_estop_action(s)));
+  }
+}
+
+void test_clearing_estop_releases_enforcement(void) {
   // Semantiek van het wissen (M:2/E) blijft ongewijzigd: wissen heft de
   // afdwinging op, maar start de motor niet automatisch (zie decide_drive).
   ControlState s;
   s = control_state_set_estop(s, true);
-  TEST_ASSERT_TRUE(estop_should_disable_motor(s, true));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Core0MotorAction::Disable),
+                        static_cast<int>(core0_estop_action(s)));
 
   s = control_state_set_estop(s, false);
-  TEST_ASSERT_FALSE(estop_should_disable_motor(s, true));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Core0MotorAction::None),
+                        static_cast<int>(core0_estop_action(s)));
+}
+
+void test_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick(void) {
+  FakeMotor m;
+  ControlState core1_snapshot;                       // genomen vóór de e-stop
+  TEST_ASSERT_FALSE(core1_snapshot.emergency_stop);
+
+  // Core 1 zet de motor aan op basis van zijn (stale) snapshot.
+  fake_motor_enable(m, true);
+  TEST_ASSERT_TRUE(m.enabled);
+  TEST_ASSERT_TRUE(m.stby);
+
+  // Core 0 zet de noodstop en draait zijn tick: motor uit.
+  ControlState shared = control_state_set_estop(core1_snapshot, true);
+  fake_core0_tick(m, shared);
+  TEST_ASSERT_FALSE(m.enabled);
+  TEST_ASSERT_FALSE(m.stby);
+  TEST_ASSERT_EQUAL_INT(0, m.pwm);
+
+  // Core 1 schrijft daarna alsnog STBY HIGH + PWM (te late schrijf).
+  m.stby = true;
+  m.pwm = 100;
+  TEST_ASSERT_TRUE(m.stby);                          // tussenstand: gevaarlijk
+
+  // De volgende Core-0-tick draait dat terug, ongeacht `enabled`.
+  fake_core0_tick(m, shared);
+  TEST_ASSERT_FALSE(m.enabled);
+  TEST_ASSERT_FALSE(m.stby);
+  TEST_ASSERT_EQUAL_INT(0, m.pwm);
+}
+
+void test_interleaving_preempted_enable_is_undone_by_next_core0_tick(void) {
+  FakeMotor m;
+  ControlState shared = control_state_set_estop(ControlState{}, true);
+
+  // Core 1 in motor_enable(true): enabled = true, dan PREEMPTIE vóór STBY HIGH.
+  m.enabled = true;
+  TEST_ASSERT_FALSE(m.stby);
+
+  // Core 0 tick: motor uit (enabled=false, STBY LOW, PWM 0).
+  fake_core0_tick(m, shared);
+  TEST_ASSERT_FALSE(m.enabled);
+  TEST_ASSERT_FALSE(m.stby);
+
+  // Core 1 hervat: STBY HIGH + motor_drive*() -> PWM != 0. `enabled` blijft
+  // false, dus een gate op motor.enabled zou hier blind zijn.
+  m.stby = true;
+  m.pwm = 70;
+  TEST_ASSERT_FALSE(m.enabled);
+  TEST_ASSERT_TRUE(m.stby);
+  TEST_ASSERT_EQUAL_INT(70, m.pwm);
+
+  // Volgende Core-0-tick: onvoorwaardelijk uit.
+  fake_core0_tick(m, shared);
+  TEST_ASSERT_FALSE(m.enabled);
+  TEST_ASSERT_FALSE(m.stby);
+  TEST_ASSERT_EQUAL_INT(0, m.pwm);
 }
 
 // --------------------------------------------------------------- PID-uitgave
@@ -404,11 +472,12 @@ int main(int, char**) {
 
   RUN_TEST(test_set_estop_both_ways);
 
-  RUN_TEST(test_estop_level_triggered_disables_enabled_motor);
-  RUN_TEST(test_estop_after_snapshot_stops_within_one_core0_cycle);
-  RUN_TEST(test_estop_leaves_already_disabled_motor_alone);
-  RUN_TEST(test_no_estop_does_not_disable_enabled_motor);
-  RUN_TEST(test_clearing_estop_releases_level_enforcement);
+  RUN_TEST(test_core0_estop_action_disables_on_active_estop);
+  RUN_TEST(test_core0_estop_action_none_when_estop_inactive);
+  RUN_TEST(test_core0_estop_action_is_idempotent);
+  RUN_TEST(test_clearing_estop_releases_enforcement);
+  RUN_TEST(test_interleaving_stale_core1_snapshot_is_undone_by_next_core0_tick);
+  RUN_TEST(test_interleaving_preempted_enable_is_undone_by_next_core0_tick);
 
   RUN_TEST(test_set_pid_output_stores_exact_doubles);
   RUN_TEST(test_set_pid_output_keeps_other_state);

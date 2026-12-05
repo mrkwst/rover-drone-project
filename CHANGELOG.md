@@ -85,17 +85,29 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   externs niet meer declareert). Vervolg (buiten #33): #63 (hartslag
   `{"hb":1}` reset mode).
 - #62 (noodstop-check-then-act): Core 0 dwingt de noodstop nu **niveau-
-  getriggerd** af in de 1 kHz-lus. Nam Core 1 bij een rijcommando een snapshot
-  terwijl de noodstop nog vrij was en zette Core 0 hem daarna, dan kon
+  getriggerd en onvoorwaardelijk** af in de 1 kHz-lus, als laatste stap vóór
+  `vTaskDelayUntil`. Nam Core 1 bij een rijcommando een snapshot terwijl de
+  noodstop nog vrij was en zette Core 0 hem daarna, dan kon
   `motor_enable(true)` + `motor_drive*()` de motor met een actieve noodstop
   aanzetten; `update_pid_speed()` controleert de noodstop niet, dus de rover
-  reed door tot de 500 ms-timeout. `estop_should_disable_motor()` (puur,
-  native getest in `test_control_state`) laat Core 0 nu elke cyclus de motor
-  uitzetten zolang de noodstop actief is en de motor aan staat. Het wissen van
-  de noodstop (`M:2`/`E`) is ongewijzigd: dat heft de afdwinging op en start de
-  motor niet automatisch. **Eerlijkheid:** `main.cpp` wordt natief niet
-  gecompileerd; de test dekt de pure predicaatlogica, de aanroep in de
-  1 kHz-lus is door codereview + de build geborgd.
+  reed door tot de 500 ms-timeout. De afdwinging kijkt bewust **niet** naar
+  `motor.enabled`: `motor_enable(true)` zet eerst `enabled` en pas daarna STBY
+  HIGH, dus een preemptie daartussen kan een eindstand `enabled == false` /
+  STBY HIGH / PWM != 0 geven waarin een gate blind is. `core0_estop_action()`
+  (puur, native getest in `test_control_state`) laat Core 0 daarom elke cyclus
+  **onvoorwaardelijk** `motor_enable(false)` uitvoeren zolang de noodstop
+  actief is; dat is idempotent en draait een te late schrijf terug.
+  **Ontwerpdoel, niet op hardware gemeten:** een e-stop is binnen de volgende
+  Core-0-cyclus ongedaan gemaakt in plaats van pas bij de 500 ms-timeout. De
+  native modeltest speelt de interleaving (`enabled=true` → Core-0-tick →
+  STBY HIGH + PWM != 0 → volgende tick) na. Het wissen van de noodstop
+  (`M:2`/`E`) is ongewijzigd: dat heft de afdwinging op en start de motor niet
+  automatisch. **Bekend, apart te volgen gat (buiten #62):** het
+  `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp` wist de e-stop en zet de motor
+  aan zonder `control_state_decide_drive()`.
+  **Eerlijkheid:** `main.cpp` wordt natief niet gecompileerd; de pure functie en
+  de interleaving zijn native getest, de koppeling in de 1 kHz-lus is door
+  codereview + de build geborgd.
 - #59 (replay-pump, restrisico uit #56): een WS-client waarvan de TCP-wachtrij
   nooit leegloopt, bleef voor altijd `Retry` en dus in `replay_pending`. De
   pump houdt nu per client het aantal **opeenvolgende Retry-passes zonder

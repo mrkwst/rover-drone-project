@@ -256,17 +256,26 @@ inline ControlState control_state_set_estop(ControlState s, bool on) {
 // ==================== NOODSTOP NIVEAU-GETRIGGERD (issue #62) ===============
 // De commando-afhandeling op Core 1 neemt een snapshot en zet daarna pas
 // motor_enable(true) + motor_drive*(). Zet Core 0 de noodstop precies TUSSEN
-// die twee, dan zou de motor met een actieve noodstop aan blijven tot de 500 ms
-// safety-timeout. Daarom dwingt de 1 kHz-lus dit elke cyclus opnieuw af:
-// zolang de noodstop actief is en de motor aan staat, moet hij uit.
+// die twee, dan zou de motor met een actieve noodstop aan kunnen blijven tot de
+// 500 ms safety-timeout. Daarom dwingt de 1 kHz-lus dit elke cyclus opnieuw af.
 //
-// Alleen de overgang "actief + aan" vraagt om actie; is de motor al uit, dan
-// hoeft Core 0 niets te doen (en niet elke milliseconde te schrijven). Wissen
-// blijft een aparte, bewuste stap (control_state_decide_drive): deze functie
-// heft de noodstop nooit op.
-inline bool estop_should_disable_motor(const ControlState& s,
-                                       bool motor_enabled) {
-  return s.emergency_stop && motor_enabled;
+// De afdwinging is ONVOORWAARDELIJK: zodra de noodstop actief is, moet de motor
+// uit. We kijken bewust NIET naar `motor.enabled`. Reden: `motor_enable(true)`
+// zet eerst `enabled = true` en pas daarna STBY HIGH. Wordt Core 1 daartussen
+// gepreempt, dan kan Core 0 de motor al uit hebben gezet terwijl Core 1 daarna
+// alsnog STBY HIGH + een PWM-uitgave schrijft. Eindstand: `enabled == false`,
+// STBY HIGH, PWM != 0. Een gate op `enabled` ziet dat niet meer en zou de motor
+// laten draaien. Onvoorwaardelijk uitzetten is idempotent en draait die te late
+// schrijf binnen de volgende 1 kHz-cyclus terug.
+//
+// Wissen blijft een aparte, bewuste stap (control_state_decide_drive): deze
+// functie heft de noodstop nooit op.
+enum class Core0MotorAction : uint8_t { None = 0, Disable = 1 };
+
+// Core 0, elke 1 kHz-cyclus: bij een actieve noodstop onvoorwaardelijk de motor
+// uitzetten. Idempotent: herhaald aanroepen is veilig en nodig (zie #62-race).
+inline Core0MotorAction core0_estop_action(const ControlState& s) {
+  return s.emergency_stop ? Core0MotorAction::Disable : Core0MotorAction::None;
 }
 
 // Publiceer de PID-uitgave. Core 0 doet dit na Compute()/apply_pid_output();

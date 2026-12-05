@@ -68,16 +68,24 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
   op Core 1 een compilefout geeft — tenzij iemand de extern handmatig
   redeclareert (zachte guard).
 - **Noodstop niveau-getriggerd (#62):** Core 0 dwingt de noodstop elke
-  1 kHz-cyclus af (`estop_should_disable_motor()`). Staat de noodstop actief en
-  de motor aan, dan gaat de motor direct uit. Zo stopt een e-stop die Core 1
-  ná zijn snapshot zette binnen één Core-0-cyclus, in plaats van pas bij de
-  500 ms safety-timeout. Het wissen (`M:2`/`E`) blijft ongewijzigd: dat heft
-  alleen de noodstop op en start de motor niet automatisch.
+  1 kHz-cyclus **onvoorwaardelijk** af (`core0_estop_action()` + `motor_enable(false)`).
+  De afdwinging is niet gegated op `motor.enabled`: `motor_enable(true)` zet
+  eerst `enabled` en pas daarna STBY HIGH, dus een preemptie daartussen kan een
+  eindstand `enabled == false` / STBY HIGH / PWM != 0 opleveren waarin een gate
+  blind is. Onvoorwaardelijk uitzetten is idempotent en draait zo'n te late
+  schrijf terug. **Ontwerpdoel:** een e-stop die Core 1 ná zijn snapshot zette,
+  is binnen de volgende Core-0-cyclus ongedaan gemaakt in plaats van pas bij de
+  500 ms safety-timeout. Dit is **niet op hardware gemeten**; de modeltest in
+  `test_control_state` dekt de pure beslissing en de interleaving. Het wissen
+  (`M:2`/`E`) blijft ongewijzigd: dat heft alleen de noodstop op en start de
+  motor niet automatisch. Bekend, apart te volgen gat (buiten #62): het
+  `{"ramp":1}`/`{"step":N}`-pad in `comms.cpp` wist de e-stop en zet de motor
+  aan zonder `control_state_decide_drive()`.
 
 ## Teststrategie
 | Laag | Wat | Hoe |
 |---|---|---|
-| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (130 tests) |
+| Pure logica | tick-omrekening, wiel-mix, lijnpositie | Unity, `pio test -e native` (131 tests) |
 | Firmware | bouwt + lint | `pio run`, `pio check` (CI) |
 | Protocol-pariteit | rover vs. nep-rover | pytest-suite `groundstation/tests/` (58 tests: sim_rover 24, telemetry 28, dashboard 6) |
 | Integratie | dashboard/CSV tegen nep-rover | handmatig + `ws_test.py` |
