@@ -32,8 +32,42 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **nov 2026**, prijzen in €, **excl
 
 **Subtotaal op de rover: €121,91**
 
-> **Niet in deze lijst maar wel nodig:** 1k- en 2k-weerstanden (spanningsdelers
-> voor de 5 V-echo's), draad, soldeertin, krimpkous en een multimeter.
+> **Nog niet in deze lijst maar wel nodig:** 1k- en 2k-weerstanden
+> (spanningsdelers voor de 5 V-echo's), soldeertin en een multimeter. Draad en
+> krimpkous staan nu in de sectie hieronder.
+
+---
+
+<a id="voeding-bekabeling"></a>
+## 🔌 Voeding & bekabeling — fysiek aansluiten (#69, docs #70)
+
+Deze onderdelen zijn nodig voor het **voedingspad**: accu → zekering → schakelaar
+→ sterpunten → buck / TB6612 / spanningsdeler. Ze zijn nog niet besteld, dus de
+prijs is **n.n.b.** en deze regels tellen **niet** mee in de totalen onderaan.
+Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
+(topologie, kabeldiktes, stapvolgorde en meetcontroles) staan in
+[`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding).
+
+| Onderdeel | Aantal | Doel | Status | Prijs |
+|---|---:|---|---|---:|
+| Siliconesnoer **20 AWG** rood/zwart, 1 m | 2 | motortak (`VM`/`GND`) | Te bestellen | n.n.b. |
+| Siliconesnoer **22 AWG** rood/zwart, 1 m | 2 | buck/ESP | Te bestellen | n.n.b. |
+| **26 AWG** of dupont-draad | 1 set | deler/signaal | Te bestellen | n.n.b. |
+| **XT30** male + female | 2 paar | pack loskoppelen | Te bestellen | n.n.b. |
+| Inline **zekeringhouder** 5×20 mm + **5 A traag** | 1 | kortsluitbeveiliging | Te bestellen | n.n.b. |
+| **WAGO 221**-413 (of 221-415) | 5 | sterpunten | Te bestellen | n.n.b. |
+| **ca. 4,8 mm** female spade + isolatiehuls | 10 | KCD1 | Te bestellen | n.n.b. |
+| **JST-XH** 2-pin | 5 paar | buck-uit, deler | Te bestellen | n.n.b. |
+| **Krimpkous** assortiment 2:1 | 1 set | isolatie/trekontlasting | Te bestellen | n.n.b. |
+| **Perfboard** 5×7 cm | 1 | deler vast | Te bestellen | n.n.b. |
+| **Tie-wraps** / P-clips / dubbelzijdig tape | 1 set | kabelmanagement | Te bestellen | n.n.b. |
+
+**Waarom een zekering én een BMS?** De BMS bewaakt de cellen, maar een harde
+kortsluiting wil je niet alleen van de BMS-MOSFET's laten afhangen. De zekering
+begrenst de stroom fysiek en zit daarom in de **`P+`-lijn**, direct na de BMS.
+Kies **5 A traag** als de rover regelmatig tegen een obstakel aanloopt
+(schatting: motoren samen ~3 A bij stall + elektronica); 3 A is dan aan de
+krappe kant.
 
 ---
 
@@ -76,6 +110,8 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
 - Exclusief verzendkosten en de optionele 12 V-adapter.
+- De onderdelen uit **Voeding & bekabeling** (n.n.b.) zitten **niet** in deze
+  totalen; ze worden pas opgeteld zodra de prijzen bekend zijn.
 - De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld en
   **binnen**; het accupack is **gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck
   5,0 V). De Romi-aandrijflijn + encoders (€51,50) zijn **onderweg** (verwacht

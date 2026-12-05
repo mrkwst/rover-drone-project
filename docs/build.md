@@ -14,9 +14,12 @@ staan steeds gelinkt.
 
 > Eerlijk over de stand: **fase 1 en 5** zijn grotendeels ✅ (elektronica +
 > kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en gemeten**, maar
-> het **aankoppelen (#11)** is nog open. **Fase 6 (firmware & ground station) is
-> code-matig klaar** (🟡: nog niet op de echte rover geverifieerd); alleen de
-> **rijtest in §7 (fase 7)** is open. **Fase 3** (Romi-aandrijflijn) wacht op de levering
+> het **aankoppelen (#11)** is nog open. De fysieke voeding/bekabeling is **#69**
+> (documentatie: #70, zie
+> [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)).
+> **Fase 6 (firmware & ground station) is code-matig klaar** (🟡: nog niet op de
+> echte rover geverifieerd); alleen de **rijtest in §7 (fase 7)** is open.
+> **Fase 3** (Romi-aandrijflijn) wacht op de levering
 > van Romi + encoders (verwacht **2026-12-05**); **fase 4** volgt daarna. De
 > accu-monitor (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog
 > open. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
@@ -78,10 +81,16 @@ staan steeds gelinkt.
 5. **Spanningsdeler → GPIO33 (#4/#21):** nog open. De deler komt **ná de
    schakelaar**, zodat de ADC 0 V leest als de rover uit staat.
 6. Later in §5: de **accu-monitor** kalibreren (#21). ⏳
+7. **Fysieke voeding/bekabeling (#69):** `P+` → zekering → KCD1 → **+sterpunt**
+   → buck `IN+` / TB6612 `VM` / deler, en `P−` → **−sterpunt** → alle GND's.
+   Gesoldeerd, met krimpkous en trekontlasting; meten **zonder ESP** (8,0 V /
+   5,0 V / 0,38 V). Stapvolgorde en valkuilen:
+   [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding). ⏳
 
 **Verwacht resultaat:** een pack dat je met de schakelaar aan/uit zet, met een
 gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (8,0 V pack,
-5,0 V buck); **aankoppelen + deler (#11/#4/#21) nog open**.
+5,0 V buck); **aankoppelen + deler (#11/#4/#21) en de fysieke voeding (#69) nog
+open**.
 
 ---
 

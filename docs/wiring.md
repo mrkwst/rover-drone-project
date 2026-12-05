@@ -382,8 +382,8 @@ om te laden.
 
 **Hoofdschakelaar:** tuimelschakelaar **KCD1 ON/OFF, 6 A/250 V, 2-pin** (`OT3785`,
 €1,99). SPST, paneelmontage, 21 × 15 × 13 mm. De BMS mag max **5 A** leveren, dus
-deze 6 A-schakelaar heeft genoeg marge (de motoren trekken samen ~3 A bij stall).
-Zet hem in de **`P+`-lijn**, ná de BMS.
+deze 6 A-schakelaar heeft genoeg marge (schatting: de motoren trekken samen ~3 A
+bij stall). Zet hem in de **`P+`-lijn**, ná de BMS.
 
 | Onderdeel | SKU | Prijs |
 |---|---|---|
@@ -459,6 +459,154 @@ hij **0 V** leest als de rover uit staat.
 > De 100k/100k/10k-keten is hoogohmig (~40 µA). Prima voor een indicatie, maar
 > verwacht geen laboratoriumnauwkeurigheid — de ESP32-ADC is ruisig. Kalibreren
 > met een multimeter is sprint 2-werk.
+
+---
+
+<a id="fysiek-aansluiten-voeding"></a>
+## 🔌 Fysiek aansluiten — voeding
+
+Dit is de **verdeelbekabeling van de voeding** (`P+`/`P−`): zekering, schakelaar,
+sterpunten en de aftakkingen naar TB6612, buck, ESP en spanningsdeler. De
+signaalbekabeling (encoders, sensoren) staat in de rest van dit document en in
+#22. Onderdelen: zie [`bom.md` §Voeding & bekabeling](bom.md#voeding-bekabeling).
+
+> ⚠️ **Geen breadboard of losse jumpers in het voedingspad** — gotcha 23. Alles
+> gesoldeerd, met krimpkous en trekontlasting.
+
+### Topologie
+
+```
+BMS P+ ──[XT30]──[zekering]──[KCD1]──● STERPUNT + ●── 20AWG ── TB6612 VM
+                                      ├── 22AWG ── buck IN+
+                                      └── 26AWG ── deler-top (200k)
+
+BMS P− ──────────────────────────────● STERPUNT − ●── 20AWG ── TB6612 GND
+                                      ├── 22AWG ── buck IN−
+                                      ├── 22AWG ── ESP32 GND
+                                      ├── 26AWG ── deler-10k
+                                      └── 22AWG ── sensoren GND
+                                                     (HC-SR04 ×2, encoderprintjes ×2)
+
+Buck OUT+ ──JST-XH── ESP32 5V
+           ├── 22AWG ── HC-SR04 VCC ×2
+           └── 22AWG ── encoderprintjes VCC ×2
+
+Buck OUT− ──JST-XH── ESP32 GND   (5 V-retour)
+```
+
+De sterpunten zijn de **enige** plek waar de aftakkingen samenkomen. Elk
+verbruik heeft een eigen draad vanaf het sterpunt; er wordt niets
+doorgelust. Zo loopt de motorstroom niet door de GND van de ESP of de
+spanningsdeler. De **5 V-aftakking** loopt vanaf `Buck OUT+` naar de ESP, de
+twee HC-SR04's en de twee encoderprintjes; de retour van die 5 V-rail loopt via
+`Buck OUT−` naar de ESP-GND.
+
+### Kabeldiktes
+
+| Traject | Dikte | Waarom |
+|---|---|---|
+| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`GND` | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
+| Sterpunt → buck `IN±`, ESP `GND`, sensoren | **22 AWG** (≈0,33 mm²) | schatting: buck/ESP samen ~0,5 A continu |
+| Deler (200k/10k) en meetpunt → GPIO33 | **26 AWG** (≈0,14 mm²) | < 1 mA; dun en soepel |
+| `AO1/AO2/BO1/BO2` → motoren | **22 AWG** | kort, max ~1,2 A per kanaal continu |
+
+Gebruik **soepel siliconesnoer met fijne litze**, geen massieve installatiedraad:
+dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
+
+### Koppelstukken
+
+| Koppelstuk | Waar | Let op |
+|---|---|---|
+| **XT30** male + female (2 paar) | tussen BMS `P+` en zekering | pack loskoppelbaar; **female aan de accuzijde** (geen blootliggende pinnen) |
+| **Inline zekeringhouder** 5×20 mm + **5 A traag** | in `P+`, direct na de BMS | traag i.v.m. motor-inrush; nooit overbruggen |
+| **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
+| **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
+| **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
+| **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
+| **Perfboard 5×7 cm** | spanningsdeler | deler vastzetten; meetpunt apart laten |
+| **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
+
+### Aansluittabel
+
+| Van → naar | Kabel | Koppelstuk |
+|---|---|---|
+| BMS `P+` → XT30 (female) | 20 AWG rood | XT30 (female aan de accuzijde) |
+| XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
+| Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
+| KCD1 → +sterpunt | 20 AWG | WAGO 221 |
+| +sterpunt → TB6612 `VM` | 20 AWG | gesoldeerd aan headerpin |
+| +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
+| −sterpunt → TB6612 `GND` | 20 AWG | gesoldeerd aan headerpin |
+| −sterpunt → buck `IN−` | 22 AWG | soldeereilandje |
+| −sterpunt → ESP `GND` | 22 AWG | dupont/JST |
+| −sterpunt → deler-10k | 26 AWG | perfboard |
+| −sterpunt → sensoren `GND` (HC-SR04 ×2, encoderprintjes ×2) | 22 AWG | JST-XH / soldeereilandje |
+| Buck `OUT+` → ESP `5V` | 22 AWG | JST-XH (label "USB óf buck") |
+| Buck `OUT+` → HC-SR04 `VCC` ×2 | 22 AWG | JST-XH / soldeereilandje |
+| Buck `OUT+` → encoderprintjes `VCC` ×2 | 22 AWG | JST-XH / soldeereilandje |
+| Buck `OUT−` → ESP `GND` (5 V-retour) | 22 AWG | JST-XH (label "USB óf buck") |
+| Deler-meetpunt → GPIO33 | 26 AWG | dupont female 1-pin |
+| TB6612 `AO1/AO2/BO1/BO2` → motoren | 22 AWG | motortabs + krimpkous |
+
+### Stapvolgorde
+
+> ⚠️ **Li-ion en solderen: alleen door een volwassene.** Haal de cellen uit de
+> houders voordat je gaat solderen.
+
+1. **Voorbereiden:** cellen uit het pack, pack losgekoppeld, multimeter bij de hand.
+2. **Zekering in `P+`:** monteer de inline zekeringhouder direct na de BMS. Zet
+   de **XT30** tussen BMS `P+` en de zekering: female (bus) aan de accuzijde,
+   male aan de zekeringzijde. Aan de andere zijde van de zekering een 20 AWG-ader
+   naar de KCD1.
+3. **KCD1:** ca. 4,8 mm spades aan beide aders (breedte op de schakelaar
+   controleren), isolatiehulzen erover, schakelaar in het paneel. Controleer met
+   de multimeter dat hij echt onderbreekt.
+4. **Sterpunten maken:** +sterpunt en −sterpunt met WAGO's, vastgezet zodat ze
+   niet kunnen bewegen.
+5. **`+`-pad:** KCD1 → +sterpunt. Vanaf het +sterpunt 20 AWG naar TB6612 `VM`,
+   22 AWG naar buck `IN+`, 26 AWG naar de bovenkant van de deler (200k).
+6. **`−`-pad:** BMS `P−` → −sterpunt. Vanaf het −sterpunt 20 AWG naar TB6612
+   `GND`, 22 AWG naar buck `IN−`, ESP `GND` en sensoren, 26 AWG naar de
+   deler-10k.
+7. **Buck-uitgang:** `OUT+`/`OUT−` op een JST-XH, label **"USB óf buck"**.
+   `OUT+` gaat naar ESP `5V`, HC-SR04 `VCC` (×2) en encoderprintjes `VCC` (×2);
+   `OUT−` is de 5 V-retour naar ESP `GND`.
+8. **Deler:** 100k + 100k + 10k op het perfboard, meetpunt als losse draad naar
+   GPIO33 (nog niet aansluiten).
+9. **Afwerken:** krimpkous over elke soldering, trekontlasting met tie-wrap/P-clip,
+   draden bundelen zodat niets de wielen raakt.
+10. **Meten zonder ESP** (tabel hieronder). Pas als alles klopt: ESP `5V` en
+    GPIO33 aansluiten en de eerste power-on doen.
+
+### Meetcontroles (zonder ESP aangesloten)
+
+| Meting | Verwacht | Werkwijze |
+|---|---|---|
+| Pack `P+` – `P−`, schakelaar aan | **8,0 V** (6,6–8,4 V) | multimeter op de sterpunten |
+| Buck `OUT+` – `OUT−` | **5,0 V** ±0,1 V | op de JST-XH |
+| Deler-meetpunt – GND | **0,38 V** bij 8,0 V (0,40 V bij 8,4 V) | 8,0 × 10/210 = 0,381 V |
+| `P+` – `P−` vóór inschakelen | **∞ Ω** (alleen met het pack losgekoppeld; anders meet je de BMS/accuspanning) | continuïteit op de bedrading; XT30 los, zekering eruit, schakelaar uit |
+| GND-netten onderling | **0 Ω** | sterpunt – ESP GND – TB6612 GND – buck `OUT−` |
+| +sterpunt – −sterpunt | **geen 0 Ω** | nooit een directe kortsluiting |
+
+> De deler meet **0 V** als de schakelaar uit staat: hij zit ná de KCD1. Dat is
+> gewenst (rover uit = geen acculezing).
+
+### Valkuilen
+
+- **Zekering alleen in `P+`.** Nooit in `P−` of in de `BM`-lijn; dan werkt de
+  BMS-balancering niet meer.
+- **Geen ompoolbeveiliging.** Accu verkeerd om = buck en mogelijk ESP dood.
+  Controleer `IN+`/`IN−` en de XT30-polariteit twee keer vóór het inschakelen.
+- **Nooit USB én buck tegelijk** op de ESP32. Bij programmeren: JST-XH van de
+  buck los.
+- **Motor-GND niet door de signaal-GND laten lopen.** Eigen 20 AWG vanaf het
+  −sterpunt; anders verspringen de ADC-waarden zodra de motoren starten.
+- **Geen breadboard/jumpers in het voedingspad** (gotcha 23): contactweerstand
+  door trillingen geeft resetten en valse noodstops.
+- **Nooit direct aan een 18650 solderen** — gebruik de houdercontacten.
+- **Eerste inschakeling zonder ESP** en met de wielen vrij; daarna pas de
+  signaal- en sensorbekabeling aansluiten.
 
 ---
 
@@ -783,7 +931,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
 2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** in de draad solderen + krimpkous (1k/2k voor US + encoders, 100k/100k/10k voor bat). Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
-4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND
+4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND — details in §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding)
 5. **Buck OUT** → ESP32 5V pin, TB6612 VCC (via 3.3V reg), sensoren VCC
 6. **Alle GND** samen (sterpuntsbreiding op perboard)
 7. **Signaal draden** ESP32 → breakouts (check pinout tabel!)
@@ -818,5 +966,5 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 20. **⚠️ Lijnsensoren op 3V3** (of 1k/2k deler per kanaal). GPIO 34/35/36/39 zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
 21. **⚠️ WiFi-taak prioriteit**: de WiFi-taak van de ESP32 draait op **prioriteit 23**. Een eigen taak met hogere prioriteit die blokkeert (zoals `pulseIn`) verhongert de WiFi → het AP wordt onzichtbaar. Onze Core-0-taak staat daarom op **5**.
 22. **⚠️ GPIO3 (RX0) nooit als input** — zodra de firmware hem met `pinMode()` instelt, werkt de seriele **ontvangst** niet meer; alleen zenden blijft werken. Dit is extra gemeen omdat het *niet meteen* opvalt: tekens die al in de UART-buffer stonden worden nog gelezen, dus het lijkt te werken. Symptoom: commando's die direct bij het opstarten komen werken, commando's later niet. Zet nooit een knop/sensor op GPIO1 of GPIO3.
-23. **⚠️ GEEN breadboard of losse jumpers op de rijdende rover.** Trillingen geven contactweerstand: rare ADC-waarden op de lijnsensoren, wegvallende encoderpulsen, spontane resets en valse noodstops. Op de tafel werkt alles, tijdens het rijden niet — en dan zoek je het in de code terwijl het de stekkertjes zijn. **Voor de rover: solderen** (delers in de draad + krimpkous, of een klein perfboardje), JST-connectors voor wat los moet kunnen, en trekontlasting. Het **Mini Breadboard 170** is gereedschap voor de werkbank (3V3/GND-rail + delers bouwen), geen bouwdeel. Zie issue #22.
+23. **⚠️ GEEN breadboard of losse jumpers op de rijdende rover.** Trillingen geven contactweerstand: rare ADC-waarden op de lijnsensoren, wegvallende encoderpulsen, spontane resets en valse noodstops. Op de tafel werkt alles, tijdens het rijden niet — en dan zoek je het in de code terwijl het de stekkertjes zijn. **Voor de rover: solderen** (delers in de draad + krimpkous, of een klein perfboardje), JST-connectors voor wat los moet kunnen, en trekontlasting. Het **Mini Breadboard 170** is gereedschap voor de werkbank (3V3/GND-rail + delers bouwen), geen bouwdeel. Zie issue #22 en §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding) voor het voedingspad.
 24. **⚠️ Obstakel-rem werkt RICHTINGBEWUST (issue #17)** — zit er iets binnen **10 cm** voor, dan wordt **alleen vooruit** geblokkeerd (per wiel); achteruit en draaien blijven werken, zodat je nooit vastzit. Idem achter. In de telemetrie: `obst.F` / `obst.R` / `obst.on`. Op de bank staat er altijd iets binnen 10 cm → **`Z`** op de seriele poort (of `{"obst":0}`) om de rem uit te zetten; `z` zet hem weer aan.
