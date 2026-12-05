@@ -270,11 +270,13 @@ inline TestDriveDecision control_state_decide_test_drive(const ControlState& s) 
     return d;
   }
   // Zelfde beslispunt als een gewoon rijcommando in PID-modus (de testmodus
-  // zet mode 1). clear_estop is hier bewust false: dit pad wist nooit iets.
+  // zet mode 1). clear_estop is hier bewust false: met mode 1 kan
+  // control_state_decide_drive() dus nooit clear_estop zetten - dit pad wist
+  // nooit iets. Alleen de PID-actie telt.
   ControlState probe = s;
   probe.mode = 1;
   DriveDecision drive = control_state_decide_drive(probe, false);
-  d.allowed = (drive.action == DriveAction::Pid) && !drive.clear_estop;
+  d.allowed = (drive.action == DriveAction::Pid);
   return d;
 }
 

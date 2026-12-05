@@ -249,19 +249,17 @@ void test_decide_test_drive_blocked_by_estop(void) {
   TEST_ASSERT_TRUE(d.blocked_by_estop);
 }
 
-void test_decide_test_drive_never_clears_estop(void) {
+void test_decide_test_drive_mode2_still_blocked(void) {
   ControlState s;
-  s.mode = 0;
+  s.mode = 2;               // {"ramp":1,"M":2}: M:2 mag het testpad niet vrijgeven
   s.emergency_stop = true;
 
-  // Ook als het testcommando in dezelfde richting als M:1 komt: de pure
-  // beslissing laat de e-stop staan en geeft geen motoractie vrij.
+  // Ook met M:2 in hetzelfde bericht blijft de e-stop de test blokkeren; een
+  // testcommando wist nooit zelfstandig de noodstop.
   TestDriveDecision d = control_state_decide_test_drive(s);
 
   TEST_ASSERT_FALSE(d.allowed);
   TEST_ASSERT_TRUE(d.blocked_by_estop);
-  // De functie is puur: de invoer (en dus de gedeelde state) blijft ongewijzigd.
-  TEST_ASSERT_TRUE(s.emergency_stop);
 }
 
 void test_decide_test_drive_allowed_without_estop(void) {
@@ -604,7 +602,7 @@ int main(int, char**) {
   RUN_TEST(test_decide_unknown_mode_does_nothing);
 
   RUN_TEST(test_decide_test_drive_blocked_by_estop);
-  RUN_TEST(test_decide_test_drive_never_clears_estop);
+  RUN_TEST(test_decide_test_drive_mode2_still_blocked);
   RUN_TEST(test_decide_test_drive_allowed_without_estop);
 
   RUN_TEST(test_setpoint_clamps_to_max_speed);

@@ -13,6 +13,10 @@
 #include <vector>
 #include <cmath>
 
+// Max. 1x/s loggen waarom een testcommando geweigerd is (#67): de client
+// herhaalt ramp/step ~10x/s, dus zonder begrenzing overspoelt dat de console.
+#define TEST_REFUSED_LOG_RATE_LIMIT_MS 1000
+
 // ==================== TELEMETRIE-RATE + RINGBUFFER (issue #30) ====================
 // Telemetrie-schema-versie `"v":1`, instelbare rate `{"tlm":N}` (Hz, default
 // 50) en een vaste ringbuffer met de laatste ~2 s telemetrie. Elke client
@@ -270,8 +274,9 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
     return;
   }
 
-  // Verse rijopdracht: timeout verversen (issue #33).
-  control_touch_last_cmd(millis());
+  // De motortimeout (last_cmd_ms) wordt hier BEWUST NIET ververst (#67).
+  // Alleen een geaccepteerd rijcommando of testcommando telt; berichten die
+  // uitsluitend obst/sim/sim_v_bat zetten mogen de motortimeout niet verlengen.
 
   // ---- Obstakel-rem aan/uit (issue #17) ----
   // {"obst":0} om hem uit te zetten (nodig op de bank: er staat altijd iets
@@ -323,18 +328,33 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
     // stilzwijgend en start de motor niet. Eerst bewust M:2/E sturen.
     ControlState cs = control_snapshot();
     TestDriveDecision decision = control_state_decide_test_drive(cs);
+    // {"step":0} is een expliciet stopverzoek en moet ook bij een actieve
+    // e-stop de test stoppen.
+    bool stop_test = has_step && step_ms == 0;
     if (!decision.allowed) {
-      if (decision.blocked_by_estop) {
+      // Een geweigerd testcommando mag een lopende ramp/stap-test niet laten
+      // doorlopen: stop hem en wis het setpoint, zodat er geen stale
+      // setpoint blijft staan als de e-stop later bewust gewist wordt.
+      test_ramp_active = false;
+      control_apply_setpoint(0.0, 0.0);
+      if (decision.blocked_by_estop && !stop_test) {
         static uint32_t last_test_refused_log_ms = 0;
         uint32_t now = millis();
-        if (log_rate_limit_should_log(now, last_test_refused_log_ms, 1000)) {
+        if (log_rate_limit_should_log(now, last_test_refused_log_ms,
+                                      TEST_REFUSED_LOG_RATE_LIMIT_MS)) {
           last_test_refused_log_ms = now;
           Serial.println("TEST: geweigerd - noodstop actief; eerst M:2/E sturen");
         }
       }
       return;
     }
+    // Alleen een GEACCEPTEERD testcommando ververst de motortimeout (#67).
+    control_touch_last_cmd(millis());
     control_set_mode(1);               // PID-modus
+    // De snapshot hierboven en motor_enable(true) zijn niet atomair. Dat
+    // venster is begrensd: Core 0 dwingt een actieve e-stop elke ~1 ms
+    // onvoorwaardelijk af (#62), dus een e-stop die ertussen valt zet de motor
+    // binnen één Core-0-cyclus weer uit.
     motor_enable(true);
     if (want_ramp) {
       // Niet opnieuw starten als er al een ramp loopt (de client herhaalt het
@@ -349,6 +369,13 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
     }
     return;
   }
+
+  // Alleen een bericht met een echt stuurveld is een rijcommando; obst/sim/
+  // sim_v_bat-only berichten mogen de motortimeout niet verversen (#67).
+  bool has_drive_field = doc["T"].is<int>() || doc["S"].is<int>() ||
+                         doc["M"].is<int>() || doc["E"].is<int>() ||
+                         doc["E"].is<bool>();
+  if (has_drive_field) control_touch_last_cmd(millis());
 
   // Rijbeslissing (puur, native getest): noodstop wissen (M:2/E) start nooit
   // automatisch; een actieve noodstop blokkeert elke motoractie. De snapshot
