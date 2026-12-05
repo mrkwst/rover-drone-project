@@ -256,22 +256,17 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
 
   // Protocol: {"T":throttle,"S":steer,"M":mode,"E":estop_clear}
   // M: 0=manual, 1=auto (PID), 2=clear emergency stop
-  int throttle = doc["T"] | 0;
-  int steer = doc["S"] | 0;
-  int mode = doc["M"] | 0;
   bool estop_clear = doc["E"] | false;
-  uint32_t timestamp = doc["t"] | millis();
 
-  // Commando-velden publiceren onder de portMUX (issue #33). Net als voorheen
-  // gebeurt dit VÓÓR de hb-check: een hartslag overschrijft de velden wel, maar
-  // ververst de motortimeout niet.
-  control_apply_command_fields(throttle, steer, mode, timestamp);
+  // Commando-velden publiceren onder de portMUX (issue #33). Een hartslag is
+  // alleen keepalive (#20) en laat mode/setpoints ongemoeid (#63).
+  control_apply_drive_message(doc.as<JsonVariantConst>(), millis());
 
   // ---- Hartslag van de client (issue #20) ----
   // Houdt de verbinding levend (bv. door NAT/proxies), maar ververst BEWUST
   // NIET last_cmd_ms: anders zou een client de motoren kunnen laten doorlopen
   // zonder rijcommando's. De veiligheids-timeout van 500 ms blijft dus werken.
-  if (doc["hb"].is<int>() || doc["hb"].is<bool>()) {
+  if (is_heartbeat_message(doc.as<JsonVariantConst>())) {
     return;
   }
 

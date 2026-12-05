@@ -55,6 +55,15 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   spanningsdeler #4/#21). Geen firmware- of versiewijziging.
 
 ### Opgelost
+- #63 (hartslag reset mode): **`{"hb":1}` zonder rijcommando laat `mode`,
+  `T`/`S` en setpoints ongemoeid.** De `| 0`-defaults maakten van een hartslag
+  voorheen een impliciet `T=0,S=0,M=0` en beëindigden zo de auto-modus.
+  `handle_ws_command()` past de commandovelden nu toe via de pure
+  `control_state_apply_drive_message()`, die een hartslag (int of bool)
+  vóór de velden laat terugkeren. Een echt rijcommando (`T`/`S`/`M`, met of
+  zonder `t`) gedraagt zich ongewijzigd. De **pure** overgang is native getest;
+  de aanroep in `comms.cpp` wordt native niet gecompileerd en is door review
+  gedekt. `ws_test.py` verstuurde al uitsluitend `{"hb":1}`.
 - #33 (cross-core data-race): rijcommando (`T`/`S`/`M`/`t`), PID-setpoints,
   **PID-uitgave** (`pid_output_L/R`), `emergency_stop` en `last_cmd_ms` staan nu
   in één `ControlState`-snapshot achter een **portMUX**-kritieke sectie

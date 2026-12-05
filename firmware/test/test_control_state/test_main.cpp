@@ -11,6 +11,7 @@
  * overgangen die onder die lock draaien:
  *
  *   - commando-velden opslaan + begrenzen (zonder de rest te raken),
+ *   - een hartslag laat mode/commando/setpoints ongemoeid (#63),
  *   - de safety-timeout alleen expliciet verversen,
  *   - de rijbeslissing (manual/auto/noodstop/wissen),
  *   - setpoints en PID-uitgave begrenzen/exact (64-bit) bewaren,
@@ -19,6 +20,7 @@
  */
 
 #include <unity.h>
+#include <ArduinoJson.h>
 #include <cstdint>
 #include <type_traits>
 #include "control_logic.h"
@@ -31,6 +33,17 @@ void tearDown(void) {}
 // ooit een pointer of virtuele functie krijgt, is die kopie niet meer veilig.
 static_assert(std::is_trivially_copyable<ControlState>::value,
               "ControlState moet trivially copyable zijn (snapshot onder portMUX)");
+
+// Boots de volgorde van handle_ws_command() na: JSON parsen en de pure
+// toestandsovergang toepassen. Zonder hartslag-gate zou {"hb":1} hier een
+// impliciet T=0/S=0/M=0 opleveren en de auto-modus beëindigen (#63).
+static ControlState apply_drive_message(ControlState s, const char* json,
+                                        uint32_t now_ms = 5000) {
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, json);
+  TEST_ASSERT_FALSE_MESSAGE(err, "test-JSON moet geldig zijn");
+  return control_state_apply_drive_message(s, doc.as<JsonVariantConst>(), now_ms);
+}
 
 // ---------------------------------------------- commando-velden (Core 1 -> 0)
 void test_command_fields_store_raw_values(void) {
@@ -68,6 +81,80 @@ void test_command_fields_keep_setpoints(void) {
   // Een gewoon rijcommando laat een lopende ramp/stap-setpoint staan.
   TEST_ASSERT_EQUAL_DOUBLE(123.5, s.setpoint_L);
   TEST_ASSERT_EQUAL_DOUBLE(-45.25, s.setpoint_R);
+}
+
+// ------------------------------------- hartslag vs. rijcommando (issue #63)
+void test_heartbeat_keeps_mode_and_current_command(void) {
+  ControlState s;
+  s.mode = 1;              // auto/PID
+  s.throttle = 42;
+  s.steer = -7;
+  s.timestamp = 123;
+  s.setpoint_L = 150.0;
+  s.setpoint_R = -140.0;
+
+  s = apply_drive_message(s, "{\"hb\":1}");
+
+  // Keepalive mag géén impliciet T=0/S=0/M=0 worden: auto blijft auto.
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+  TEST_ASSERT_EQUAL_INT(42, s.throttle);
+  TEST_ASSERT_EQUAL_INT(-7, s.steer);
+  TEST_ASSERT_EQUAL_UINT32(123, s.timestamp);
+  TEST_ASSERT_EQUAL_DOUBLE(150.0, s.setpoint_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-140.0, s.setpoint_R);
+}
+
+void test_heartbeat_bool_keeps_mode(void) {
+  ControlState s;
+  s.mode = 1;
+
+  s = apply_drive_message(s, "{\"hb\":true}");
+
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+}
+
+// Een bericht met `hb` is in zijn geheel keepalive: T/S/M/t worden genegeerd,
+// ook als ze zijn meegestuurd. De motortimeout wordt hier bewust niet
+// ververst (dat doet handle_ws_command() alleen voor echte rijcommando's).
+void test_heartbeat_wins_over_drive_fields(void) {
+  ControlState s;
+  s.mode = 1;              // auto/PID
+  s.throttle = 42;
+  s.steer = -7;
+  s.timestamp = 123;
+  s.setpoint_L = 150.0;
+  s.setpoint_R = -140.0;
+
+  s = apply_drive_message(s, "{\"hb\":1,\"T\":50,\"S\":5,\"M\":0,\"t\":99}");
+
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+  TEST_ASSERT_EQUAL_INT(42, s.throttle);
+  TEST_ASSERT_EQUAL_INT(-7, s.steer);
+  TEST_ASSERT_EQUAL_UINT32(123, s.timestamp);
+  TEST_ASSERT_EQUAL_DOUBLE(150.0, s.setpoint_L);
+  TEST_ASSERT_EQUAL_DOUBLE(-140.0, s.setpoint_R);
+}
+
+void test_drive_command_sets_mode_and_fields(void) {
+  ControlState s;
+  s.mode = 1;              // eerst auto
+
+  s = apply_drive_message(s, "{\"T\":60,\"S\":5,\"M\":0,\"t\":777}");
+
+  // Een echt rijcommando wijzigt de mode wél zoals bedoeld.
+  TEST_ASSERT_EQUAL_INT(0, s.mode);
+  TEST_ASSERT_EQUAL_INT(60, s.throttle);
+  TEST_ASSERT_EQUAL_INT(5, s.steer);
+  TEST_ASSERT_EQUAL_UINT32(777, s.timestamp);
+}
+
+void test_drive_command_without_timestamp_uses_now(void) {
+  ControlState s;
+
+  s = apply_drive_message(s, "{\"M\":1}", 4242);
+
+  TEST_ASSERT_EQUAL_INT(1, s.mode);
+  TEST_ASSERT_EQUAL_UINT32(4242, s.timestamp);
 }
 
 // ------------------------------------------------ safety-timeout (last_cmd_ms)
@@ -463,6 +550,11 @@ int main(int, char**) {
   RUN_TEST(test_command_fields_store_raw_values);
   RUN_TEST(test_command_fields_do_not_touch_last_cmd_or_estop);
   RUN_TEST(test_command_fields_keep_setpoints);
+  RUN_TEST(test_heartbeat_keeps_mode_and_current_command);
+  RUN_TEST(test_heartbeat_bool_keeps_mode);
+  RUN_TEST(test_heartbeat_wins_over_drive_fields);
+  RUN_TEST(test_drive_command_sets_mode_and_fields);
+  RUN_TEST(test_drive_command_without_timestamp_uses_now);
   RUN_TEST(test_touch_last_cmd_only_updates_time);
 
   RUN_TEST(test_decide_manual_drives_openloop);

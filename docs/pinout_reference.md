@@ -187,8 +187,9 @@ Pi -> Rover (10-50Hz):            Rover -> Pi (50Hz, instelbaar):
   hb: 1 = hartslag (houdt de           "setL":450,"setR":450,
       verbinding levend, maar          "pwmL":0,"pwmR":0,
       ververst NIET de                 "outL":500,"outR":500},
-      motortimeout)                 "line":0.0,"mode":0,"estop":false,
-  tlm:N = telemetrie-rate in Hz     "sim":false,
+      motortimeout en wijzigt         "line":0.0,"mode":0,"estop":false,
+      GEEN mode/setpoints)           "sim":false,
+  tlm:N = telemetrie-rate in Hz
       (default 50, bereik 1..100;   "obst":{"F":false,"R":false,"on":true}}
       alleen numeriek; anders negeren). Aanwezigheid tlm = ALTIJD controle:
       {"tlm":10,"T":50} rijdt NIET; geen cmd-reset/last_cmd/motor-actie.
