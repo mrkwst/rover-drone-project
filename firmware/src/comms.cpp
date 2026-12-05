@@ -318,9 +318,24 @@ void handle_ws_command(const char* json_str, uint32_t client_id) {
   int  step_ms   = doc["step"] | 0;
 
   if (want_ramp || has_step) {
-    control_set_emergency_stop(false);
-    motor_enable(true);
+    // Issue #67: het testpad gaat via dezelfde e-stop-guard als een gewoon
+    // rijcommando. Een actieve noodstop blokkeert; ramp/step wist hem NOOIT
+    // stilzwijgend en start de motor niet. Eerst bewust M:2/E sturen.
+    ControlState cs = control_snapshot();
+    TestDriveDecision decision = control_state_decide_test_drive(cs);
+    if (!decision.allowed) {
+      if (decision.blocked_by_estop) {
+        static uint32_t last_test_refused_log_ms = 0;
+        uint32_t now = millis();
+        if (log_rate_limit_should_log(now, last_test_refused_log_ms, 1000)) {
+          last_test_refused_log_ms = now;
+          Serial.println("TEST: geweigerd - noodstop actief; eerst M:2/E sturen");
+        }
+      }
+      return;
+    }
     control_set_mode(1);               // PID-modus
+    motor_enable(true);
     if (want_ramp) {
       // Niet opnieuw starten als er al een ramp loopt (de client herhaalt het
       // commando om de veiligheids-timeout te ontwijken).

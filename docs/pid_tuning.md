@@ -124,7 +124,7 @@ schalen mee met `BAT_NOMINAL / sim_v_bat`, `spd.L/R` blijft stabiel.
 | `{"ramp":1}` | setpoint loopt in ~3,5 s van **0 → 350 mm/s** |
 | `{"ramp":1,"step":150}` | ramp **tot 150 mm/s** (korter, veiliger op de bank) |
 | `{"T":57,"S":0,"M":1}` | gewone PID-besturing (57% van 350 = 200 mm/s) |
-| `{"M":2}` | noodstop wissen |
+| `{"M":2}` | noodstop wissen (start de motor niet) |
 
 > **De client moet het test-commando ~10×/seconde herhalen.** De veiligheid stopt de
 > motoren na 500 ms zonder commando; de ramp zelf houdt zich ook in leven, maar de
@@ -134,6 +134,26 @@ schalen mee met `BAT_NOMINAL / sim_v_bat`, `spd.L/R` blijft stabiel.
 >
 > ⚠️ **Let op:** ArduinoJson converteert `1` niet automatisch naar `bool`. De
 > firmware checkt daarom expliciet op het type, zodat `{"ramp":1}` werkt.
+
+### Noodstop actief: eerst vrijgeven (#67)
+
+`{"ramp":1}` en `{"step":N}` **wissen de noodstop nooit** en starten de motor niet
+zelfstandig. Is de e-stop actief, dan weigert de firmware het testcommando en
+verschijnt (max. 1×/s) op de seriële poort:
+
+```
+TEST: geweigerd - noodstop actief; eerst M:2/E sturen
+```
+
+De procedure is daarom:
+
+1. Stuur **eerst** als apart commando `{"M":2}` of `{"E":true}`. Dat heft alleen de
+   e-stop op; de motor blijft staan.
+2. Stuur daarna pas `{"ramp":1}` of `{"step":N}`.
+
+Een gecombineerd bericht zoals `{"ramp":1,"E":true}` geldt **niet** als vrijgave:
+op het testpad wordt `E` genegeerd. Zo kan een testcommando nooit per ongeluk een
+noodstop opheffen.
 
 ### Zonder WiFi: seriële triggers
 

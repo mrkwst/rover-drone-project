@@ -235,6 +235,45 @@ void test_decide_unknown_mode_does_nothing(void) {
   TEST_ASSERT_FALSE(d.clear_estop);
 }
 
+// ------------------------------------- ramp/step-testcommando (#67)
+// Het testpad mag NOOIT zelf de noodstop wissen of de motor starten. Een
+// actieve e-stop blokkeert {"ramp":1}/{"step":N}; eerst bewust M:2/E sturen.
+void test_decide_test_drive_blocked_by_estop(void) {
+  ControlState s;
+  s.mode = 1;
+  s.emergency_stop = true;
+
+  TestDriveDecision d = control_state_decide_test_drive(s);
+
+  TEST_ASSERT_FALSE(d.allowed);
+  TEST_ASSERT_TRUE(d.blocked_by_estop);
+}
+
+void test_decide_test_drive_never_clears_estop(void) {
+  ControlState s;
+  s.mode = 0;
+  s.emergency_stop = true;
+
+  // Ook als het testcommando in dezelfde richting als M:1 komt: de pure
+  // beslissing laat de e-stop staan en geeft geen motoractie vrij.
+  TestDriveDecision d = control_state_decide_test_drive(s);
+
+  TEST_ASSERT_FALSE(d.allowed);
+  TEST_ASSERT_TRUE(d.blocked_by_estop);
+  // De functie is puur: de invoer (en dus de gedeelde state) blijft ongewijzigd.
+  TEST_ASSERT_TRUE(s.emergency_stop);
+}
+
+void test_decide_test_drive_allowed_without_estop(void) {
+  ControlState s;           // mode 0, geen noodstop
+  TestDriveDecision d = control_state_decide_test_drive(s);
+
+  // Het testpad schakelt naar PID (mode 1); zonder e-stop is dat toegestaan
+  // via dezelfde control_state_decide_drive()-beslissing.
+  TEST_ASSERT_TRUE(d.allowed);
+  TEST_ASSERT_FALSE(d.blocked_by_estop);
+}
+
 // -------------------------------------------------------------- setpoints
 void test_setpoint_clamps_to_max_speed(void) {
   ControlState s;
@@ -563,6 +602,10 @@ int main(int, char**) {
   RUN_TEST(test_decide_mode2_clears_estop_without_driving);
   RUN_TEST(test_decide_estop_clear_flag_without_driving);
   RUN_TEST(test_decide_unknown_mode_does_nothing);
+
+  RUN_TEST(test_decide_test_drive_blocked_by_estop);
+  RUN_TEST(test_decide_test_drive_never_clears_estop);
+  RUN_TEST(test_decide_test_drive_allowed_without_estop);
 
   RUN_TEST(test_setpoint_clamps_to_max_speed);
   RUN_TEST(test_setpoint_keeps_fractional_double);
