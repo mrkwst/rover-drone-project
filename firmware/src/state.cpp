@@ -91,6 +91,12 @@ static LockedState<ControlState, PortMuxLock> control_store;
 
 ControlState control_snapshot() { return control_store.snapshot(); }
 
+void control_apply_drive_message(JsonVariantConst root, uint32_t now_ms) {
+  control_store.update([&](const ControlState& s) {
+    return control_state_apply_drive_message(s, root, now_ms);
+  });
+}
+
 void control_apply_command_fields(int throttle, int steer, int mode,
                                   uint32_t timestamp) {
   control_store.update([&](const ControlState& s) {

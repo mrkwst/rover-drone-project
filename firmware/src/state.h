@@ -109,6 +109,7 @@ extern uint32_t boot_id;
 // schrijver een volledige read-modify-write. Nooit meer een losse 8-byte
 // double tussen de cores.
 ControlState control_snapshot();
+void control_apply_drive_message(JsonVariantConst root, uint32_t now_ms);
 void control_apply_command_fields(int throttle, int steer, int mode,
                                   uint32_t timestamp);
 void control_touch_last_cmd(uint32_t now_ms);

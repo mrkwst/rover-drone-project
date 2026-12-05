@@ -203,6 +203,24 @@ inline ControlState control_state_apply_command_fields(ControlState s, int throt
   return s;
 }
 
+// ==================== HARTSLAG IS GEEN RIJCOMMANDO (issue #63) ==============
+// `{"hb":N}` is uitsluitend keepalive (#20). Zonder deze gate zouden de
+// `| 0`-defaults van T/S/M van een hartslag een impliciet `M=0` maken en zo de
+// auto-modus beëindigen. Daarom passen we de commandovelden alleen toe als het
+// bericht GEEN hartslag is; mode, setpoints en tijdstempel blijven dan staan.
+inline bool is_heartbeat_message(JsonVariantConst root) {
+  JsonVariantConst hb = root["hb"];
+  return hb.is<int>() || hb.is<bool>();
+}
+
+inline ControlState control_state_apply_drive_message(ControlState s,
+                                                      JsonVariantConst root,
+                                                      uint32_t now_ms) {
+  if (is_heartbeat_message(root)) return s;
+  return control_state_apply_command_fields(
+      s, root["T"] | 0, root["S"] | 0, root["M"] | 0, root["t"] | now_ms);
+}
+
 // Verse rijopdracht: ververst de safety-timeout (alleen na de hb-check).
 inline ControlState control_state_touch_last_cmd(ControlState s, uint32_t now_ms) {
   s.last_cmd_ms = now_ms;
