@@ -18,5 +18,16 @@ OTRONIC,18650 single battery holder (OT2095-B111),https://otronic.nl/en/18650-si
 OTRONIC,Tuimelschakelaar KCD1 ON/OFF 6A/250V 2-pin (OT3785),https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html,1.99,1,1.99,"Hoofdschakelaar P+ -> rover; ontbrak nog in de BOM",Binnen (besteld 2026-11-29)
 OTRONIC,2S BMS laad- en protectiebordje (OT3681),https://otronic.nl/en/2s-bms-charging-and-protection-board-for-2x-18650,2.00,1,2.00,"over-ontladen / overladen / kortsluiting",Binnen (besteld 2026-11-29)
 OTRONIC,Lader 2x 18650 (OT6229),https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html,15.00,1,15.00,"extern laden, cellen buiten de rover; ondersteunt flat top (onze cellen)",Binnen (besteld 2026-11-29)
+n.n.b.,Siliconesnoer 20 AWG rood/zwart 1 m,-,-,2,0.00,"Motortak (VM/GND); soepel siliconesnoer, zie #69",Te bestellen
+n.n.b.,Siliconesnoer 22 AWG rood/zwart 1 m,-,-,2,0.00,"Buck/ESP-voeding, zie #69",Te bestellen
+n.n.b.,26 AWG of dupont-draad (set),-,-,1,0.00,"Deler/signaal (meetpunt naar GPIO33), zie #69",Te bestellen
+n.n.b.,XT30 male+female (2 paar),-,-,2,0.00,"Pack loskoppelen; female aan de accuzijde",Te bestellen
+n.n.b.,Inline zekeringhouder 5×20 mm + 3–5 A traag,-,-,1,0.00,"Kortsluitbeveiliging in P+, zie #69",Te bestellen
+n.n.b.,WAGO 221-413 (of 221-415),-,-,5,0.00,"Sterpunten + en − (3- of 5-voudig)",Te bestellen
+n.n.b.,"4,8 mm female spade + isolatiehuls",-,-,10,0.00,"Voor de KCD1-schakelaar",Te bestellen
+n.n.b.,JST-XH 2-pin (5 paar),-,-,5,0.00,"Buck-uit en deler; label USB of buck",Te bestellen
+n.n.b.,Krimpkous assortiment 2:1,-,-,1,0.00,"Isolatie en trekontlasting op elke soldering",Te bestellen
+n.n.b.,Perfboard 5×7 cm,-,-,1,0.00,"Spanningsdeler vast monteren",Te bestellen
+n.n.b.,Tie-wraps / P-clips / dubbelzijdig tape (set),-,-,1,0.00,"Kabelmanagement",Te bestellen
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel
