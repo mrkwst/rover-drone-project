@@ -57,7 +57,7 @@ onderaan. Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 | [PVC draad 0,33 mm² (22 AWG) zwart, 1 m](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/prototyping-wires/loose-wires/alpha-wire-single-core-solid-%C3%B81.5mm-0.33mm2-black-1m) | 1 m | Tinytronics | buck/ESP `GND` | Te bestellen | €1,25 |
 | [PVC draad 0,14 mm² (26 AWG) rood, 1 m](https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B81.2mm-0.14mm2-rood-1m) | 1 m | Tinytronics | deler/signaal (`GPIO33`) | Te bestellen | €0,60 |
 | [XT30U connector set (male + female)](https://www.tinytronics.nl/en/cables-and-connectors/connectors/others/xt30u-connector-set) | 2 sets | Tinytronics | pack loskoppelen | Te bestellen | €1,70 |
-| [Inline zekeringhouder 5×20 mm (SCI R3-32A3A, 15 A)](https://www.tinytronics.nl/en/components/fuses/sci-fuse-holder-5x20mm) | 1 | Tinytronics | kortsluitbeveiliging in `P+` | Te bestellen | €2,25 |
+| [Zekeringhouder 5×20 mm, paneel/inline (draden solderen)](https://www.tinytronics.nl/en/components/fuses/mountable-fuse-holder-5x20mm) | 1 | Tinytronics | kortsluitbeveiliging in `P+` | Te bestellen | €1,00 |
 | Zekering 5×20 mm, **5 A traag (Type T)** | 1 | — | kortsluitbeveiliging in `P+` | Te bestellen (elders) | n.v.t. |
 | [WAGO 221-413, 5 stuks](https://www.hornbach.nl/p/wago-verbindingsklem-compact-221-413-5-stuks/6142773) | 1 pak | Hornbach | sterpunten `+` en `−` | Te bestellen | €3,20 |
 | [HAUPA vlakstekkerhuls 0,25–1,5 mm² rood, 25 stuks](https://www.hornbach.nl/p/haupa-vlakstekkerhuls-0-25-1-5-mm-rood-25-stuks/6093971) | 1 pak | Hornbach | ca. 4,8 mm voor KCD1 | Te bestellen | €2,90 |
@@ -68,16 +68,26 @@ onderaan. Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 | P-clips / dubbelzijdig tape | 1 set | — | kabelmanagement | Te bestellen (lokaal) | n.v.t. |
 | 1k/2k-weerstanden (spanningsdeler) | 4 | eigen voorraad | deler | **In bezit** | €0,00 |
 
-**Subtotaal voeding & bekabeling: €23,70** (excl. de 5 A Type T-zekering en het
+**Subtotaal voeding & bekabeling: €22,45** (excl. de 5 A Type T-zekering en het
 lokale P-clips/tape-materiaal, die nog geen prijs hebben).
 
 > **Kanttekeningen bij de leverancier**
 >
+> - **Prijzen:** de Tinytronics-**hoofdprijs** is de **incl.-btw-prijs**. De
+>   aparte **Ex Tax**-regel op de productpagina wordt hier niet gebruikt.
+>   Hornbach toont eveneens incl. btw.
 > - **Draad is PVC, geen silicone.** Voor de motortak is 0,5 mm² PVC prima;
 >   silicone alleen als je dat expliciet wilt. De 22 AWG-variant is massief:
 >   gebruik die alleen voor vaste routes en neem bij beweging 0,5 mm² soepel.
+> - **20 AWG (0,5 mm²) rood én zwart zijn 2–4 weken levertijd** (peildatum
+>   2026-12-05). Direct leverbaar in 0,5 mm² zijn blauw, wit en geel
+>   (€1,00/m); 0,33 mm² zwart is direct leverbaar maar massief (alleen vaste
+>   route).
+> - **Zekeringhouder:** kies een **paneel/inline**-model (5×20 mm) en soldeer
+>   de draden aan de aansluitingen. De SCI R3-32A3A is **printmontage** en
+>   daardoor niet geschikt.
 > - **5 A traag (Type T)** is niet bij Tinytronics (alleen snel/F) → apart
->   bestellen. De inline houder (SCI, 15 A) is er wel.
+>   bestellen.
 > - **Hornbach** is de gekozen leverancier voor de WAGO 221-413 en de 4,8 mm
 >   vlakstekkerhuls.
 
@@ -124,12 +134,12 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | | Bedrag |
 |---|---:|
 | Op de rover | €121,91 |
-| Voeding & bekabeling | €23,70 |
+| Voeding & bekabeling | €22,45 |
 | Werkbank & gereedschap | €23,30 |
-| **Totaal gebruikt** | **€168,91** |
+| **Totaal gebruikt** | **€167,66** |
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
-- Inclusief de voeding/bekabeling (€23,70); exclusief verzendkosten en de
+- Inclusief de voeding/bekabeling (€22,45); exclusief verzendkosten en de
   optionele 12 V-adapter.
 - De **5 A Type T-zekering** en het lokale P-clips/tape-materiaal zijn nog niet
   geprijsd en zitten dus niet in dit totaal.
