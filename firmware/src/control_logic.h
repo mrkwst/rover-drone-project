@@ -266,7 +266,7 @@ inline ControlState control_state_set_estop(ControlState s, bool on) {
 // alsnog STBY HIGH + een PWM-uitgave schrijft. Eindstand: `enabled == false`,
 // STBY HIGH, PWM != 0. Een gate op `enabled` ziet dat niet meer en zou de motor
 // laten draaien. Onvoorwaardelijk uitzetten is idempotent en draait die te late
-// schrijf binnen de volgende 1 kHz-cyclus terug.
+// schrijf binnen ≈1 ms + loopjitter (één Core-0-cyclus) terug.
 //
 // Wissen blijft een aparte, bewuste stap (control_state_decide_drive): deze
 // functie heft de noodstop nooit op.
