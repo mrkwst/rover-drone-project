@@ -54,9 +54,9 @@ Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 | Siliconesnoer **22 AWG** rood/zwart, 1 m | 2 | buck/ESP | Te bestellen | n.n.b. |
 | **26 AWG** of dupont-draad | 1 set | deler/signaal | Te bestellen | n.n.b. |
 | **XT30** male + female | 2 paar | pack loskoppelen | Te bestellen | n.n.b. |
-| Inline **zekeringhouder** 5×20 mm + 3–5 A traag | 1 | kortsluitbeveiliging | Te bestellen | n.n.b. |
+| Inline **zekeringhouder** 5×20 mm + **5 A traag** | 1 | kortsluitbeveiliging | Te bestellen | n.n.b. |
 | **WAGO 221**-413 (of 221-415) | 5 | sterpunten | Te bestellen | n.n.b. |
-| **4,8 mm** female spade + isolatiehuls | 10 | KCD1 | Te bestellen | n.n.b. |
+| **ca. 4,8 mm** female spade + isolatiehuls | 10 | KCD1 | Te bestellen | n.n.b. |
 | **JST-XH** 2-pin | 5 paar | buck-uit, deler | Te bestellen | n.n.b. |
 | **Krimpkous** assortiment 2:1 | 1 set | isolatie/trekontlasting | Te bestellen | n.n.b. |
 | **Perfboard** 5×7 cm | 1 | deler vast | Te bestellen | n.n.b. |
@@ -65,8 +65,9 @@ Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 **Waarom een zekering én een BMS?** De BMS bewaakt de cellen, maar een harde
 kortsluiting wil je niet alleen van de BMS-MOSFET's laten afhangen. De zekering
 begrenst de stroom fysiek en zit daarom in de **`P+`-lijn**, direct na de BMS.
-Kies **5 A traag** als de rover regelmatig tegen een obstakel aanloopt (motoren
-samen ~3 A bij stall + elektronica); 3 A is dan aan de krappe kant.
+Kies **5 A traag** als de rover regelmatig tegen een obstakel aanloopt
+(schatting: motoren samen ~3 A bij stall + elektronica); 3 A is dan aan de
+krappe kant.
 
 ---
 

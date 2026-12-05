@@ -45,6 +45,10 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   richtingbewuste obstakel-clamp `clamp_obstacle_pwm` wordt nu ook in de
   firmware-sim `update_sim_motor()` toegepast (pariteit met `apply_pid_output`
   en de nep-rover).
+- Documentatie (#70): **BOM** aangevuld met de voeding/bekabelingsonderdelen
+  (n.n.b.) en `wiring.md` kreeg een sectie **“Fysiek aansluiten — voeding”** met
+  topologie, kabeldiktes, aansluittabel, stapvolgorde en meetcontroles
+  (docs-only; `FW_VERSION` blijft 0.1.0).
 
 ### Gewijzigd
 - Documentatie bijgewerkt naar de stand van firmware `fc4ee6b` en de gemeten

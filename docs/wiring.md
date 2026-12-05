@@ -382,8 +382,8 @@ om te laden.
 
 **Hoofdschakelaar:** tuimelschakelaar **KCD1 ON/OFF, 6 A/250 V, 2-pin** (`OT3785`,
 €1,99). SPST, paneelmontage, 21 × 15 × 13 mm. De BMS mag max **5 A** leveren, dus
-deze 6 A-schakelaar heeft genoeg marge (de motoren trekken samen ~3 A bij stall).
-Zet hem in de **`P+`-lijn**, ná de BMS.
+deze 6 A-schakelaar heeft genoeg marge (schatting: de motoren trekken samen ~3 A
+bij stall). Zet hem in de **`P+`-lijn**, ná de BMS.
 
 | Onderdeel | SKU | Prijs |
 |---|---|---|
@@ -476,28 +476,37 @@ signaalbekabeling (encoders, sensoren) staat in de rest van dit document en in
 ### Topologie
 
 ```
-BMS P+ ──[zekering]──[KCD1]──● STERPUNT + ●── 20AWG ── TB6612 VM
-                              ├── 22AWG ── buck IN+
-                              └── 26AWG ── deler-top (200k)
+BMS P+ ──[XT30]──[zekering]──[KCD1]──● STERPUNT + ●── 20AWG ── TB6612 VM
+                                      ├── 22AWG ── buck IN+
+                                      └── 26AWG ── deler-top (200k)
 
-BMS P− ──────────────────────● STERPUNT − ●── 20AWG ── TB6612 GND
-                              ├── 22AWG ── buck IN−
-                              ├── 22AWG ── ESP32 GND
-                              ├── 26AWG ── deler-10k
-                              └── 22AWG ── sensoren GND
+BMS P− ──────────────────────────────● STERPUNT − ●── 20AWG ── TB6612 GND
+                                      ├── 22AWG ── buck IN−
+                                      ├── 22AWG ── ESP32 GND
+                                      ├── 26AWG ── deler-10k
+                                      └── 22AWG ── sensoren GND
+                                                     (HC-SR04 ×2, encoderprintjes ×2)
+
+Buck OUT+ ──JST-XH── ESP32 5V
+           ├── 22AWG ── HC-SR04 VCC ×2
+           └── 22AWG ── encoderprintjes VCC ×2
+
+Buck OUT− ──JST-XH── ESP32 GND   (5 V-retour)
 ```
 
 De sterpunten zijn de **enige** plek waar de aftakkingen samenkomen. Elk
 verbruik heeft een eigen draad vanaf het sterpunt; er wordt niets
 doorgelust. Zo loopt de motorstroom niet door de GND van de ESP of de
-spanningsdeler.
+spanningsdeler. De **5 V-aftakking** loopt vanaf `Buck OUT+` naar de ESP, de
+twee HC-SR04's en de twee encoderprintjes; de retour van die 5 V-rail loopt via
+`Buck OUT−` naar de ESP-GND.
 
 ### Kabeldiktes
 
 | Traject | Dikte | Waarom |
 |---|---|---|
-| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`GND` | **20 AWG** (≈0,5 mm²) | motorstroom (samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
-| Sterpunt → buck `IN±`, ESP `GND`, sensoren | **22 AWG** (≈0,33 mm²) | buck/ESP samen ~0,5 A continu |
+| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`GND` | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
+| Sterpunt → buck `IN±`, ESP `GND`, sensoren | **22 AWG** (≈0,33 mm²) | schatting: buck/ESP samen ~0,5 A continu |
 | Deler (200k/10k) en meetpunt → GPIO33 | **26 AWG** (≈0,14 mm²) | < 1 mA; dun en soepel |
 | `AO1/AO2/BO1/BO2` → motoren | **22 AWG** | kort, max ~1,2 A per kanaal continu |
 
@@ -508,12 +517,12 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 
 | Koppelstuk | Waar | Let op |
 |---|---|---|
-| **XT30** male + female (2 paar) | pack loskoppelbaar | **female aan de accuzijde** (geen blootliggende pinnen) |
-| **Inline zekeringhouder** 5×20 mm + **3–5 A traag** | in `P+`, direct na de BMS | traag i.v.m. motor-inrush; bij veel stall-momenten **5 A**; nooit overbruggen |
-| **WAGO 221**-413/415 | +sterpunt en −sterpunt | 11 mm strippen; geen getinde aders (tin vloeit koud); adereindhuls bij fijn litze |
-| **4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | tang goed knijpen, daarna isolatiehuls erover |
+| **XT30** male + female (2 paar) | tussen BMS `P+` en zekering | pack loskoppelbaar; **female aan de accuzijde** (geen blootliggende pinnen) |
+| **Inline zekeringhouder** 5×20 mm + **5 A traag** | in `P+`, direct na de BMS | traag i.v.m. motor-inrush; nooit overbruggen |
+| **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
+| **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
-| **Krimpkous 2:1** | elke soldering | minimaal 2× de aderdikte, volledig over de soldering |
+| **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
 | **Perfboard 5×7 cm** | spanningsdeler | deler vastzetten; meetpunt apart laten |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
 
@@ -521,8 +530,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 
 | Van → naar | Kabel | Koppelstuk |
 |---|---|---|
-| BMS `P+` → zekering | 20 AWG rood | XT30 / gesoldeerd |
-| Zekering → KCD1 | 20 AWG | 4,8 mm female spade |
+| BMS `P+` → XT30 (female) | 20 AWG rood | XT30 (female aan de accuzijde) |
+| XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
+| Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
 | KCD1 → +sterpunt | 20 AWG | WAGO 221 |
 | +sterpunt → TB6612 `VM` | 20 AWG | gesoldeerd aan headerpin |
 | +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
@@ -530,7 +540,11 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | −sterpunt → buck `IN−` | 22 AWG | soldeereilandje |
 | −sterpunt → ESP `GND` | 22 AWG | dupont/JST |
 | −sterpunt → deler-10k | 26 AWG | perfboard |
+| −sterpunt → sensoren `GND` (HC-SR04 ×2, encoderprintjes ×2) | 22 AWG | JST-XH / soldeereilandje |
 | Buck `OUT+` → ESP `5V` | 22 AWG | JST-XH (label "USB óf buck") |
+| Buck `OUT+` → HC-SR04 `VCC` ×2 | 22 AWG | JST-XH / soldeereilandje |
+| Buck `OUT+` → encoderprintjes `VCC` ×2 | 22 AWG | JST-XH / soldeereilandje |
+| Buck `OUT−` → ESP `GND` (5 V-retour) | 22 AWG | JST-XH (label "USB óf buck") |
 | Deler-meetpunt → GPIO33 | 26 AWG | dupont female 1-pin |
 | TB6612 `AO1/AO2/BO1/BO2` → motoren | 22 AWG | motortabs + krimpkous |
 
@@ -540,10 +554,13 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 > houders voordat je gaat solderen.
 
 1. **Voorbereiden:** cellen uit het pack, pack losgekoppeld, multimeter bij de hand.
-2. **Zekering in `P+`:** monteer de inline zekeringhouder direct na de BMS. Aan de
-   packzijde een XT30, aan de andere zijde 20 AWG-ader naar de KCD1.
-3. **KCD1:** 4,8 mm spades aan beide aders, isolatiehulzen erover, schakelaar in
-   het paneel. Controleer met de multimeter dat hij echt onderbreekt.
+2. **Zekering in `P+`:** monteer de inline zekeringhouder direct na de BMS. Zet
+   de **XT30** tussen BMS `P+` en de zekering: female (bus) aan de accuzijde,
+   male aan de zekeringzijde. Aan de andere zijde van de zekering een 20 AWG-ader
+   naar de KCD1.
+3. **KCD1:** ca. 4,8 mm spades aan beide aders (breedte op de schakelaar
+   controleren), isolatiehulzen erover, schakelaar in het paneel. Controleer met
+   de multimeter dat hij echt onderbreekt.
 4. **Sterpunten maken:** +sterpunt en −sterpunt met WAGO's, vastgezet zodat ze
    niet kunnen bewegen.
 5. **`+`-pad:** KCD1 → +sterpunt. Vanaf het +sterpunt 20 AWG naar TB6612 `VM`,
@@ -552,6 +569,8 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
    `GND`, 22 AWG naar buck `IN−`, ESP `GND` en sensoren, 26 AWG naar de
    deler-10k.
 7. **Buck-uitgang:** `OUT+`/`OUT−` op een JST-XH, label **"USB óf buck"**.
+   `OUT+` gaat naar ESP `5V`, HC-SR04 `VCC` (×2) en encoderprintjes `VCC` (×2);
+   `OUT−` is de 5 V-retour naar ESP `GND`.
 8. **Deler:** 100k + 100k + 10k op het perfboard, meetpunt als losse draad naar
    GPIO33 (nog niet aansluiten).
 9. **Afwerken:** krimpkous over elke soldering, trekontlasting met tie-wrap/P-clip,
@@ -566,7 +585,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | Pack `P+` – `P−`, schakelaar aan | **8,0 V** (6,6–8,4 V) | multimeter op de sterpunten |
 | Buck `OUT+` – `OUT−` | **5,0 V** ±0,1 V | op de JST-XH |
 | Deler-meetpunt – GND | **0,38 V** bij 8,0 V (0,40 V bij 8,4 V) | 8,0 × 10/210 = 0,381 V |
-| `P+` – `P−` vóór inschakelen | **∞ Ω** | continuïteit op de bedrading; zekering eruit, schakelaar uit |
+| `P+` – `P−` vóór inschakelen | **∞ Ω** (alleen met het pack losgekoppeld; anders meet je de BMS/accuspanning) | continuïteit op de bedrading; XT30 los, zekering eruit, schakelaar uit |
 | GND-netten onderling | **0 Ω** | sterpunt – ESP GND – TB6612 GND – buck `OUT−` |
 | +sterpunt – −sterpunt | **geen 0 Ω** | nooit een directe kortsluiting |
 
@@ -586,7 +605,6 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 - **Geen breadboard/jumpers in het voedingspad** (gotcha 23): contactweerstand
   door trillingen geeft resetten en valse noodstops.
 - **Nooit direct aan een 18650 solderen** — gebruik de houdercontacten.
-- **WAGO's:** niet vertinnen. Tin is koudvloeibaar en de klem wordt los.
 - **Eerste inschakeling zonder ESP** en met de wielen vrij; daarna pas de
   signaal- en sensorbekabeling aansluiten.
 
