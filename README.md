@@ -5,7 +5,7 @@
 
 # mini — Rover → Drone Familie Project
 
-**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, alle sensoren geverifieerd) · **onderweg:** Romi-aandrijflijn + accu-onderdelen · **bestelling compleet**
+**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, IMU/sonar/lijnsensoren geverifieerd) · **accupack gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck 5,0 V) · **onderweg:** Romi-chassis + encoders (levering verwacht **2026-12-05**) · **bestelling compleet**
 
 ---
 
@@ -24,9 +24,9 @@ echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
 | HC-SR04 ×2 | ✅ | non-blocking + mediaanfilter getest |
 | TCRT5000 ×4 | ✅ | drempel gevalideerd op montagehoogte (#18) |
 | Buck MP1584 | ✅ | 5,06 V gemeten (#2) |
-| Encoders | 🟡 | aanwezig; 2880-tick-telling nog verifiëren (#10) |
-| Accu + 2S BMS | ⏳ | nog bouwen (#11) |
-| Romi-aandrijflijn | ⏳ | onderweg (#5) |
+| Encoders | ⏳ | levering verwacht **2026-12-05**; 2880 ticks per wielomwenteling (28.800 per 10 slagen) nog verifiëren (#10) |
+| Accu + 2S BMS | ✅ | gebouwd: cellen 4,00/4,00 V, pack 8,0 V, BMS aangesloten; spanningsdeler #4/#21 nog open |
+| Romi-aandrijflijn | ⏳ | levering verwacht **2026-12-05** (#5) |
 | Externe noodstop | ⏳ | nog bouwen (#16) |
 
 **Firmware / ground station**
@@ -79,7 +79,12 @@ echte rover geverifieerd · ⏳ = wacht op onderdelen of nog te bouwen
 
 ---
 
-## 🚀 Quick Start (wanneer hardware binnen is)
+## 🚀 Quick Start
+
+> **Nu al bruikbaar:** firmware flashen en het ground station tegen de nep-rover
+> draaien kan zonder Romi. **Rijden op de echte rover** kan zodra het Romi-chassis
+> + de encoders binnen zijn (levering verwacht **2026-12-05**). Zie de status-tabel
+> hierboven.
 
 > **Nieuw hier / zelf bouwen?** Volg de volledige **bouwgids: [docs/build.md](docs/build.md)**
 > (van onderdelen tot rijdende rover). Hieronder de korte commando's.
@@ -233,7 +238,7 @@ rover-drone/
 | 3 | Breadboard opbouw (**werkbank**) | Voeding, spanningsdelers, signalen — voor de rover daarna solderen (#22) |
 | 4 | Chassis montage | Romi: motoren in clips, wielen, caster, zelfgemaakt sensordek |
 | 5 | Encoders monteren | Magneet op achteras, printje solderen (VCC/GND/A/B) |
-| 6 | **Encoderverificatie** | 10 wielomwentelingen met de hand = **28.800 ticks** |
+| 6 | **Encoderverificatie** | 10 wielomwentelingen met de hand = **28.800 ticks** (2880 per slag) |
 | 7 | Elektronica mounten | M3 set + nylon spacers |
 | 8 | Firmware upload | `pio run -t upload` |
 | 9 | Serial monitor | Check boot logs, WiFi AP start |

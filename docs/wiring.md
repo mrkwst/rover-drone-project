@@ -395,6 +395,21 @@ Zet hem in de **`P+`-lijn**, ná de BMS.
 - Gebruik **twee losse 18650-houders met contacten**, niet de dubbele houder:
   die zet de cellen meestal **parallel** (3,7 V) en dan klopt de hele rover niet meer.
 - **Nooit direct aan een 18650 solderen.** Hitte beschadigt de cel. Gebruik houdercontacten.
+- **Cellen uit de houder halen:** gebruik een **pull-tab** (een strookje tape of
+  een lusje om de cel) en trek recht omhoog. Wrik ze niet met een schroevendraaier
+  of mes los — dat beschadigt de celwrap, de isolatie en de contacten.
+
+### ✅ Gemeten (2026-12-05)
+
+| Meting | Waarde |
+|---|---|
+| Cel 1 (rust) | **4,00 V** |
+| Cel 2 (rust) | **4,00 V** |
+| Pack, `P+` vs `P−` (schakelaar aan) | **8,0 V** |
+| Buck OUT | **5,0 V** (eerder 5,06 V gemeten) |
+
+Het accupack is **gebouwd en gemeten** (BMS aangesloten als `B−` → `BM` → `B+`).
+De **spanningsdeler → GPIO33 is nog open** (#4/#21).
 
 ### Laden: externe lader, niet via de BMS
 
@@ -434,8 +449,8 @@ Vout_max = 8.4V / 21 = 0.4V ✓ Veilig voor ESP32 ADC (0-3.3V)
 Meet op GPIO 33 (ADC1_CH5, input only)
 ✅ ADC1 - werkt NORMAAL met actieve WiFi, geen workaround nodig!
 
-De deler tikt af op de pack-spanning (ná de BMS, vóór de schakelaar of erna — kies
-na de schakelaar, dan leest hij 0V als de rover uit staat).
+De deler tikt af op de pack-spanning **ná de schakelaar** (en ná de BMS), zodat
+hij **0 V** leest als de rover uit staat.
 ```
 
 > De 100k/100k/10k-keten is hoogohmig (~40 µA). Prima voor een indicatie, maar

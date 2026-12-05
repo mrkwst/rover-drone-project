@@ -76,5 +76,7 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
 - Exclusief verzendkosten en de optionele 12 V-adapter.
-- De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld; de
-  Romi-aandrijflijn (€51,50) is onderweg.
+- De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld en
+  **binnen**; het accupack is **gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck
+  5,0 V). De Romi-aandrijflijn + encoders (€51,50) zijn **onderweg** (verwacht
+  **2026-12-05**).
