@@ -10,8 +10,10 @@ moeten uitzoeken). Zie ook [`vision.md`](vision.md).
 ---
 
 ## Mijlpaal 1: De rover rijdt op afstand
-Begint met de bestaande hardware; grotendeels **code-klaar** en wacht op de
-Romi-levering.
+Grotendeels **code-klaar**. Alleen de **Romi-aandrijflijn + encoders** worden nog
+verwacht (levering **2026-12-05**); alle overige onderdelen zijn binnen en het
+**accupack is gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck 5,0 V). Assemblage
+(#5) wacht op de Romi; de spanningsdeler (#4/#21) is nog open.
 - **Uitkomst (meetbaar):** vanaf het ground station rijdt de rover vooruit/
   achteruit en draait; de telemetrie toont de encodersnelheid en de PID **volgt
   het setpoint binnen ~10%**; de obstakelstop grijpt in; de noodstop werkt.
@@ -19,7 +21,7 @@ Romi-levering.
   WASD-besturing, PID-tuning.
 - **Risico's:** encoder-richting/CPR-omrekening, PID-instabiliteit,
   draadbreuk/soldeerwerk.
-- **Spikes:** de 28.800-tick-encodertest; de PID-ramp op de bank.
+- **Spikes:** de 2880-tick-encodertest (28.800 ticks per 10 wielslagen); de PID-ramp op de bank.
 
 ## Mijlpaal 2: Autonoom op een parcours
 - **Uitkomst (meetbaar):** de rover volgt zelfstandig een lijn op een eenvoudig

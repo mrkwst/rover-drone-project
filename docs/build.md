@@ -9,12 +9,17 @@ staan steeds gelinkt.
 | | Betekenis |
 |---|---|
 | ✅ | **Geverifieerd** — zo hebben wij het gedaan, en het werkt |
-| ⏳ | **Nog te doen / onbewezen** — kan pas als de onderdelen er zijn; wij hebben deze stap nog niet doorlopen (behandel als TODO) |
+| ⏳ | **Nog te doen / onbewezen** — wij hebben deze stap nog niet doorlopen (behandel als TODO) |
 | ⚠️ | **Valkuil** — hier gaat het vaak mis |
 
-> Eerlijk over de stand: fasen 1 en 5 zijn grotendeels ✅ (elektronica + kalibratie
-> op de werkbank). Fasens 2–4 en 6 wachten op de Romi-aandrijflijn en de accu en
-> zijn dus ⏳. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
+> Eerlijk over de stand: **fase 1 en 5** zijn grotendeels ✅ (elektronica +
+> kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en gemeten**, maar
+> het **aankoppelen (#11)** is nog open. **Fase 6 (firmware & ground station) is
+> code-matig klaar** (🟡: nog niet op de echte rover geverifieerd); alleen de
+> **rijtest in §7 (fase 7)** is open. **Fase 3** (Romi-aandrijflijn) wacht op de levering
+> van Romi + encoders (verwacht **2026-12-05**); **fase 4** volgt daarna. De
+> accu-monitor (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog
+> open. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
 
 ---
 
@@ -35,7 +40,8 @@ staan steeds gelinkt.
 **Doel:** eerst alles los testen, vóór er iets op de rover wordt geschroefd.
 
 1. **Headers solderen** op de TB6612FNG en de MPU-6050 (de ESP32 heeft ze al). ✅ (#3)
-2. **Buck nameten.** MP1584 is **vast** 5 V → meet ~5,0 V (bij ons 5,06 V). ⚠️ Nooit
+2. **Buck nameten.** MP1584 is **vast** 5 V → meet ~5,0 V (bij ons 5,0 V
+   gemeten op 2026-12-05; eerder 5,06 V met 12 V in). ⚠️ Nooit
    USB én buck tegelijk op de ESP32. ✅ (#2)
 3. **Breadboard-opbouw:** voeding, spanningsdelers en signalen. Volg
    **[`wiring.md`](wiring.md)** (dat is de gezaghebbende pinout) en
@@ -51,23 +57,31 @@ staan steeds gelinkt.
 
 ---
 
-## 2. Accu-pack bouwen ⏳ (#11)
+## 2. Accu-pack bouwen 🟡 (#11 — pack-deel klaar, aankoppelen open)
 
 **Doel:** 2S 18650-pack met BMS en hoofdschakelaar.
+
+> 🟡 **Pack-deel klaar, aankoppelen open.** Het pack is gebouwd en gemeten, maar
+> #11 is pas klaar als de spanningsdeler (#4/#21) is aangesloten en de eerste
+> accutest op de rover is gedaan (USB eruit).
 
 > ⚠️ **Veiligheid eerst.** Onze cellen zijn **onbeschermd** (8 A). Soldeer **nooit**
 > direct aan een cel — gebruik de houders. De BMS is verplicht.
 
-1. Twee **losse** 18650-houders (met contacten) — niet de plastic bracket. ⏳
-2. **2S BMS:** `B+`, `B−` en **`BM` exact op het midden** (tussen de twee cellen).
-   ⏳
-3. **Hoofdschakelaar** (KCD1) in de plusleiding naar de rover. ⏳
+1. Twee **losse** 18650-houders (met contacten) — niet de plastic bracket. ✅
+2. **2S BMS:** `B+` → pack `+`, `B−` → pack `−`, en **`BM` → middenpunt**
+   (tussen de twee cellen). ✅ aangesloten.
+3. **Hoofdschakelaar** (KCD1) in de plusleiding naar de rover. ✅
 4. **Naven en meten:** pack-spanning 6,6–8,4 V; laad **extern** met de OT6229-lader
-   (cellen buiten de rover). ⏳
-5. Later in §5: de **accu-monitor** kalibreren (#21).
+   (cellen buiten de rover). ✅ Gemeten: cellen **4,00 / 4,00 V**, pack **8,0 V**,
+   buck **5,0 V**. Laad de cellen altijd samen en buiten de rover.
+5. **Spanningsdeler → GPIO33 (#4/#21):** nog open. De deler komt **ná de
+   schakelaar**, zodat de ADC 0 V leest als de rover uit staat.
+6. Later in §5: de **accu-monitor** kalibreren (#21). ⏳
 
 **Verwacht resultaat:** een pack dat je met de schakelaar aan/uit zet, met een
-gemeten spanning die klopt met de multimeter.
+gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (8,0 V pack,
+5,0 V buck); **aankoppelen + deler (#11/#4/#21) nog open**.
 
 ---
 
@@ -111,14 +125,17 @@ gemeten spanning die klopt met de multimeter.
 1. **IMU** — 6-standen, `C` binnen 3 s na boot. ✅ (#12) — controle: vectorlengte
    ~1,00 g en yaw-drift ~1°/min. Een nieuwe montage-oriëntatie → mapping
    vastleggen. ⏳ (#13)
-2. **Accu-monitor** — deler 21:1, drempels (`BAT_LOW_WARNING`/`BAT_CRITICAL`)
-   verifiëren tegen de multimeter. ⏳ (#21)
+2. **Accu-monitor** — deler 21:1 **ná de schakelaar → GPIO33** (#4/#21, nog open),
+   drempels (`BAT_LOW_WARNING`/`BAT_CRITICAL`) verifiëren tegen de multimeter. ⏳ (#21)
 3. **Lijnsensoren** — drempel is op montagehoogte al gevalideerd (✅ #18), maar
    **hercontroleer op de echte vloer** met de zwarte tape. ⏳
 
 ---
 
-## 6. Firmware & ground station
+## 6. Firmware & ground station 🟡
+
+> 🟡 **Code-matig klaar** (#24, #25, #20, #30), maar nog niet op de echte rover
+> geverifieerd. Alleen de **rijtest in §7 (fase 7)** is hier nog open.
 
 1. **Clonen:**
    ```bash
@@ -190,9 +207,11 @@ volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
 - [ ] Rover rijdt 5 m vooruit/achteruit en draait op zijn as (⏳)
 - [ ] Stopt < 0,5 s na loslaten / bij een obstakel (⏳)
 - [ ] Accu-monitor klopt met de multimeter (⏳)
-- [ ] Encoders: 28.800 ticks per 10 wielslagen (⏳)
+- [ ] Encoders: 2880 ticks/slag, 28.800 per 10 wielslagen (⏳)
 - [ ] Alles gesoldeerd, niets los op het chassis (⏳)
-- [ ] Firmware bouwt vanaf een verse clone (`pio run`) ✅
+- [x] Accupack (pack-deel) gebouwd en gemeten: cellen 4,00/4,00 V, pack 8,0 V,
+      buck 5,0 V — aankoppelen (#11) nog open
+- [ ] Firmware bouwt vanaf een verse clone (`pio run`)
 
 ---
 

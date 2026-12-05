@@ -4,7 +4,7 @@ OTRONIC,TB6612FNG Motor Driver,https://otronic.nl/en/motor-driver-module-tb6612f
 OTRONIC,HC-SR04 Ultrasonic Sensor,https://otronic.nl/en/hc-sr04-ultrasonic-distance-sensor,2.89,2,5.78,"Voor + achter; Echo via 1k/2k deler",Besteld
 OTRONIC,MPU-6050 Accelerometer/Gyro,https://otronic.nl/en/acceleration-accelerometer-and-gyroscope-i2c-mpu-6050,3.75,1,3.75,"Headers zelf gesoldeerd; Wire1 op GPIO16/17",Besteld
 OTRONIC,TCRT5000 1-kanaals IR Module,https://otronic.nl/en/tcrt5000-1-channel-ir-infrared-sensor-module-for-line-tracking,1.40,4,5.60,"OP 3V3 VOEDEN - GPIO34-39 zijn niet 5V-tolerant",Besteld
-OTRONIC,Samsung INR18650-35E 3400mAh 8A,https://otronic.nl/en/samsung-18650-rechargeable-battery-3-6v-3400mah-8a,11.00,2,22.00,"ONBESCHERMD (Protected: No, 8A) - 2S BMS verplicht",Besteld
+OTRONIC,Samsung INR18650-35E 3400mAh 8A,https://otronic.nl/en/samsung-18650-rechargeable-battery-3-6v-3400mah-8a,11.00,2,22.00,"ONBESCHERMD (Protected: No, 8A) - 2S BMS verplicht",Binnen (besteld 2026-11-29)
 OTRONIC,2x 18650 houder 'switchable clamp',https://otronic.nl/en/2x-18650-battery-holder-with-switchable-clamp,0.65,1,0.65,"BLEEK ALLEEN PLASTIC - geen contacten -> onbruikbaar",Onbruikbaar
 OTRONIC,Buck XH957 5V 3A (OT253-B47),https://otronic.nl/en/step-down-buck-converter-from-4-5v-24v-to-5v-3a-4r7-adjustable-output,2.35,1,2.35,"DEFECT: 0V uit bij 12V in en EN hoog",Defect
 OTRONIC,Mini Breadboard 170,https://otronic.nl/en/breadboards,0.95,1,0.95,"Alleen werkbank; niet op de rover (trillingen) - zie gotcha 23 / issue #22",Besteld
@@ -14,9 +14,9 @@ OTRONIC,Mini sleutel M2.5/M3/M4,https://otronic.nl/en/tools,1.80,1,1.80,"",Beste
 Opencircuit,Pololu Romi Chassis Kit - Black,https://opencircuit.nl/product/romi-chassis-kit-black,36.40,1,36.40,"2x 120:1 motor + 2x 70mm wiel + caster",Besteld (onderweg)
 Opencircuit,Pololu Magnetic Encoder Paar 12 CPR,https://opencircuit.nl/product/magnetic-encoder-paar-mini-plastic-gearmotors,15.10,1,15.10,"",Besteld (onderweg)
 Amazon,2WD Smart Car Chassis (DollaTek),https://hobbyelectronica.nl/en/product/smart-car-robot-chassis-2wd-platform/,12.95,1,12.95,"TERUG: encoderprintjes ontbraken",Retour
-OTRONIC,18650 single battery holder (OT2095-B111),https://otronic.nl/en/18650-single-battery-holder,1.00,2,2.00,"Met contacten; 2 losse i.p.v. dubbel (die is parallel)",Besteld 2026-11-29
-OTRONIC,Tuimelschakelaar KCD1 ON/OFF 6A/250V 2-pin (OT3785),https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html,1.99,1,1.99,"Hoofdschakelaar P+ -> rover; ontbrak nog in de BOM",Besteld 2026-11-29
-OTRONIC,2S BMS laad- en protectiebordje (OT3681),https://otronic.nl/en/2s-bms-charging-and-protection-board-for-2x-18650,2.00,1,2.00,"over-ontladen / overladen / kortsluiting",Besteld 2026-11-29
-OTRONIC,Lader 2x 18650 (OT6229),https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html,15.00,1,15.00,"extern laden, cellen buiten de rover; ondersteunt flat top (onze cellen)",Besteld 2026-11-29
--,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.06V) - geen kosten",Vervallen
+OTRONIC,18650 single battery holder (OT2095-B111),https://otronic.nl/en/18650-single-battery-holder,1.00,2,2.00,"Met contacten; 2 losse i.p.v. dubbel (die is parallel)",Binnen (besteld 2026-11-29)
+OTRONIC,Tuimelschakelaar KCD1 ON/OFF 6A/250V 2-pin (OT3785),https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html,1.99,1,1.99,"Hoofdschakelaar P+ -> rover; ontbrak nog in de BOM",Binnen (besteld 2026-11-29)
+OTRONIC,2S BMS laad- en protectiebordje (OT3681),https://otronic.nl/en/2s-bms-charging-and-protection-board-for-2x-18650,2.00,1,2.00,"over-ontladen / overladen / kortsluiting",Binnen (besteld 2026-11-29)
+OTRONIC,Lader 2x 18650 (OT6229),https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html,15.00,1,15.00,"extern laden, cellen buiten de rover; ondersteunt flat top (onze cellen)",Binnen (besteld 2026-11-29)
+-,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel

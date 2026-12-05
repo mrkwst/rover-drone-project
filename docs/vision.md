@@ -52,8 +52,9 @@ plezierig familieproject nodig waarin:
   programmeren pas als de rover betrouwbaar rijdt).
 - **Budget:** het totale budget is **krap** ten opzichte van wat al is uitgegeven;
   elke uitbreiding moet worden afgewogen.
-- **Levertijden:** de Romi/accu-onderdelen zijn nog onderweg, dus hardware-
-  verificatie schuift.
+- **Levertijden:** alleen de Romi-aandrijflijn + encoders zijn nog onderweg
+  (verwacht **2026-12-05**); de overige onderdelen zijn binnen en het accupack is
+  gebouwd, dus alleen hardwareverificatie op de Romi schuift.
 
 ## Constraints
 - **Budget:** ~€150 **totaal voor het hele project tot nu toe** (inclusief de al
