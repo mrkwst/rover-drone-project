@@ -624,6 +624,11 @@ Romi 120:1 motor (extended backshaft):
                 ↑
           encoderprintje (hall-sensor)
 
+> **Montage-orde (Pololu): bord eerst, dan magneet.** Zet **eerst het
+> encoderprintje** op de motorbeugel vast en pers **daarna pas de magneet** op de
+> achteras. Zo bepaalt het bord de positie van de magneet en blijft de
+> luchtspleet klein.
+
 Encoderprintje (VCC / GND / A / B):
   VCC → 5V (buck)                      (printje mag 2,7-18V)
   GND → common GND

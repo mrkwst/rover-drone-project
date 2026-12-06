@@ -51,6 +51,12 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   (docs-only; `FW_VERSION` blijft 0.1.0).
 
 ### Gewijzigd
+- Documentatie (#77): **README is weer een landingspagina** (~150 regels) zonder
+  dubbele BOM-, pinout-, protocol-, testvolgorde- of troubleshootingtabellen. De
+  volledige troubleshooting staat nu in **`docs/troubleshooting.md`**
+  (docs-check en documentatie-index bijgewerkt); `docs/build.md` en het
+  encoderdiagram in `docs/wiring.md` noemen de montageorde **bord eerst, dan
+  magneet**. Geen firmware- of versiewijziging.
 - Documentatie bijgewerkt naar de stand van firmware `fc4ee6b` en de gemeten
   hardware (2026-12-05): README, sprint-01, roadmap, build, wiring, design en
   AGENTS. Romi-chassis + encoders staan weer als **onderweg** (levering verwacht

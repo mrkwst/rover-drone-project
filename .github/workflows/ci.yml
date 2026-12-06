@@ -132,6 +132,7 @@ jobs:
             docs/bom.csv \
             docs/bom-cheap.md \
             docs/build.md \
+            docs/troubleshooting.md \
             docs/images/logo_mini.png \
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \
