@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1540" viewBox="0 0 1800 1540" role="img" aria-labelledby="title desc">
 <title id="title">Carrier-board montage op schaal: on-board sockets, footprints, gaten en netten</title>
-<desc id="desc">Bovenaanzicht van het carrier-board (76 bij 107 mm, 30 bij 42 gaten op 2,54 mm) op de Romi (Ø165 mm). Alleen de modules op het board hebben een female-socket-outline (ESP32 2×15, TB6612 2×6, MPU 1×8, buck 1×4 = 54 pinnen); HC-SR04, TCRT5000 en encoders komen via JST/randconnectoren binnen. De TB6612-socket is 2×6 volgens wiring.md; verifieer op de eigen module (kan 2×8 zijn, dan 58 pinnen). De ESP32-footprint is nominaal 30-pins (48,5 bij 25,4 mm, rijafstand 22,86 mm) en moet op het eigen bord nagemeten worden. Verder: 4 M3-gaten (Ø3,2 mm), schaalbalk in mm, voedingsterpunten, rails, delers, I²C, motor-, encoder- en ultrasoonnetten, plus legenda. Detail A toont het 2S-accupack in de Romi-accubox op de basis: twee 18650-houders naast elkaar, ribben en tussenwand verwijderd, BMS en XT30. Alle labels blijven binnen hun kader; geen externe resources.</desc>
+<desc id="desc">Bovenaanzicht van het carrier-board (76 bij 107 mm, 30 bij 42 gaten op 2,54 mm) op de Romi (Ø165 mm), met zones, sockets, rails, sterpunten en netten. Detail A toont het 2S-accupack in de Romi-accubox: twee 18650-houders naast elkaar, ribben en tussenwand verwijderd, BMS en XT30. Geen externe resources.</desc>
 
 <defs>
   <pattern id="perf" x="510" y="432" width="12.7" height="12.7" patternUnits="userSpaceOnUse">
@@ -332,7 +332,7 @@
 <text x="180" y="1240" class="tiny" text-anchor="middle">20</text>
 <text x="230" y="1240" class="tiny" text-anchor="middle">30</text>
 <text x="280" y="1240" class="tiny" text-anchor="middle">40</text>
-<text x="80" y="1268" class="tiny" text-anchor="start">A4 liggend: schaal naar papier (detail A niet op schaal) · 1 raster = 2,54 mm · board 76 × 107 mm · de schaalbalk geldt bij elke print</text>
+<text x="80" y="1268" class="tiny" text-anchor="start">A4 liggend: hoofdboard ≈ 82 % (1:1,22) · detail A niet op schaal · 1 raster = 2,54 mm · board 76 × 107 mm · schaalbalk geldt bij elke print</text>
 
 <!-- Rechterpaneel: netten, signalen, voeding, legenda -->
 <rect x="1180" y="100" width="590" height="1150" fill="#fbfbfb" stroke="#d1d5db" stroke-width="2" rx="10"/>
@@ -441,21 +441,24 @@
 <!-- BMS naast de houders -->
 <rect x="288" y="1362" width="34" height="46" fill="#dcfce7" stroke="#16a34a" stroke-width="1.5" rx="3"/>
 <text x="305" y="1389" class="zoneTiny" text-anchor="middle">BMS</text>
-<!-- XT30 aan de rand -->
-<rect x="322" y="1432" width="24" height="20" fill="#fde68a" stroke="#b45309" stroke-width="1.5" rx="2"/>
+<!-- XT30 binnen de buitenwand (niet eroverheen) -->
+<rect x="300" y="1436" width="26" height="22" fill="#fde68a" stroke="#b45309" stroke-width="1.5" rx="2"/>
+<circle cx="307" cy="1447" r="2.5" fill="#ffffff" stroke="#b45309" stroke-width="1"/>
+<circle cx="319" cy="1447" r="2.5" fill="#ffffff" stroke="#b45309" stroke-width="1"/>
 <!-- Tie-wrap over de houders -->
 <line x1="160" y1="1358" x2="160" y2="1462" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3"/>
 <line x1="240" y1="1358" x2="240" y2="1462" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="4 3"/>
-<text x="225" y="1490" class="micro" text-anchor="middle">buitenwand = tray · XT30 aan de rand</text>
+<text x="225" y="1490" class="micro" text-anchor="middle">buitenwand = tray · XT30 binnen de wand</text>
 <text x="225" y="1506" class="micro" text-anchor="middle">ribben + tussenwand weg · tie-wrap + schuimpad</text>
 
 <!-- Detail A: specificatie -->
 <text x="380" y="1352" class="zone" text-anchor="start">2× 18650 in de accubox · ribben verwijderd · XT30 · BMS</text>
-<text x="380" y="1376" class="small" text-anchor="start">Box binnenwerk ≈ 87 × 50,5 × 16 mm · 2× single houder ≈ 77 × 42 × 19 mm · deksel sluit niet (Ø18 > Ø14,5)</text>
-<text x="380" y="1395" class="small" text-anchor="start">Buitenwand blijft staan = tray. Verwijder: tussenwand 4-/2-vaks, celwiegen/ribben, AA-contacten + opstaande gleufjes (vlak).</text>
-<text x="380" y="1414" class="small" text-anchor="start">Gereedschap: zijkniptang + hobby-/stanleymes, daarna vlakschuren · buiten doen (plastic spanen) · cellen eruit.</text>
-<text x="380" y="1433" class="small" text-anchor="start">Bevestiging: klittenband + tie-wrap om de houders · schuim-/rubberpad tegen rammelen · BMS naast de houders in de box.</text>
-<text x="380" y="1452" class="small" text-anchor="start">XT30 aan de rand → pack uitneembaar voor extern laden (OT6229) · draden via klein gat/over de rand naar het board.</text>
-<text x="380" y="1471" class="small" text-anchor="start">20 AWG van de box naar het −sterpunt, kort · motorgnd apart (20 AWG) · gewicht ≈ 120 g, laag &amp; centraal.</text>
-<text x="380" y="1494" class="tiny" text-anchor="start">Zie docs/mounting.md §7.2 · wiring.md §Fysiek aansluiten — voeding · bom.md §Voeding &amp; bekabeling.</text>
+<text x="380" y="1375" class="small" text-anchor="start">Box ≈ 87 × 50,5 × 16 mm (oorspronkelijk 6× AA: 4-vaks + 2-vaks) · 2 houders naast elkaar ≈ 77 × 42 × 19 mm</text>
+<text x="380" y="1393" class="small" text-anchor="start">Fit: 77 &lt; 87 ✓ (lengte) · 42 &lt; 50,5 ✓ (breedte) → past · hoogte 19 &gt; 16 → ≈ 3 mm boven de rand → deksel weg; check vrijloop dek</text>
+<text x="380" y="1411" class="small" text-anchor="start">Buitenwand blijft = tray. Verwijder: tussenwand 4/2-vaks, celwiegen/ribben, AA-contacten + opstaande gleufjes (vlak).</text>
+<text x="380" y="1429" class="small" text-anchor="start">Gereedschap: zijkniptang + hobby-/stanleymes, daarna vlakschuren · buiten doen (plastic spanen) · cellen eruit.</text>
+<text x="380" y="1447" class="small" text-anchor="start">Bevestiging: klittenband + tie-wrap · schuim-/rubberpad · BMS naast de houders · XT30 binnen de wand (extern laden, OT6229).</text>
+<text x="380" y="1465" class="small" text-anchor="start">Veiligheid: BMS, draden en pack-contacten isoleren (tape/krimpkous) · geen losse metalen delen · gezwollen cel niet gebruiken.</text>
+<text x="380" y="1483" class="small" text-anchor="start">Bestaande box-draden/terminal: op de fysieke box verifiëren → verwijderen of isoleren · 20 AWG P− → −sterpunt, kort.</text>
+<text x="380" y="1503" class="tiny" text-anchor="start">Gewicht ≈ 120 g (schatting) · zie docs/mounting.md §7.2 · wiring.md §Fysiek aansluiten — voeding.</text>
 </svg>

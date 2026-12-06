@@ -453,26 +453,38 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 ### 7.2 Accupack in de Romi-accubox (optie A)
 
 Beslissing (2026-12-06): het 2S-accupack gaat in de **Romi-accubox** — laag en
-gecentreerd, tussen de wielen. De box is daar niet leeg voor: de binnenkant wordt
-**omgebouwd tot een tray** voor twee losse 18650-houders. Zie **detail A** in
+gecentreerd, tussen de wielen. Optie A is gekozen boven **optie B** (pack bovenop
+de box) en **optie C** (pack naast de box), omdat A het zwaartepunt laag en
+gecentreerd houdt. De box is daar niet leeg voor: de binnenkant wordt **omgebouwd
+tot een tray** voor twee losse 18650-houders. Zie **detail A** in
 [`images/mounting_layout.svg`](images/mounting_layout.svg).
 
 #### Maten en plaatsing
 
 | | |
 |---|---|
-| **Box binnenwerk** | **≈ 87 × 50,5 mm**, diepte **≈ 16 mm** (Romi-accubox, oorspronkelijk 4× AA) |
-| **Houders** | **2× 18650 single houder** (`OT2095-B111`) naast elkaar, **≈ 77 × 42 × 19 mm** |
-| **Samen** | footprint past in de box; **lengte mee met de box** (beide houders in de lengterichting) |
-| **Deksel** | **sluit niet**: 18650 is **Ø18 mm**, AA is **Ø14,5 mm**; laat het deksel weg of pas het aan |
-| **Gewicht** | **≈ 120 g** incl. cellen en BMS; laag en centraal → gunstig voor de stabiliteit |
+| **Box binnenwerk** | **≈ 87 × 50,5 × 16 mm** (lengte × breedte × hoogte); Romi-accubox, oorspronkelijk **6× AA** (4-vaks + 2-vaks) |
+| **Eén houder** | `OT2095-B111` single 18650-houder: **≈ 77 × 21 × 19 mm** (lengte × breedte × hoogte) |
+| **Twee houders** | **naast elkaar** over de breedte gelegd: **≈ 77 × 42 × 19 mm** (2 × 21 mm breed) |
+| **Oriëntatie** | de **77 mm**-lengte van elke houder ligt **mee met de lengte van de box** (87 mm); de twee houders liggen **naast elkaar** in de breedte (42 mm) |
+| **Fit lengte** | **77 < 87** ✓ → ≈ 10 mm speling |
+| **Fit breedte** | **42 < 50,5** ✓ → ≈ 8,5 mm speling |
+| **Fit hoogte** | **19 > 16** → de houders steken **≈ 3 mm boven de rand** uit |
+| **Deksel** | **weg**: hij sluit niet meer (cellen Ø18 > AA Ø14,5 én de houders steken uit); **check de vrijloop naar het dek** |
+| **Gewicht** | **≈ 120 g** (*schatting*) incl. cellen en BMS; laag en centraal → gunstig voor de stabiliteit |
 | **Positie** | **laag op de basis, tussen de wielen**, niet op het carrier-board |
 
 - De **buitenwand van de box blijft staan**; die vormt de **tray** die de twee
   houders op hun plek houdt.
-- De **deksel sluit niet** door de grotere diameter van de 18650's. Laat hem weg
-  of maak een uitsparing; dek de cellen niet af met metaal of kabelbundels.
+- De **deksel gaat eraf**: de houders (19 mm) steken ≈ 3 mm boven de 16 mm hoge
+  rand uit. **Controleer de vrijloop naar het dek** vóór de definitieve montage —
+  minstens die 3 mm plus marge voor draden, tie-wraps en het schuimpad. Dek de
+  cellen niet af met metaal of kabelbundels.
 - De **antenne** blijft vrij: geen accudeel of draad boven/naast de antenne.
+- **Bestaande box-draden/contacten:** controleer op de **fysieke box** of er nog
+  draden of een terminal aan de binnenkant zitten (sommige AA-boxen hebben een
+  uitgang). Verwijder die volledig of isoleer ze met tape/krimpkous; er blijft
+  geen los draaduiteinde of contact in de tray achter.
 
 #### Materiaal verwijderen (destructief, onherroepelijk)
 
@@ -480,7 +492,8 @@ gecentreerd, tussen de wielen. De box is daar niet leeg voor: de binnenkant word
 > de houders** en de box **los van de rover**. Plastic is niet-geleidend; werk de
 > randen daarna glad zodat er geen scherpe kanten achterblijven.
 
-1. **Tussenwand 4-vaks / 2-vaks wegknippen** — vlak met de vloer, geen richel.
+1. **Tussenwand 4/2-vaks wegknippen** — de wand tussen het 4-vaks- en het
+   2-vaks-deel, vlak met de vloer, geen richel.
 2. **Celwiegen/ribben op de bodem** vlak afsnijden.
 3. **AA-contacten verwijderen** en de **opstaande contactgleufjes** vlak
    afsnijden/schuren.
@@ -497,8 +510,9 @@ een bril.
   bodem en tegen de wanden tegen rammelen.
 - **BMS** (`OT3681`) **naast de houders in de box**; draden via een **klein gat**
   of **over de rand** naar het carrier-board.
-- **XT30 aan de rand** van de box: het pack blijft **uitneembaar** en de cellen
-  worden **extern** geladen met de lader (`OT6229`), nooit via de BMS.
+- **XT30 aan de rand** van de box (in detail A **binnen de buitenwand** getekend):
+  het pack blijft **uitneembaar** en de cellen worden **extern** geladen met de
+  lader (`OT6229`), nooit via de BMS.
 - **20 AWG** van de box (`P−`) naar het **−sterpunt** is kort → lage
   spanningsval. De **motorgnd van de TB6612 blijft een aparte 20 AWG-ader** naar
   hetzelfde −sterpunt; hij loopt niet via de accubox of de GND-rail. Zie
@@ -515,6 +529,10 @@ een bril.
 
 - **Cellen zijn onbeschermd** (INR18650-35E, 8 A): nooit kortsluiten, nooit
   verkeerd om, nooit mixen. De **2S BMS is verplicht**.
+- **Open cellen, geen deksel:** isoleer **BMS, draden en pack-contacten** met
+  tape of krimpkous; er liggen **geen losse metalen delen** (schroefjes,
+  veertjes, restanten AA-contact) in de box. Een **beschadigde of gezwollen cel**
+  gebruik je niet: apart en droog bewaren (en afvoeren), niet in het pack.
 - **Nooit direct aan een 18650 solderen**; gebruik de houdercontacten en haal de
   cellen eruit vóór het knippen/solderen.
 - **`BM` exact tussen de cellen** (balanceerpunt) — verkeerd aansluiten
@@ -627,8 +645,9 @@ een bril.
 - [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
 - [ ] HC-SR04's aan de voor-/achterrand; encoders op de motoren.
-- [ ] Accupack in de Romi-accubox op de basis (ribben/tussenwand weg, XT30, BMS,
-      tie-wrap); deksel sluit niet. KCD1 in de rand.
+- [ ] Accupack in de Romi-accubox op de basis (2 houders naast elkaar,
+      ribben/tussenwand weg, XT30, BMS, tie-wrap); deksel weg, ≈ 3 mm boven de
+      rand, vrijloop naar het dek gecontroleerd. KCD1 in de rand.
 - [ ] Sockets gesoldeerd, modules plugbaar; krimpkous en trekontlasting; geen
       losse jumpers/breadboard.
 - [ ] On-board female sockets 2,54 mm op maat gesoldeerd (**2×15, 2×6, 1×8,
