@@ -40,6 +40,25 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**, prijzen in € **inc
 
 ---
 
+<a id="montage-sockets"></a>
+## 🔌 Montage & sockets (#81)
+
+De modules op het carrier-board zitten in **2,54 mm female headers (sockets)**;
+de sockets worden gesoldeerd, de modules zijn plugbaar. Zie
+[`mounting.md` §2.1](mounting.md#21-bevestiging-met-female-headers-sockets).
+Een socket voegt **≈8,5 mm** hoogte toe; houd boven de hoogste module ≈5 mm
+vrijloop en laat de antenne en USB-connector vrij.
+
+| Onderdeel | Aantal | Leverancier | Doel | Status | Prijs |
+|---|---:|---|---|---|---:|
+| [40-pins header Female 2,54 mm](https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female) | 3 | Tinytronics | sockets op het carrier-board (2 strips nodig = 78 pinnen, 3e reserve) | Te bestellen | €1,38 |
+| [40-pins header Male 2,54 mm](https://www.otronic.nl/en/40-pin-header-male-254mm-black.html) | 1 | OTRONIC | buck-pinnen (alleen als de buck geen pinnen heeft) | **In bezit** (2× in werkbank) | €0,00 |
+
+**Subtotaal montage & sockets: €1,38** (female strips; de male strip is al in
+bezit en telt niet dubbel).
+
+---
+
 <a id="voeding-bekabeling"></a>
 ## 🔌 Voeding & bekabeling — fysiek aansluiten (#69, docs #70)
 
@@ -109,7 +128,7 @@ krappe kant.
 | Onderdeel | Aantal | Leverancier | Prijs | Toelichting |
 |---|---:|---|---:|---|
 | [Mini breadboard 170](https://otronic.nl/en/breadboards) | 1 | OTRONIC | €0,95 | **Alleen werkbank** — niet op de rover (trillingen, #22) |
-| [40-pin headers (breekbaar)](https://otronic.nl/en/jumpers-and-headers) | 2 | OTRONIC | €1,30 | Alleen TB6612 + MPU6050 nodig |
+| [40-pin headers (breekbaar)](https://otronic.nl/en/jumpers-and-headers) | 2 | OTRONIC | €1,30 | TB6612 + MPU6050 + buck-pinnen (male) |
 | [M3 standoff/screw/nut set (200-delig)](https://otronic.nl/en/enclosures-and-mounting) | 1 | OTRONIC | €19,25 | Montage |
 | [Mini sleutel M2.5/M3/M4](https://otronic.nl/en/tools) | 1 | OTRONIC | €1,80 | |
 | [12 V 2 A adapter + DC-jack](https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack) | 1 | OTRONIC | €6,99 | *Optioneel* — buck testen zonder labvoeding |
@@ -138,13 +157,14 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | | Bedrag |
 |---|---:|
 | Op de rover | €121,91 |
+| Montage & sockets | €1,38 |
 | Voeding & bekabeling | €22,45 |
 | Werkbank & gereedschap | €23,30 |
-| **Totaal gebruikt** | **€167,66** |
+| **Totaal gebruikt** | **€169,04** |
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
-- Inclusief de voeding/bekabeling (€22,45); exclusief verzendkosten en de
-  optionele 12 V-adapter.
+- Inclusief de montage/sockets (€1,38) en de voeding/bekabeling (€22,45);
+  exclusief verzendkosten en de optionele 12 V-adapter.
 - De **5 A Type T-zekering** en het lokale P-clips/tape-materiaal zijn nog niet
   geprijsd en zitten dus niet in dit totaal.
 - De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld en

@@ -236,7 +236,7 @@ gaan soms verloren, en dan zou een gemiste toets de verkeerde toestand geven).
 - [ ] Stopt < 0,5 s na loslaten / bij een obstakel (⏳)
 - [ ] Accu-monitor klopt met de multimeter (⏳)
 - [ ] Encoders: 2880 ticks/slag, 28.800 per 10 wielslagen (⏳)
-- [ ] Alles gesoldeerd, niets los op het chassis (⏳)
+- [ ] Sockets gesoldeerd, modules plugbaar; niets los op het chassis (⏳)
 - [x] Accupack (pack-deel) gebouwd en definitief gemeten: cellen 4,22/4,19 V
       (2026-12-06), pack ≈8,4 V, buck 5,0 V — aankoppelen (#11) nog open
 - [ ] Firmware bouwt vanaf een verse clone (`pio run`)
