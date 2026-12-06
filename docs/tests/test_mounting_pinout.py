@@ -1,7 +1,9 @@
 """Consistentiechecks voor het montageplan en de pin-layouts (#85).
 
 Deze tests bewaken de afspraken uit issue #85:
-- ESP32 2x15, TB6612 2x8, MPU 1x8 en buck 8 pinnen (2 per hoek) = 62 on-board.
+- ESP32 2x15, TB6612 2x8, MPU 1x8 en buck 8 pinnen (2 per hoek) = 62
+  modulepinnen; TB6612 splitst in 9 socketcontacten + 7 soldeerpads = 55
+  socketcontacten on-board.
 - TCRT5000 is een 3-pins digitale module op 3V3; de firmware leest de pin via
   de ADC (0/~4095), binair bruikbaar (#18).
 - De pin-tabellen in de docs komen overeen met ``firmware/src/pinout.h``.
@@ -216,7 +218,7 @@ class MountingPinLayoutTests(unittest.TestCase):
 
     def _onboard_rows(self) -> dict[str, list[str]]:
         section = split_section(
-            self.mounting, "#### On-board sockets", "**Totaal on-board"
+            self.mounting, "#### On-board sockets", "**On-board totaal"
         )
         rows: dict[str, list[str]] = {}
         for line in section.splitlines():
@@ -247,11 +249,23 @@ class MountingPinLayoutTests(unittest.TestCase):
             raise AssertionError(f"pin-rekensom klopt niet in {cell!r}")
         return total
 
-    def test_onboard_socket_counts_are_62(self) -> None:
+    @staticmethod
+    def _int_count(cell: str) -> int:
+        match = re.search(r"\d+", cell)
+        if not match:
+            raise AssertionError(f"geen getal in {cell!r}")
+        return int(match.group(0))
+
+    def test_onboard_module_pins_62_and_socket_contacts_55(self) -> None:
         rows = self._onboard_rows()
-        counts = {module: self._pin_count(cells[1]) for module, cells in rows.items()}
+        module_counts = {
+            module: self._pin_count(cells[1]) for module, cells in rows.items()
+        }
+        socket_counts = {
+            module: self._int_count(cells[2]) for module, cells in rows.items()
+        }
         self.assertEqual(
-            counts,
+            module_counts,
             {
                 "ESP32 DevKitC V1": 30,
                 "TB6612FNG": 16,
@@ -259,28 +273,58 @@ class MountingPinLayoutTests(unittest.TestCase):
                 "MP1584 buck": 8,
             },
         )
-        self.assertEqual(sum(counts.values()), 62)
-        self.assertRegex(self.mounting, r"30\s*\+\s*16\s*\+\s*8\s*\+\s*8\s*=\s*62")
+        self.assertEqual(sum(module_counts.values()), 62)
+        self.assertEqual(
+            socket_counts,
+            {
+                "ESP32 DevKitC V1": 30,
+                "TB6612FNG": 9,
+                "MPU-6050 (GY-521)": 8,
+                "MP1584 buck": 8,
+            },
+        )
+        self.assertEqual(sum(socket_counts.values()), 55)
+        self.assertRegex(self.mounting, r"62\s+modulepinnen")
+        self.assertRegex(self.mounting, r"55\s+socketcontacten")
         self.assertRegex(self.mounting, r"[Tt]wee strips van 40")
 
-    def test_tb6612_uses_2x8_and_motor_pads(self) -> None:
+    def test_tb6612_rule_is_signal_socket_power_direct(self) -> None:
         cells = self._onboard_rows()["TB6612FNG"]
-        tb6612 = " ".join(cells)
         self.assertEqual(self._pin_count(cells[1]), 16)
-        self.assertIn("2× 8", tb6612)
-        self.assertIn("VM", tb6612)
-        self.assertIn("2-pins klem", tb6612)
-        self.assertIn("AO1/AO2/BO1/BO2", tb6612)
-        self.assertIn("module opgedrukt", tb6612)
+        self.assertEqual(self._int_count(cells[2]), 9)
+        details = cells[3]
+        signal_pins = (
+            "VCC",
+            "GND",
+            "STBY",
+            "AIN1",
+            "AIN2",
+            "PWMA",
+            "BIN1",
+            "BIN2",
+            "PWMB",
+        )
+        direct_pins = ("VM", "vermogens-", "AO1/AO2/BO1/BO2")
+        for token in signal_pins + direct_pins:
+            self.assertRegex(details, re.escape(token))
+        self.assertRegex(details, r"\b7\b")
+        self.assertRegex(
+            details, r"[Ss]ignaal via socket,\s*voeding/motor direct"
+        )
+        self.assertRegex(details, r"moduleopdruk")
+        self.assertNotRegex(
+            details, r"[Aa]lle\s+\*{0,2}16\*{0,2}\s+headerposities"
+        )
 
     def test_buck_has_eight_pins_and_four_nets(self) -> None:
         cells = self._onboard_rows()["MP1584 buck"]
-        buck = " ".join(cells)
         self.assertEqual(self._pin_count(cells[1]), 8)
-        self.assertIn("2 per hoek", buck)
-        self.assertIn("4× 2-pins", buck)
+        self.assertEqual(self._int_count(cells[2]), 8)
+        self.assertRegex(cells[1], r"2 per hoek")
+        self.assertRegex(cells[2], r"4× 2")
+        details = cells[3]
         for net in ("IN+", "IN−", "OUT+", "OUT−"):
-            self.assertIn(net, buck)
+            self.assertRegex(details, re.escape(net))
 
     def test_tcrt_is_digital_three_pin_and_direct(self) -> None:
         section = split_section(
@@ -305,6 +349,12 @@ class DocsRemnantTests(unittest.TestCase):
     def test_no_old_socket_or_tcrt_remnants(self) -> None:
         forbidden = [
             (re.compile(r"2\s*[×x]\s*6\b"), "oude TB6612-indeling 2×6"),
+            (
+                re.compile(
+                    r"[Aa]lle\s+\*{0,2}16\*{0,2}\s+headerposities"
+                ),
+                "oude TB6612-regel 'alle 16 in socket'",
+            ),
             (re.compile(r"\b54\s*pinnen\b", re.IGNORECASE), "oud socket-totaal 54"),
             (re.compile(r"\banalo(og|ge)\b", re.IGNORECASE), "analoog/analoge"),
         ]
@@ -342,11 +392,15 @@ class OtherDocsConsistencyTests(unittest.TestCase):
 
     def test_bom_notes_module_print_as_source_of_truth(self) -> None:
         text = read_doc("bom.md")
-        self.assertIn("62 pinnen", text)
-        self.assertIn("2×8", text)
-        self.assertIn("2 per hoek", text)
-        self.assertIn("1×3", text)
-        self.assertIn("moduleopdruk", text)
+        self.assertRegex(text, r"62\s+modulepinnen")
+        self.assertRegex(text, r"55\s+socketcontacten")
+        self.assertRegex(text, r"2×8")
+        self.assertRegex(text, r"2 per hoek")
+        self.assertRegex(text, r"1×3")
+        self.assertRegex(
+            text,
+            r"(moduleopdruk|opgedrukt)[^\n]{0,160}\bleidend\b",
+        )
 
     def test_bom_cheap_uses_digital_tcrt(self) -> None:
         text = read_doc("bom-cheap.md")
@@ -375,6 +429,23 @@ class SvgTests(unittest.TestCase):
             counts[part] = counts.get(part, 0) + pins
         return counts
 
+    def _direct_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for elem in self.root.iter():
+            part = elem.attrib.get("data-direct")
+            if not part:
+                continue
+            pads = sum(1 for child in elem.iter() if local_name(child.tag) == "rect")
+            counts[part] = counts.get(part, 0) + pads
+        return counts
+
+    def _part_attrs(self) -> dict[str, dict[str, str]]:
+        return {
+            elem.attrib["data-part"]: elem.attrib
+            for elem in self.root.iter()
+            if "data-part" in elem.attrib
+        }
+
     def test_svg_is_valid_and_has_no_external_resources(self) -> None:
         for elem in self.root.iter():
             if local_name(elem.tag) in {"image", "script"}:
@@ -383,15 +454,38 @@ class SvgTests(unittest.TestCase):
                 if local_name(name) == "href" and re.match(r"(https?:)?//", value):
                     self.fail(f"externe href in SVG: {value}")
 
-    def test_socket_footprints_match_62_pins(self) -> None:
-        counts = self._socket_counts()
-        self.assertEqual(counts.get("esp32"), 30)
-        self.assertEqual(counts.get("tb6612"), 16)
-        self.assertEqual(counts.get("mpu"), 8)
-        self.assertEqual(counts.get("buck"), 8)
+    def test_socket_footprints_match_55_contacts_and_62_module_pins(self) -> None:
+        socket_counts = self._socket_counts()
         self.assertEqual(
-            sum(counts.get(part, 0) for part in ("esp32", "tb6612", "mpu", "buck")),
-            62,
+            {
+                part: socket_counts.get(part)
+                for part in ("esp32", "tb6612", "mpu", "buck")
+            },
+            {"esp32": 30, "tb6612": 9, "mpu": 8, "buck": 8},
+        )
+        self.assertEqual(
+            sum(
+                socket_counts.get(part, 0)
+                for part in ("esp32", "tb6612", "mpu", "buck")
+            ),
+            55,
+        )
+        direct_counts = self._direct_counts()
+        self.assertEqual(direct_counts.get("tb6612"), 7)
+        self.assertEqual(sum(direct_counts.values()), 7)
+        parts = self._part_attrs()
+        module_pins = {
+            part: int(parts[part]["data-module-pins"])
+            for part in ("esp32", "tb6612", "mpu", "buck")
+        }
+        self.assertEqual(
+            module_pins,
+            {"esp32": 30, "tb6612": 16, "mpu": 8, "buck": 8},
+        )
+        self.assertEqual(sum(module_pins.values()), 62)
+        self.assertEqual(int(parts["tb6612"]["data-direct-pins"]), 7)
+        self.assertEqual(
+            parts["tb6612"]["data-rule"], "signal-socket-power-direct"
         )
 
     def test_tcrt_svg_has_four_three_pin_modules(self) -> None:
@@ -401,16 +495,24 @@ class SvgTests(unittest.TestCase):
         self.assertIn("1×3", self.text)
         self.assertIn("digitaal", self.text)
 
-    def test_svg_labels_and_pad_notes_are_consistent(self) -> None:
-        self.assertIn("2×15", self.text)
-        self.assertIn("2×8", self.text)
-        self.assertIn("8 pinnen", self.text)
-        self.assertIn("2 per hoek", self.text)
-        self.assertIn("62", self.text)
-        self.assertNotIn("2×6", self.text)
-        self.assertNotIn("1×4 socket", self.text)
-        self.assertIn("motoruit → pads", self.text)
-        self.assertIn("IN±/OUT±: opdruk", self.text)
+    def test_svg_module_metadata_and_rule_are_consistent(self) -> None:
+        parts = self._part_attrs()
+        self.assertEqual(
+            {part: int(parts[part]["data-socket-pins"]) for part in parts},
+            {"esp32": 30, "tb6612": 9, "mpu": 8, "buck": 8},
+        )
+        self.assertEqual(int(parts["tb6612"]["data-module-pins"]), 16)
+        self.assertEqual(int(parts["tb6612"]["data-direct-pins"]), 7)
+        self.assertEqual(
+            parts["tb6612"]["data-rule"], "signal-socket-power-direct"
+        )
+        self.assertRegex(self.text, r"\b62\b")
+        self.assertRegex(self.text, r"\b55\b")
+        self.assertNotRegex(self.text, r"2×6")
+        self.assertNotRegex(self.text, r"1×4 socket")
+        self.assertNotRegex(
+            self.text, r"[Aa]lle\s+16\s+headerposities"
+        )
 
 
 if __name__ == "__main__":

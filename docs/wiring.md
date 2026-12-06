@@ -227,31 +227,30 @@ accupack (**8,0 V**, pre-charge) gemeten: **5,0 V** (2026-12-05). Module is goed
 ## 🔧 TB6612FNG Breakout Pinout
 
 ```
-TB6612FNG Breakout (top view, 2×8 = 16 pinnen; volgorde volgens moduleopdruk)
+TB6612FNG Breakout (top view, 2×8 = 16 modulepinnen; volgorde volgens moduleopdruk)
 
   ┌───────────────────────────────────────┐
   │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 1     │
   │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 2     │
   └───────────────────────────────────────┘
-   16 headerposities (2×8), geen losse 6+6+4-indeling.
+   2×8-raster: 9 socketcontacten (signaal) + 7 soldeerposities (voeding/motor).
+   Geen losse 6+6+4-indeling.
 
-Signaalgroep (via de 2×8 female socket op het carrier-board):
+Signaalgroep (9 pinnen, via de 2,54-mm socket op het carrier-board):
   VCC · GND · STBY · AIN1 · AIN2 · PWMA · BIN1 · BIN2 · PWMB
 
-Niet als losse rij / niet als 4-pins header:
+Direct gesoldeerd (7 pinnen, niet via de socket; 20 AWG):
+  VM + vermogens-GND → aparte 2-pins klem of gesoldeerde carrier-pads
+  naast het 2×8-raster.
   AO1/AO2/BO1/BO2 zijn de motoruitgangen. Soldeer de motordraden direct op
   de bijbehorende pinnen/pads (Romi-motordraden). Er komt geen aparte
   4-pins connector naast de module.
 
-Los van de socket (20 AWG):
-  VM + vermogens-GND → aparte 2-pins klem of gesoldeerde carrier-pads
-  naast de 2×8-socket.
-
 Onze wiring:
   VM     → 2S Battery (7.4V) direct (2-pins klem/pad, niet via socket)
   VCC    → ESP32 3V3 (3,3 V-logica; geen aparte regulator)
-  GND    → twee pinnen: vermogens-GND → −sterpunt (20 AWG);
-           logica-GND → GND-rail (22 AWG)
+  GND    → twee pinnen: vermogens-GND → −sterpunt (20 AWG, direct);
+           logica-GND → GND-rail (22 AWG, via socket)
   STBY   → GPIO 4
   AIN1   → GPIO 5
   AIN2   → GPIO 18
@@ -263,9 +262,11 @@ Onze wiring:
   BO1/BO2 → Rechter motor (rood/zwart), direct gesoldeerd
 ```
 
-> **De pinvolgorde is module-specifiek.** Dit breakout is **2×8 (16 pinnen)**;
-> de **opdruk op de module is leidend**. Ga niet uit van de oude 6+6+4-aanname.
-> Markeer `AO1/AO2/BO1/BO2` als **pad/gesoldeerd**, niet als losse rij.
+> **De pinvolgorde is module-specifiek.** Dit breakout is **2×8 (16
+> modulepinnen)**: **9 signaalpinnen in de socket, 7 voedings-/motorspinnen
+> direct gesoldeerd**. De **opdruk op de module is leidend**. Ga niet uit van de
+> oude 6+6+4-aanname. Markeer `AO1/AO2/BO1/BO2` als **pad/gesoldeerd**, niet als
+> losse rij.
 
 > **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
 > - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
@@ -580,7 +581,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
-| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** de 2×8-socket |
+| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** het 2×8-raster (9 socketcontacten + 7 soldeerpads) |
 | **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
 | **Carrier-board (30×42, in bezit)** | alle delers | deler-bank en accu-deler op het carrier-board; zie [`mounting.md` §6](mounting.md#6-delers); geen los 5×7-board nodig |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
@@ -593,9 +594,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
 | Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
 | KCD1 → +sterpunt | 20 AWG | WAGO 221 |
-| +sterpunt → TB6612 `VM` | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket) |
+| +sterpunt → TB6612 `VM` | 20 AWG | **2-pins klem/header of carrier-pad naast het 2×8-raster** (niet via de 2,54-socket) |
 | +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
-| −sterpunt → TB6612 **vermogens-GND** | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket); motorgnd apart |
+| −sterpunt → TB6612 **vermogens-GND** | 20 AWG | **2-pins klem/header of carrier-pad naast het 2×8-raster** (niet via de 2,54-socket); motorgnd apart |
 | −sterpunt → buck `IN−` | 22 AWG | soldeereilandje |
 | −sterpunt → GND-rail | 22 AWG | WAGO/soldeereilandje |
 | GND-rail → ESP `GND` | 22 AWG | dupont/JST |
@@ -1010,7 +1011,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 
 ## 📝 Soldervolgorde
 
-1. **Headers/connectoren op breakouts** (TB6612FNG 2×8, MPU6050 1×8, 4× TCRT5000 via **JST-XH 3p**, HC-SR04 via JST-XH 4p)
+1. **Headers/connectoren op breakouts** (TB6612FNG 2×8: 9 signaal in socket + 7 voeding/motor direct; MPU6050 1×8, 4× TCRT5000 via **JST-XH 3p**, HC-SR04 via JST-XH 4p)
 2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** op het **carrier-board** (zie [`mounting.md` §6](mounting.md#6-delers)): 1k/2k voor US + encoders, 200k/10k (2× 100k in serie + 10k) voor de accu. Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
 4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND — details in §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding)

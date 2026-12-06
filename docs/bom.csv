@@ -38,5 +38,5 @@ Tinytronics,Tyraps set 75 stuks zwart,https://www.tinytronics.nl/en/tools-and-mo
 -,"10k-weerstand (10kΩ, 1/4 W) — accu-deler",-,-,1,0.00,"Onderkant accu-deler; 21:1; eigen voorraad","In bezit"
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel
-Tinytronics,40-pins header Female 2.54mm,https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female,0.46,2,0.92,"On-board sockets op carrier-board; 62 pinnen (2x15 + 2x8 + 1x8 + 4x2); 2 strips (80 pinnen) nodig, 3e optioneel reserve; zie #85",Te bestellen
+Tinytronics,40-pins header Female 2.54mm,https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female,0.46,2,0.92,"On-board sockets op carrier-board; 55 socketcontacten (2x15 + 9 TB6612 + 1x8 + 4x2); 62 modulepinnen incl. 7 TB6612-soldeerpads; 2 strips (80 pinnen) nodig, 3e optioneel reserve; zie #85",Te bestellen
 OTRONIC,40-pins header Male 2.54mm,https://www.otronic.nl/en/40-pin-header-male-254mm-black.html,0.65,2,1.30,"Buck-pinnen indien nodig; set van 2x 40-pins; prijs gecontroleerd 2026-12-06 (EUR 0,65/strip); zie #81",In bezit

@@ -119,7 +119,7 @@ TESTPUNTEN (na solderen, VOOR power-on)
 ═════════════════════════════════════════════════════════════════════════
 SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
-1. Headers/connectoren op breakouts (TB6612 2×8, MPU6050 1×8, 4× TCRT via JST-XH 3p, 2× HC-SR04 via JST-XH 4p)
+1. Headers/connectoren op breakouts (TB6612 2×8: 9 signaal in socket + 7 voeding/motor direct; MPU6050 1×8, 4× TCRT via JST-XH 3p, 2× HC-SR04 via JST-XH 4p)
 2. Spanningsdelers op perboard (1k/2k US, 200k/10k Bat)
 3. Voeding: 2S houder → Buck IN + TB6612 VM
 4. Buck OUT → ESP32 VIN + sensoren VCC; TB6612 VCC ← ESP32 3V3

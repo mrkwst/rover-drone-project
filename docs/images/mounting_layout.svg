@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1540" viewBox="0 0 1800 1540" role="img" aria-labelledby="title desc">
 <title id="title">Carrier-board montage op schaal: on-board sockets, footprints, gaten en netten</title>
-<desc id="desc">Bovenaanzicht van het carrier-board (76 bij 107 mm, 30 bij 42 gaten op 2,54 mm) op de Romi (Ø165 mm), met zones, sockets, rails, sterpunten en netten. On-board sockets: ESP32 2×15, TB6612 2×8, MPU-6050 1×8 en buck 8 pinnen (2 per hoek) = 62. TCRT5000: vier 1×3 digitale modules. Detail A toont het 2S-accupack in de Romi-accubox: twee 18650-houders naast elkaar, ribben en tussenwand verwijderd, BMS en XT30. Geen externe resources.</desc>
+<desc id="desc">Bovenaanzicht van het carrier-board (76 bij 107 mm, 30 bij 42 gaten op 2,54 mm) op de Romi (Ø165 mm), met zones, sockets, rails, sterpunten en netten. On-board: 62 modulepinnen, waarvan 55 socketcontacten: ESP32 2×15 (30), TB6612 2×8 (9 signaal in socket + 7 voeding/motor direct), MPU-6050 1×8 (8) en buck 8 pinnen (2 per hoek, 8). TCRT5000: vier 1×3 digitale modules. Detail A toont het 2S-accupack in de Romi-accubox: twee 18650-houders naast elkaar, ribben en tussenwand verwijderd, BMS en XT30. Geen externe resources.</desc>
 
 <defs>
   <pattern id="perf" x="510" y="432" width="12.7" height="12.7" patternUnits="userSpaceOnUse">
@@ -48,7 +48,7 @@
 
 <rect x="0" y="0" width="1800" height="1540" fill="#ffffff"/>
 <text x="50" y="50" class="title" text-anchor="start">mini — carrier-board montage (bovenaanzicht, op schaal)</text>
-<text x="50" y="80" class="subtitle" text-anchor="start">Carrier-board 76 × 107 mm · 30 × 42 gaten @ 2,54 mm · Romi Ø165 mm · socket-methode (#81, #85) · pin-layouts volgens moduleopdruk · pin-nummers uit firmware/src/pinout.h</text>
+<text x="50" y="80" class="subtitle" text-anchor="start">Carrier-board 76 × 107 mm · 30 × 42 gaten @ 2,54 mm · Romi Ø165 mm · socket-methode (#81, #85) · TB6612: 9 socket + 7 direct · pin-layouts volgens moduleopdruk · pin-nummers uit firmware/src/pinout.h</text>
 
 <!-- Romi chassis, wielen en richting -->
 <circle cx="700" cy="700" r="412.5" fill="#f0f7ff" stroke="#5b7fb5" stroke-width="3"/>
@@ -121,58 +121,58 @@
 <rect x="522.7" y="730.45" width="242.5" height="127" fill="#dbeafe" stroke="#2563eb" stroke-width="2" rx="4"/>
 <rect x="535.4" y="730.45" width="190.5" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
 <rect x="535.4" y="844.75" width="190.5" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
-<g data-socket="esp32" fill="#ffffff" stroke="#111827" stroke-width="1">
+<g data-socket="esp32" data-part="esp32" data-module-pins="30" data-socket-pins="30" fill="#ffffff" stroke="#111827" stroke-width="1">
   <circle cx="541.75" cy="736.8" r="3.2"/><circle cx="554.45" cy="736.8" r="3.2"/><circle cx="567.15" cy="736.8" r="3.2"/><circle cx="579.85" cy="736.8" r="3.2"/><circle cx="592.55" cy="736.8" r="3.2"/><circle cx="605.25" cy="736.8" r="3.2"/><circle cx="617.95" cy="736.8" r="3.2"/><circle cx="630.65" cy="736.8" r="3.2"/><circle cx="643.35" cy="736.8" r="3.2"/><circle cx="656.05" cy="736.8" r="3.2"/><circle cx="668.75" cy="736.8" r="3.2"/><circle cx="681.45" cy="736.8" r="3.2"/><circle cx="694.15" cy="736.8" r="3.2"/><circle cx="706.85" cy="736.8" r="3.2"/><circle cx="719.55" cy="736.8" r="3.2"/>
   <circle cx="541.75" cy="851.1" r="3.2"/><circle cx="554.45" cy="851.1" r="3.2"/><circle cx="567.15" cy="851.1" r="3.2"/><circle cx="579.85" cy="851.1" r="3.2"/><circle cx="592.55" cy="851.1" r="3.2"/><circle cx="605.25" cy="851.1" r="3.2"/><circle cx="617.95" cy="851.1" r="3.2"/><circle cx="630.65" cy="851.1" r="3.2"/><circle cx="643.35" cy="851.1" r="3.2"/><circle cx="656.05" cy="851.1" r="3.2"/><circle cx="668.75" cy="851.1" r="3.2"/><circle cx="681.45" cy="851.1" r="3.2"/><circle cx="694.15" cy="851.1" r="3.2"/><circle cx="706.85" cy="851.1" r="3.2"/><circle cx="719.55" cy="851.1" r="3.2"/>
 </g>
 <rect x="538.25" y="733.3" width="7" height="7" fill="#111827"/>
 <text x="643.35" y="766" class="zone" text-anchor="middle">ESP32 DevKitC V1</text>
 <text x="643.35" y="784" class="zsub" text-anchor="middle">2×15 socket · 35,56 mm</text>
-<text x="643.35" y="802" class="tiny" text-anchor="middle">48,5 × 25,4 mm · rij 22,86 mm</text>
-<text x="643.35" y="820" class="tiny" text-anchor="middle">pin 1 = VIN-kant · antenne links</text>
-<text x="643.35" y="838" class="tiny" text-anchor="middle">meet na op het bord</text>
+<text x="643.35" y="802" class="tiny" text-anchor="middle">zone kol 2–23 · rij 24–35</text>
+<text x="643.35" y="820" class="tiny" text-anchor="middle">pin-rij 24/34 · pin 1 = VIN-kant</text>
+<text x="643.35" y="838" class="tiny" text-anchor="middle">antenne links · meet na · 48,5 × 25,4 mm</text>
 <rect x="754" y="784" width="9" height="22" fill="#111827" rx="2"/>
 <text x="768" y="798" class="tiny" text-anchor="start">USB →</text>
 <path d="M 522.7 775 L 506 767 L 506 785 L 514 775 L 506 795 L 506 813 L 522.7 805" stroke="#1d4ed8" stroke-width="2" fill="none" stroke-linejoin="round"/>
 
-<!-- TB6612FNG: body ≈15 × 20 mm; socket 2×8 (16), rij 14/17, kol 22–29; VM/GND via 2-pins klem -->
+<!-- TB6612FNG: body ≈15 × 20 mm; 2×8-raster = 16 modulepinnen: 9 socket (signaal) + 7 soldeerpads (voeding/motor); zone kol 22–29, rij 13–20; socketrij 14/17 -->
 <rect x="776" y="552" width="34" height="24" fill="#fde68a" stroke="#b45309" stroke-width="1.8" rx="3"/>
 <circle cx="787" cy="564" r="4" fill="#ffffff" stroke="#b45309" stroke-width="1.2"/>
 <circle cx="799" cy="564" r="4" fill="#ffffff" stroke="#b45309" stroke-width="1.2"/>
 <text x="816" y="560" class="tiny" text-anchor="start">VM + motor-GND</text>
 <text x="816" y="576" class="tiny" text-anchor="start">2-pins klem · 20 AWG</text>
 <rect x="776.7" y="584.4" width="101.6" height="101.6" fill="#fee2e2" stroke="#dc2626" stroke-width="2" rx="4"/>
-<rect x="776.7" y="596.8" width="101.6" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
-<rect x="776.7" y="634.9" width="101.6" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
-<g data-socket="tb6612" fill="#ffffff" stroke="#111827" stroke-width="1">
-  <circle cx="783.05" cy="603.45" r="3.2"/><circle cx="795.75" cy="603.45" r="3.2"/><circle cx="808.45" cy="603.45" r="3.2"/><circle cx="821.15" cy="603.45" r="3.2"/><circle cx="833.85" cy="603.45" r="3.2"/><circle cx="846.55" cy="603.45" r="3.2"/><circle cx="859.25" cy="603.45" r="3.2"/><circle cx="871.95" cy="603.45" r="3.2"/>
-  <circle cx="783.05" cy="641.55" r="3.2"/><circle cx="795.75" cy="641.55" r="3.2"/><circle cx="808.45" cy="641.55" r="3.2"/><circle cx="821.15" cy="641.55" r="3.2"/><circle cx="833.85" cy="641.55" r="3.2"/><circle cx="846.55" cy="641.55" r="3.2"/><circle cx="859.25" cy="641.55" r="3.2"/><circle cx="871.95" cy="641.55" r="3.2"/>
+<rect x="776.7" y="596.8" width="101.6" height="12.7" fill="none" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 2" rx="2"/>
+<rect x="776.7" y="634.9" width="101.6" height="12.7" fill="none" stroke="#9ca3af" stroke-width="1" stroke-dasharray="3 2" rx="2"/>
+<g data-socket="tb6612" data-part="tb6612" data-module-pins="16" data-socket-pins="9" data-direct-pins="7" data-rule="signal-socket-power-direct" fill="#ffffff" stroke="#111827" stroke-width="1">
+  <circle cx="783.05" cy="603.45" r="3.2"/><circle cx="795.75" cy="603.45" r="3.2"/><circle cx="808.45" cy="603.45" r="3.2"/><circle cx="821.15" cy="603.45" r="3.2"/><circle cx="833.85" cy="603.45" r="3.2"/>
+  <circle cx="783.05" cy="641.55" r="3.2"/><circle cx="795.75" cy="641.55" r="3.2"/><circle cx="808.45" cy="641.55" r="3.2"/><circle cx="821.15" cy="641.55" r="3.2"/>
+</g>
+<g data-direct="tb6612" fill="#b91c1c" stroke="#7f1d1d" stroke-width="1">
+  <rect x="844.05" y="600.95" width="5" height="5"/><rect x="856.75" y="600.95" width="5" height="5"/><rect x="869.45" y="600.95" width="5" height="5"/>
+  <rect x="831.35" y="639.05" width="5" height="5"/><rect x="844.05" y="639.05" width="5" height="5"/><rect x="856.75" y="639.05" width="5" height="5"/><rect x="869.45" y="639.05" width="5" height="5"/>
 </g>
 <rect x="779.55" y="600.3" width="7" height="7" fill="#111827"/>
 <text x="827.5" y="626" class="zoneTiny" text-anchor="middle">TB6612FNG · 2×8</text>
 <rect x="886" y="692" width="176" height="96" fill="#fff7ed" stroke="#b45309" stroke-width="1.5" rx="5"/>
-<text x="896" y="708" class="calloutMono" text-anchor="start">2×8 socket (control)</text>
-<text x="896" y="722" class="calloutMono" text-anchor="start">VM/GND niet via socket</text>
-<text x="896" y="736" class="calloutMono" text-anchor="start">VM + motor-GND → klem</text>
-<text x="896" y="750" class="calloutMono" text-anchor="start">kol 22–29 · rij 14/17</text>
-<text x="896" y="764" class="calloutMono" text-anchor="start">pinvolgorde op opdruk</text>
-<text x="896" y="778" class="calloutMono" text-anchor="start">motoruit → pads</text>
-<g fill="#b91c1c" stroke="#7f1d1d" stroke-width="1">
-  <rect x="880" y="610" width="5" height="5"/><rect x="880" y="625" width="5" height="5"/>
-  <rect x="880" y="655" width="5" height="5"/><rect x="880" y="670" width="5" height="5"/>
-</g>
-<text x="892" y="626" class="tiny" text-anchor="start">4× motoruit → pads</text>
+<text x="896" y="708" class="calloutMono" text-anchor="start">2×8: 9 socket + 7 direct</text>
+<text x="896" y="722" class="calloutMono" text-anchor="start">VM/GND → klem (20 AWG)</text>
+<text x="896" y="736" class="calloutMono" text-anchor="start">AO/BO → pads (20 AWG)</text>
+<text x="896" y="750" class="calloutMono" text-anchor="start">zone kol 22–29 · rij 13–20</text>
+<text x="896" y="764" class="calloutMono" text-anchor="start">socketrij 14/17</text>
+<text x="896" y="778" class="calloutMono" text-anchor="start">opdruk is leidend</text>
 
-<!-- MPU-6050: body 20,3 × 15,2 mm; socket 1×8, rij 22, kol 12–19 -->
+<!-- MPU-6050: body 20,3 × 15,2 mm; socket 1×8, pin-rij 22, zone kol 12–19 / rij 17–22 -->
 <rect x="649.7" y="635.2" width="101.6" height="76.2" fill="#ede9fe" stroke="#7c3aed" stroke-width="2" rx="4"/>
-<rect x="649.7" y="698.7" width="101.6" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
-<g data-socket="mpu" fill="#ffffff" stroke="#111827" stroke-width="1">
-  <circle cx="656.05" cy="705.05" r="3.2"/><circle cx="668.75" cy="705.05" r="3.2"/><circle cx="681.45" cy="705.05" r="3.2"/><circle cx="694.15" cy="705.05" r="3.2"/><circle cx="706.85" cy="705.05" r="3.2"/><circle cx="719.55" cy="705.05" r="3.2"/><circle cx="732.25" cy="705.05" r="3.2"/><circle cx="744.95" cy="705.05" r="3.2"/>
+<rect x="649.7" y="635.2" width="101.6" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
+<g data-socket="mpu" data-part="mpu" data-module-pins="8" data-socket-pins="8" fill="#ffffff" stroke="#111827" stroke-width="1">
+  <circle cx="656.05" cy="641.55" r="3.2"/><circle cx="668.75" cy="641.55" r="3.2"/><circle cx="681.45" cy="641.55" r="3.2"/><circle cx="694.15" cy="641.55" r="3.2"/><circle cx="706.85" cy="641.55" r="3.2"/><circle cx="719.55" cy="641.55" r="3.2"/><circle cx="732.25" cy="641.55" r="3.2"/><circle cx="744.95" cy="641.55" r="3.2"/>
 </g>
-<rect x="652.55" y="701.55" width="7" height="7" fill="#111827"/>
-<text x="700.5" y="657" class="zone" text-anchor="middle">MPU-6050</text>
-<text x="700.5" y="674" class="zsub" text-anchor="middle">1×8 socket</text>
-<text x="700.5" y="691" class="tiny" text-anchor="middle">kol 12–19 · rij 22</text>
+<rect x="652.55" y="638.05" width="7" height="7" fill="#111827"/>
+<text x="700.5" y="662" class="zone" text-anchor="middle">MPU-6050</text>
+<text x="700.5" y="679" class="zsub" text-anchor="middle">1×8 socket</text>
+<text x="700.5" y="695" class="microMono" text-anchor="middle">zone kol 12–19</text>
+<text x="700.5" y="705" class="microMono" text-anchor="middle">pin-rij 17–22</text>
 
 <!-- Deler-bank 6× 1k/2k: kol 2–9, rij 12–20 -->
 <rect x="522.7" y="571.7" width="101.6" height="114.3" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="4"/>
@@ -187,18 +187,18 @@
 <rect x="632.35" y="871.5" width="25.4" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
 <rect x="554.25" y="947.8" width="25.4" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
 <rect x="632.35" y="947.8" width="25.4" height="12.7" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
-<g data-socket="buck" fill="#ffffff" stroke="#111827" stroke-width="1">
+<g data-socket="buck" data-part="buck" data-module-pins="8" data-socket-pins="8" fill="#ffffff" stroke="#111827" stroke-width="1">
   <circle cx="560.6" cy="877.85" r="3.2"/><circle cx="573.3" cy="877.85" r="3.2"/>
   <circle cx="638.7" cy="877.85" r="3.2"/><circle cx="651.4" cy="877.85" r="3.2"/>
   <circle cx="560.6" cy="954.15" r="3.2"/><circle cx="573.3" cy="954.15" r="3.2"/>
   <circle cx="638.7" cy="954.15" r="3.2"/><circle cx="651.4" cy="954.15" r="3.2"/>
 </g>
 <rect x="557.25" y="874.35" width="7" height="7" fill="#111827"/>
-<text x="606" y="898" class="zone" text-anchor="middle">MP1584</text>
-<text x="606" y="912" class="microMono" text-anchor="middle">8 pinnen</text>
-<text x="606" y="926" class="microMono" text-anchor="middle">2 per hoek</text>
-<text x="606" y="940" class="microMono" text-anchor="middle">IN±/OUT±: opdruk</text>
-<text x="551" y="984" class="microMono" text-anchor="start">22 × 17 mm · kol 4–12 · rij 35–42</text>
+<text x="596" y="898" class="zone" text-anchor="middle">MP1584</text>
+<text x="596" y="912" class="microMono" font-size="9" text-anchor="middle">8 pinnen</text>
+<text x="596" y="926" class="microMono" font-size="9" text-anchor="middle">2 per hoek</text>
+<text x="596" y="940" class="microMono" font-size="8.5" text-anchor="middle">IN±/OUT±: opdruk</text>
+<text x="551" y="984" class="microMono" text-anchor="start">22 × 17 mm · zone kol 4–12 · rij 35–42</text>
 
 <!-- Accu-deler 200k/10k: kol 12–20, rij 35–41 -->
 <rect x="661" y="863.8" width="101.6" height="88.9" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="4"/>
@@ -370,7 +370,7 @@
 <text x="1200" y="328" class="bold" text-anchor="start">TB6612FNG</text>
 <text x="1300" y="328" class="small" text-anchor="start">VCC 3V3 · STBY 4 · AIN1 5 · AIN2 18 · PWMA 19</text>
 <text x="1300" y="344" class="small" text-anchor="start">BIN1 21 · BIN2 22 · PWMB 23</text>
-<text x="1300" y="360" class="small" text-anchor="start">2×8 socket · VM/GND via klem · AO/BO → motoren (pads)</text>
+<text x="1300" y="360" class="small" text-anchor="start">2×8: 9 socket · VM/GND/AO/BO direct (20 AWG)</text>
 <text x="1200" y="378" class="bold" text-anchor="start">MPU-6050</text>
 <text x="1300" y="378" class="small" text-anchor="start">I²C (Wire1): SDA 16 · SCL 17 · 4,7 kΩ pull-ups → 3V3</text>
 <text x="1200" y="398" class="bold" text-anchor="start">HC-SR04 voor</text>
@@ -400,16 +400,17 @@
 <text x="1200" y="730" class="mono" text-anchor="start">          ├─ 22 AWG → GND-rail</text>
 <text x="1200" y="750" class="mono" text-anchor="start">          └─ 26 AWG → deler-10k</text>
 <text x="1200" y="775" class="tiny" text-anchor="start">Elk verbruik een eigen draad; niets doorlussen. Motorgnd apart van signaal-GND.</text>
-<text x="1200" y="790" class="tiny" text-anchor="start">−sterpunt kol 27/rij 39 · ≥5,5 mm van M3-gat · TB6612 VM/GND via 2-pins klem.</text>
+<text x="1200" y="790" class="tiny" text-anchor="start">−sterpunt kol 27/rij 39 · ≥5,5 mm van M3-gat · TB6612 VM/GND + AO/BO direct.</text>
 
 <text x="1200" y="818" class="section" text-anchor="start">Legenda</text>
 <rect x="1200" y="830" width="50" height="16" fill="url(#socketHatch)" stroke="#111827" stroke-width="1.5" rx="2"/>
 <text x="1260" y="843" class="small" text-anchor="start">female socket 2,54 mm (alleen on-board)</text>
 <rect x="1200" y="860" width="50" height="16" fill="#dbeafe" stroke="#2563eb" stroke-width="1.5" rx="2"/>
 <text x="1260" y="873" class="small" text-anchor="start">module-footprint (blauw) · JST/randconnector (geel)</text>
-<text x="1260" y="889" class="small" text-anchor="start">sockets: ESP 2×15 · TB6612 2×8 · MPU 1×8 · buck 4×2 = 62</text>
-<rect x="1218" y="906" width="12" height="12" fill="#111827"/>
-<text x="1260" y="917" class="small" text-anchor="start">pin 1 (gevulde pad; op socket markeren)</text>
+<text x="1260" y="889" class="small" text-anchor="start">socketcontacten 55: ESP 30 · TB6612 9 · MPU 8 · buck 8</text>
+<text x="1260" y="901" class="small" text-anchor="start">62 modulepinnen = 55 socket + 7 TB6612-soldeerpads (rood)</text>
+<rect x="1218" y="912" width="12" height="12" fill="#111827"/>
+<text x="1260" y="923" class="small" text-anchor="start">pin 1 (gevulde pad; op socket markeren)</text>
 <circle cx="1224" cy="941" r="7" fill="#ffffff" stroke="#111827" stroke-width="2"/>
 <line x1="1217" y1="941" x2="1231" y2="941" stroke="#111827" stroke-width="1"/><line x1="1224" y1="934" x2="1224" y2="948" stroke="#111827" stroke-width="1"/>
 <text x="1260" y="946" class="small" text-anchor="start">M3-gat Ø3,2 mm (4×)</text>
@@ -429,10 +430,10 @@
 <text x="1260" y="1113" class="small" text-anchor="start">ultrasoon (US) signaal · JST/randconnector is geel</text>
 
 <text x="1200" y="1136" class="section" text-anchor="start">Footprints (mm) &amp; controle</text>
-<text x="1200" y="1160" class="small" text-anchor="start">ESP32 48,5×25,4 (2×15) · TB6612 ≈15×20 (2×8)</text>
+<text x="1200" y="1160" class="small" text-anchor="start">ESP32 48,5×25,4 (2×15) · TB6612 ≈15×20 (2×8: 9 socket + 7 pad)</text>
 <text x="1200" y="1180" class="small" text-anchor="start">MPU ≈20×15 (1×8) · HC-SR04 45×20 (1×4)</text>
 <text x="1200" y="1200" class="small" text-anchor="start">TCRT5000 ≈14×10 (1×3 digitaal) · buck 22×17 (8p, 2/hoek)</text>
-<text x="1200" y="1220" class="small" text-anchor="start">On-board sockets 2×15 · 2×8 · 1×8 · 4×2 = 62 pinnen</text>
+<text x="1200" y="1220" class="small" text-anchor="start">On-board: 62 modulepinnen = 55 socketcontacten + 7 soldeerpads</text>
 <text x="1200" y="1240" class="small" text-anchor="start">Off-board → JST/rand · pin-layouts: moduleopdruk is leidend</text>
 
 <!-- Detail A: accupack in de Romi-accubox op de basis -->

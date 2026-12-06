@@ -60,8 +60,10 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 ### Gewijzigd
 - Documentatie (#85): **pin-layouts gecorrigeerd naar de bestelde modules**:
   ESP32 **2×15**, TB6612 **2×8**, MPU-6050 **1×8** en buck **8 pinnen
-  (2 per hoek)** = **62 on-board**; `VM`/vermogens-GND en de motoruitgangen gaan
-  **niet** via de 2,54-socket. De **TCRT5000 is 1×3 digitaal**
+  (2 per hoek)** = **62 modulepinnen**; daarvan **55 socketcontacten** en
+  **7 TB6612-soldeerpads**. `VM`/vermogens-GND en de motoruitgangen gaan
+  **niet** via de 2,54-socket: **signaal via socket, voeding/motor direct**.
+  De **TCRT5000 is 1×3 digitaal**
   (`VCC`/`GND`/`OUT`), op **3V3**, `OUT` **direct op de GPIO**, geen deler.
   `mounting.md`, de SVG, `wiring.md`, `pinout_reference.md`, `bom.md`/`bom.csv`
   en de TCRT-beschrijving in `design.md`/`troubleshooting.md` zijn gelijkgetrokken;
