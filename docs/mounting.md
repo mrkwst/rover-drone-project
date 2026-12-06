@@ -51,6 +51,13 @@ links naar rechts** en **rijen van voor naar achter**. De opdruk `a–z + 1–4`
 > kabel of een uitsparing in het dek bereikbaar. Schuif de module niet naar rechts
 > om de USB precies op de rand te leggen — dan verliest de antenne zijn vrije ruimte.
 
+> **Nominale ESP32-maten — meet na en corrigeer.** Dit plan rekent met een
+> **30-pins (2×15)** DevKitC van **≈48,5 × 25,4 mm** (incl. USB) en een
+> **rijafstand van ≈22,86 mm**; de socket-hart-op-hart is **35,56 mm**. Dat zijn
+> **nominale** maten: **meet het eigen bord na** en corrigeer de socket- en
+> boorposities vóór het solderen. De antenne-richting wordt **vóór het solderen**
+> geverifieerd (zie §2.1).
+
 ---
 
 ## 2. Zones op het board
@@ -65,21 +72,102 @@ kloppen.
 | **TB6612FNG** | kolom **24–29**, rij **13–20** | rechterzijde bij de motoraansluitingen; korte motorleidingen |
 | **MPU-6050** | kolom **12–19**, rij **17–22** | centraal op het board, zo dicht mogelijk bij het draaipunt |
 | **Deler-bank (6× 1k/2k)** | kolom **2–9**, rij **12–20** | links/voor, vlak bij de ESP32 en de binnenkomende 5 V-sensordraden |
-| **MP1584 buck** | kolom **4–11**, rij **35–42** | achter/links, bij de voeding en de +sterpunt; kolom 2–3 blijven vrij voor het M3-hoekgat |
-| **Accu-deler (200k/10k)** | kolom **12–19**, rij **35–41** | achteraan bij de sterpunten; meetpunt kort naar GPIO33 |
-| **Sterpunten + en −** | kolom **23** (+; x ≈ 795) en **27** (−; x ≈ 840), rij **40** | achteraan; alle voedingstakken komen hier samen |
+| **MP1584 buck** | kolom **4–12**, rij **35–42** | achter/links, bij de voeding en de +sterpunt; kolom 2–3 blijven vrij voor het M3-hoekgat. De **22 × 17 mm**-footprint is nominaal; houd de M3-kop vrij. |
+| **Accu-deler (200k/10k)** | kolom **12–20**, rij **35–41** | achteraan bij de sterpunten; meetpunt kort naar GPIO33 |
+| **Sterpunten + en −** | **+**: kolom **23**, rij **40** (x ≈ 796); **−**: kolom **27**, rij **39** (x ≈ 847) | achteraan; alle voedingstakken komen hier samen. Het −sterpunt houdt **≥ 5,5 mm hart-op-hart** afstand tot het M3-gat (kop/ring ≈ 5,5 mm). |
 | **5V-rail** | langs de achterrand | vanaf de buck naar ESP32, sonars en encoderprintjes |
 | **3V3-rail** | langs de voor-/middenrand | vanaf de ESP32 naar TB6612 `VCC`, MPU-6050 en TCRT5000's |
 | **GND-rail** | langs de achter-/zijkant | signaal- en sensor-GND; **niet** de motorgnd |
 | **Motorgnd** | aparte 20 AWG van TB6612 **vermogens-GND** naar −sterpunt | motorstroom mag niet door de signaal-GND lopen |
 
-> **Buck-zone en M3-gat:** de buck begint op **kolom 4**, niet op kolom 2. Het
-> achterste linkse M3-gat ligt op **kolom 2, rij 40** en valt daarmee ruim buiten
-> de buck-zone (kolom 2–9 was te breed). Zie §8 voor het boorpatroon.
+> **Buck-zone en M3-gat:** de buck begint op **kolom 4** (nominaal; de
+> **22 × 17 mm**-footprint loopt tot **kolom 12**) en blijft daarmee naast het
+> achterste linkse M3-gat op **kolom 2, rij 40**. Houd de **M3-kop/ring vrij**;
+> verschuif de buck zo nodig één kolom. Zie §8 voor het boorpatroon.
 
 > **MPU-6050:** de module heeft haakse headers en kan niet plat op het board
 > liggen. De definitieve as-mapping en oriëntatie worden apart vastgelegd (issue
 > #13); dit plan legt alleen de **plaats** centraal vast.
+
+### 2.1 Bevestiging met female headers (sockets)
+
+De modules worden **niet direct** op het carrier-board gesoldeerd. Op het board
+komen **2,54 mm female headers (sockets)** voor de modules die **op het board**
+zitten; de modules prikken we daarin. Zo blijven ze uitwisselbaar en is een
+defecte module te vervangen zonder het board los te nemen. **De sockets worden
+gesoldeerd; de modules zijn plugbaar; er komen geen losse jumpers of
+Dupont-stekkertjes op de rijdende rover.**
+
+#### On-board sockets (2,54 mm)
+
+Alleen deze vier modules krijgen een socket **op** het carrier-board:
+
+| Module | Pinnen | Socket op board | Bijzonderheden |
+|---|---:|---|---|
+| **ESP32 DevKitC V1** | **2× 15 = 30** | 2× 15-pins female | **Nominaal 30-pins board ≈48,5 × 25,4 mm (incl. USB); rijafstand ≈22,86 mm; socket-hart-op-hart 35,56 mm.** Pin 1 = **`VIN`-kant**; **verifieer de antenne-richting vóór het solderen**. USB naar de rechterrand, antenne over de linkerrand. Zie [`esp32_header_labels.md`](esp32_header_labels.md). |
+| **TB6612FNG** | 2× 6 = **12** (alleen control) | 1× 2×6 female | De **logica-/controlsignalen** lopen via de 2×6-socket; de **`VM`- en vermogens-GND-pinnen in die header blijven ongebruikt** voor vermogen. **`VM` en vermogens-GND gaan níet door de 2,54-socket:** gebruik een **aparte 2-pins klem/header of gesoldeerde carrier-pads** naast de socket (20 AWG). `AO1/AO2/BO1/BO2` direct aan de motordraden solderen. |
+| **MPU-6050 (GY-521)** | 1× 8 = **8** | 1× 8-pins female | 4 pinnen gebruikt (`VCC`, `GND`, `SDA`, `SCL`); overige 4 vrij. |
+| **MP1584 buck** | 1× 4 = **4** | 1× 4-pins female | Geen pinnen op de buck? Soldeer 4 male pinnen of de draden direct; zie BOM. |
+
+**Totaal on-board: 30 + 12 + 8 + 4 = 54 pinnen.**
+
+> **TB6612-socket verifiëren.** Dit plan gaat uit van de **2×6-header** uit
+> [`wiring.md`](wiring.md) (VM VCC GND STBY AIN1 AIN2 / PWMA BIN1 BIN2 PWMB GND
+> VCC). **Verifieer op je eigen module (kan 2×8 zijn → dan 58 pinnen).** Bij een
+> 2×8-header wordt het on-board totaal **30 + 16 + 8 + 4 = 58 pinnen**; gebruik
+> dan twee extra female headers en houd dezelfde kolom-/rijreservering aan.
+
+#### Off-board aansluitingen (geen 2,54-socket op het board)
+
+Deze modules zitten **niet op het carrier-board**; ze komen via een **JST-XH- of
+randconnector** binnen. Ze krijgen dus **geen female socket** op het board:
+
+| Module | Pinnen | Aansluiting | Bijzonderheden |
+|---|---:|---|---|
+| **HC-SR04 ×2** | 1× 4 per stuk | 2× **JST-XH 4p** (of 1× 4-pins randheader) | `VCC` op de **5V-rail** (ESP32 `VIN`), niet op 3V3. |
+| **TCRT5000 ×4** | 1× 4 per stuk | 4× **JST-XH 4p** (of 1× 4-pins randheader) | `VCC` op **3V3**; geen deler op de signalen. |
+| **Encoders ×2** | 1× 4 per stuk | 2× **JST-XH 4p** | 5 V; A/B via de **1k/2k-deler**. |
+
+#### Strips en aantallen
+
+Gebruik **breekbare female header-strips 2,54 mm, 40-pins**. Nodig voor de
+on-board sockets: **54 pinnen** (30 + 12 + 8 + 4). **Twee strips van 40 pinnen
+(80 beschikbaar) volstaan**; een derde strip is alleen reserve voor knipverlies
+en toekomstige modules. De **male pin-strips** (2× 40-pins, OTRONIC) zijn al in
+bezit; gebruik ze alleen als de buck geen eigen pinnen heeft.
+
+**Hoogte en vrijloop.** Een female socket voegt **≈ 8,5 mm** hoogte toe (het
+plastic lichaam; de pinlengte valt in de socket). Daarbovenop komt de hoogte van
+de module zelf. Houd daarom:
+- **≈ 5 mm vrije ruimte** boven de hoogste module (meestal de ESP32 of de buck)
+  voordat het dek erop gaat;
+- de **antenne** vrij: geen socket, draad of metalen standoff in de buurt;
+- de **USB-connector** van de ESP32 bereikbaar via de rand of een uitsparing;
+- de **motordraden** vrij van de sockets en van de encoderdraden;
+- voldoende ruimte onder het board voor de M3-standoffs en nylon spacers.
+
+**Soldeer- en montagevolgorde.**
+1. Knip de strips op maat: **2×15** (ESP32), **2×6** (TB6612), **1×8**
+   (MPU-6050) en **1×4** (buck); schuif ze **haaks en vlak** op het board en
+   controleer de 2,54 mm-rastermaat vóór het solderen. De off-board modules
+   krijgen **JST-XH/randconnectoren**, geen socket op het board.
+2. Soldeer **alleen de sockets** op het board. Soldeer **nooit** de modulepinnen
+   vast en steek de modules pas in na de continuïteits- en isolatiecontrole.
+3. Markeer **pin 1** op elke socket (stip of stift) en laat de pin-1-markering
+   van de module daarop aansluiten. Bij de ESP32 is pin 1 de **`VIN`-kant**
+   (benoemde referentiepin); **verifieer de antenne-richting vóór het solderen**
+   en leg die zo vast dat de antenne over de linker rand steekt. Bij de overige
+   modules geldt de **pin-1-markering op de module zelf**.
+4. Soldeer de **motoruitgangen** van de TB6612 direct aan de motordraden; die
+   gaan niet door een socket. Voer **`VM` en vermogens-GND** via de **2-pins
+   klem/header of carrier-pads** naast de socket, **niet** door de 2,54-socket.
+5. Zet kabels met **trekontlasting** vast aan het board, nooit aan een module:
+   een module mag niet als trekpunt dienen.
+
+> **Waarom sockets?** Een socket maakt de module servicebaar en voorkomt dat een
+> defecte module het hele board meesleept. De keerzijde is **8,5 mm extra
+> hoogte** en een iets mindere trillingsvastheid dan direct solderen; daarom
+> blijven de sockets zelf gesoldeerd en gebruiken we **geen** losse jumpers.
 
 ---
 
@@ -93,12 +181,16 @@ Er zijn drie rails op het board, plus één aparte motorretour:
 | **5V-rail** | buck `OUT+` (gemeten 5,0 V) | ESP32 `VIN` (5 V-ingang; **niet** `VN` = GPIO39), HC-SR04 `VCC` ×2, encoderprintjes `VCC` ×2 | nooit op de 3V3-rail of op `VM` aansluiten |
 | **3V3-rail** | ESP32 `3V3`-pin | TB6612 `VCC`, MPU-6050 `VCC`, TCRT5000 `VCC` ×4 | alleen 3,3 V-logica en 3,3 V-sensoren |
 | **GND-rail** | −sterpunt via **22 AWG**; buck `OUT−` en ESP32 `GND` sluiten daarop aan | ESP32, TB6612 **logica-GND**, MPU-6050, TCRT5000's, 1k/2k-delerbodems | alle signaal-GND's; geen motorstroom |
-| **Motorgnd** | TB6612 **vermogens-GND** | alleen TB6612 vermogens-GND → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail |
+| **Motorgnd** | TB6612 **vermogens-GND** via **2-pins klem/carrier-pad** | alleen TB6612 vermogens-GND → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail; **niet** door de 2,54-socket |
 
 - Elk verbruik krijgt een **eigen draad** vanaf de rail of het sterpunt; er wordt
   niets doorgefutseld of doorgelust.
 - De **5V-rail** komt van de buck en gaat **niet** naar TB6612 `VM`. De motoren
   hangen via `VM` direct aan de accu (via zekering, KCD1 en +sterpunt).
+- **`VM` en vermogens-GND lopen niet door de 2,54-mm socket.** Een 20 AWG-ader
+  past niet betrouwbaar in een female header. Gebruik de **aparte 2-pins klem of
+  header** naast de socket, of soldeer de draden op **carrier-pads** naast de
+  socket. De 2×6-socket voert alleen de **logica/control**-signalen.
 - De **5 V-ingang van de ESP32 heet op dit bord `VIN`**, niet `5V`: het is de
   eerste pin naast `GND`. **`VN` is GPIO39** en zit op de TCRT-ingang L1. Zie
   [`esp32_header_labels.md`](esp32_header_labels.md).
@@ -161,10 +253,10 @@ accu − ────────────────── −sterpunt
 
 | Van → naar | Kabel | Op het board |
 |---|---|---|
-| `+sterpunt` → TB6612 `VM` | **20 AWG** | rechtstreeks, geen rail |
+| `+sterpunt` → TB6612 `VM` | **20 AWG** | rechtstreeks naar **2-pins klem/carrier-pad**, niet via de socket |
 | `+sterpunt` → buck `IN+` | **22 AWG** | rechtstreeks |
 | `+sterpunt` → deler-top (200 kΩ) | **26 AWG** | naar de accu-deler |
-| `−sterpunt` → TB6612 **vermogens-GND** | **20 AWG** | **motorgnd apart** |
+| `−sterpunt` → TB6612 **vermogens-GND** | **20 AWG** | **motorgnd apart**, via **2-pins klem/carrier-pad** |
 | `−sterpunt` → buck `IN−` | **22 AWG** | rechtstreeks |
 | `−sterpunt` → GND-rail | **22 AWG** | voeding voor alle signaal-GND's |
 | GND-rail → ESP32 `GND` | **22 AWG** | signaalreferentie |
@@ -174,7 +266,9 @@ accu − ────────────────── −sterpunt
 | `−sterpunt` → deler-10k | **26 AWG** | naar de accu-deler |
 
 - De **sterpunten zitten achteraan** op het board, vlak bij de buck en de
-  accu-deler. Gebruik WAGO 221 of een goed gesoldeerd koperpunt; zet ze vast zodat
+  accu-deler. Het **−sterpunt** staat op **kolom 27, rij 39** en houdt daarmee
+  **≥ 5,5 mm hart-op-hart** afstand tot het M3-gat (kop/ring ≈ 5,5 mm). Gebruik
+  WAGO 221 of een goed gesoldeerd koperpunt; zet ze vast zodat
   ze niet kunnen bewegen. De **GND-rail wordt vanaf het −sterpunt gevoed**
   (22 AWG); ESP32 GND, TB6612 logica-GND, sensoren en delerbodems takken daar
   ieder met een eigen draad van af. De motorretour gaat **niet** via deze rail.
@@ -362,13 +456,17 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - **4× M3-standoff** in de hoekgaten van het board, met **nylon spacers** tussen
   board en chassis. Gebruik eventueel **1–2 extra middensteunen** onder het board
   tegen doorbuigen; zet die niet onder de antenne of onder een connector.
+- De **sockets** voegen **≈8,5 mm** hoogte toe (plus de module zelf). Controleer
+  vóór het vastzetten dat het dek vrijloopt boven de hoogste module, dat de
+  **antenne** vrij blijft en dat de **USB-connector** en **KCD1** bereikbaar
+  blijven. Zie §2.1.
 - De bordgaten zijn ≈ **1 mm**; voor **M3** boor je **3,2 mm**. Concreet
   boorpatroon: **kolom 2 en 29, rij 3 en 40** (kolommen van links naar rechts,
   rijen van voor naar achter). Boor alleen die vier gaten op. Controleer vóór
   het boren dat er geen koperbaan of soldeereiland binnen ≈1,6 mm van het
   hart ligt en dat de **2,54 mm**-rastermaat (pad-/gatafstand) klopt; verschuif
   zo nodig één kolom of rij. Het achterste linkse gat (**kolom 2, rij 40**)
-  blijft vrij: de buck-zone begint op **kolom 4** en loopt tot **kolom 11**.
+  blijft vrij: de buck-zone begint op **kolom 4** en loopt tot **kolom 12**.
 - Draai de M3-bouten **vast maar niet door**: de perfboard-print mag niet
   barsten en de nylon spacer mag niet platgedrukt worden.
 - Het board ligt **gecentreerd** op de Romi (Ø165 mm), met de lengte-as
@@ -386,9 +484,11 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 
 ## 9. Regels en veiligheid
 
-1. **Alles gesoldeerd.** Geen breadboard, geen losse jumperwires en geen
-   Dupont-stekkertjes op de rijdende rover. Trillingen geven contactweerstand →
-   rare ADC-waarden, wegvallende encoderpulsen en valse noodstops.
+1. **Sockets gesoldeerd; modules plugbaar.** De female headers zitten vast op
+   het board; de modules prikken we erin. Geen breadboard, geen losse
+   jumperwires en geen Dupont-stekkertjes op de rijdende rover. Trillingen geven
+   contactweerstand → rare ADC-waarden, wegvallende encoderpulsen en valse
+   noodstops. Zie §2.1 voor de socket-methode en de hoogte/vrijloop.
 2. **Krimpkous + trekontlasting** over elke soldering. Gebruik JST-XH of een
    andere vergrendelde connector voor wat los moet kunnen (buck-uitgang, deler).
 3. **Motordraden gescheiden** van signaaldraden; motor-GND apart naar het
@@ -414,8 +514,11 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 1. **Dry-fit:** board op de Romi leggen, zones uitleggen, controleren dat de
    antenne, USB, wielen en caster vrij blijven.
 2. **Standoffs:** 4× M3 met nylon spacers; middensteun(en) plaatsen.
-3. **Modules:** ESP32, TB6612, MPU-6050, buck en deler-bank vastzetten. Nog geen
-   voeding aansluiten.
+3. **Sockets en modules:** female headers op maat solderen (2×15, 2×6, 1×8,
+   1×4) en **pin 1** markeren (ESP32: **`VIN`-kant**; antenne-richting eerst
+   verifiëren). Off-board modules voorbereiden met **JST-XH/randconnectoren**.
+   Modules pas insteken na de continuïteitscontrole (stap 8). Nog geen voeding
+   aansluiten.
 4. **Rails en sterpunten:** 5V/3V3/GND-rails, +/−sterpunten en motorgnd leggen.
 5. **Delers:** 6× 1k/2k en de accu-deler solderen; doormeten zonder ESP.
 6. **Signaalbekabeling:** encoder A/B, Echo's, Trig, I²C, TCRT en batterijtap.
@@ -434,7 +537,7 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - [ ] Board 30 × 42 met de lengte-as voor↔achter op de Romi.
 - [ ] 4× M3-gaten (kolom 2/29, rij 3/40) op **3,2 mm** geboord; pad-/gatafstand
       (2,54 mm-raster) gecontroleerd. Het gat op **kolom 2, rij 40** valt buiten
-      de buck-zone (kolom **4–11**).
+      de buck-zone (kolom **4–12**).
 - [ ] ESP32 midden/links; antenne over de linker rand; USB richting de rechterrand
       en bereikbaar.
 - [ ] TB6612 bij de motorzijde; MPU-6050 centraal; buck en sterpunten achteraan.
@@ -451,7 +554,20 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
 - [ ] HC-SR04's aan de voor-/achterrand; encoders op de motoren.
 - [ ] Accupack laag op de basis; KCD1 in de rand.
-- [ ] Alles gesoldeerd, krimpkous en trekontlasting; geen jumpers/breadboard.
+- [ ] Sockets gesoldeerd, modules plugbaar; krimpkous en trekontlasting; geen
+      losse jumpers/breadboard.
+- [ ] On-board female sockets 2,54 mm op maat gesoldeerd (**2×15, 2×6, 1×8,
+      1×4** = 54 pinnen); off-board modules via **JST-XH/randconnector**, niet
+      via een 2,54-socket.
+- [ ] **Pin 1** gemarkeerd (ESP32: **`VIN`-kant**, antenne-richting vóór
+      solderen geverifieerd; overige modules volgens de modulemarkering);
+      modules pas na de meetcontrole ingestoken.
+- [ ] ESP32-footprint **nominaal** aangehouden (30-pins, ≈48,5 × 25,4 mm,
+      rijafstand ≈22,86 mm) en op het eigen bord **nagemeten/gecorrigeerd**.
+- [ ] TB6612 `VM` + vermogens-GND via **2-pins klem/carrier-pads**, niet via de
+      2,54-socket.
+- [ ] Hoogte: ≈8,5 mm socket + module; vrijloop boven de hoogste module,
+      antenne en USB-connector vrij.
 - [ ] Motordraden gescheiden van signaaldraden.
 - [ ] Antenne vrij; geen metalen standoff op een rail.
 - [ ] Geen kortsluiting `+`/`−`; 5V-rail (buck) gemeten vóór de ESP-aansluiting

@@ -8,7 +8,6 @@ OTRONIC,Samsung INR18650-35E 3400mAh 8A,https://otronic.nl/en/samsung-18650-rech
 OTRONIC,2x 18650 houder 'switchable clamp',https://otronic.nl/en/2x-18650-battery-holder-with-switchable-clamp,0.65,1,0.65,"BLEEK ALLEEN PLASTIC - geen contacten -> onbruikbaar",Onbruikbaar
 OTRONIC,Buck XH957 5V 3A (OT253-B47),https://otronic.nl/en/step-down-buck-converter-from-4-5v-24v-to-5v-3a-4r7-adjustable-output,2.35,1,2.35,"DEFECT: 0V uit bij 12V in en EN hoog",Defect
 OTRONIC,Mini Breadboard 170,https://otronic.nl/en/breadboards,0.95,1,0.95,"Alleen werkbank; niet op de rover (trillingen) - zie gotcha 23 / issue #22",Besteld
-OTRONIC,40-pin Headers (breekbaar),https://otronic.nl/en/jumpers-and-headers,1.30,2,1.30,"Alleen TB6612 + MPU6050 nodig",Besteld
 OTRONIC,M3 boutjes/spacers set,https://otronic.nl/en/enclosures-and-mounting,19.25,1,19.25,"",Besteld
 OTRONIC,Mini sleutel M2.5/M3/M4,https://otronic.nl/en/tools,1.80,1,1.80,"",Besteld
 Opencircuit,Pololu Romi Chassis Kit - Black,https://opencircuit.nl/product/romi-chassis-kit-black,36.40,1,36.40,"2x 120:1 motor + 2x 70mm wiel + caster",Binnen (geverifieerd 2026-12-05)
@@ -39,3 +38,5 @@ Tinytronics,Tyraps set 75 stuks zwart,https://www.tinytronics.nl/en/tools-and-mo
 -,"10k-weerstand (10kΩ, 1/4 W) — accu-deler",-,-,1,0.00,"Onderkant accu-deler; 21:1; eigen voorraad","In bezit"
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel
+Tinytronics,40-pins header Female 2.54mm,https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female,0.46,2,0.92,"On-board sockets op carrier-board; 54 pinnen; 2 strips (80 pinnen) nodig, 3e optioneel reserve; zie #81",Te bestellen
+OTRONIC,40-pins header Male 2.54mm,https://www.otronic.nl/en/40-pin-header-male-254mm-black.html,0.65,2,1.30,"Buck-pinnen indien nodig; set van 2x 40-pins; prijs gecontroleerd 2026-12-06 (EUR 0,65/strip); zie #81",In bezit

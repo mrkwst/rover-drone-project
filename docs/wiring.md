@@ -562,6 +562,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
+| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** de 2×6-socket |
 | **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
 | **Carrier-board (30×42, in bezit)** | alle delers | deler-bank en accu-deler op het carrier-board; zie [`mounting.md` §6](mounting.md#6-delers); geen los 5×7-board nodig |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
@@ -574,9 +575,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
 | Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
 | KCD1 → +sterpunt | 20 AWG | WAGO 221 |
-| +sterpunt → TB6612 `VM` | 20 AWG | gesoldeerd aan headerpin |
+| +sterpunt → TB6612 `VM` | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket) |
 | +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
-| −sterpunt → TB6612 **vermogens-GND** | 20 AWG | gesoldeerd aan headerpin; motorgnd apart |
+| −sterpunt → TB6612 **vermogens-GND** | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket); motorgnd apart |
 | −sterpunt → buck `IN−` | 22 AWG | soldeereilandje |
 | −sterpunt → GND-rail | 22 AWG | WAGO/soldeereilandje |
 | GND-rail → ESP `GND` | 22 AWG | dupont/JST |
