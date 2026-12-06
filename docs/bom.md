@@ -52,13 +52,16 @@ Een socket voegt **≈8,5 mm** hoogte toe; houd boven de hoogste module ≈5 mm
 vrijloop en laat de antenne en USB-connector vrij.
 
 > **Pin-layouts: moduleopdruk is leidend, niet een aanname.** De bestelde
-> modules geven: ESP32 **2×15 = 30**, TB6612 **2×8 = 16** (waarvan **9 signaal
-> in de socket** en **7 voeding/motor direct**), MPU-6050 **1×8 = 8** en buck
-> **8 pinnen (2 per hoek, netten `IN±`/`OUT±`) = 8** → **62 modulepinnen**,
-> waarvan **55 socketcontacten**. De **exacte pinvolgorde** staat op de module
-> opgedrukt; verifieer die vóór het solderen. De TCRT5000 is **1×3 digitaal**
+> modules geven: ESP32 **2×15 = 30**, TB6612 **2×8 = 16**
+> (**9 socket + 7 direct = 16**), MPU-6050 **1×8 = 8** en buck
+> **8 pinnen (2 per hoek, netten
+> `IN±`/`OUT±`) = 8** → **62 modulepinnen**, waarvan **55 socketcontacten**.
+> De **exacte pinvolgorde en pin-namen** staan op de module opgedrukt;
+> verifieer die vóór het solderen. De TCRT5000 is **1×3 digitaal**
 > (`VCC`/`GND`/`OUT`) en zit off-board via **JST-XH 3p**. Zie
 > [`mounting.md` §2.1](mounting.md#21-bevestiging-met-female-headers-sockets).
+>
+> **TB6612-pin-splitsing:** **Socket (9):** `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB`. **Direct (7):** `VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`. De module kan de twee vermogens-GND's anders labelen; de **moduleopdruk is leidend**.
 
 | Onderdeel | Aantal | Leverancier | Doel | Status | Prijs |
 |---|---:|---|---|---|---:|

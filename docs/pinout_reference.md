@@ -90,8 +90,8 @@ VOEDING
    ── ESP32 3V3 ──▶ TB6612FNG VCC (3,3 V-logica; geen aparte regulator)
    ── Spanningsdeler (21:1) ──▶ GPIO 33 (ADC1)
 
-GND: TB6612 vermogens-GND → −sterpunt (20 AWG);
-     TB6612 logica-GND → GND-rail (22 AWG). Zie docs/mounting.md §3.
+GND: TB6612 vermogens-GND (GND_VM, GND_AUX) → −sterpunt (20 AWG);
+     TB6612 logica-GND (GND) → GND-rail (22 AWG). Zie docs/mounting.md §3.
 ALLE GND VERBINDEN (sterpunt op het carrier-board)!
 
 Buck MP1584: VAST 5V (geen potmeter, gemeten 5,0V op 2026-12-05; eerder 5,06V), soldeereilandjes
@@ -111,7 +111,7 @@ TESTPUNTEN (na solderen, VOOR power-on)
 ☐ US Echo (met divider) < 3.3V tijdens trigger
 ☐ Encoder A na deler: 0 ↔ 3,3V bij draaien (GPIO 14/26)
 ☐ Bat divider uitgang < 0.5V bij 8.4V bat (op GPIO 33)
-☐ Alle GND = 0Ω onderling (TB6612 GND-pinnen eerst doormeten; zie mounting.md §10)
+☐ Alle GND = 0Ω onderling (TB6612: drie GND-pinnen eerst doormeten; zie mounting.md §10)
 ☐ Geen kortsluiting VCC-GND
 ☐ Accu pack na BMS = 6,0-8,4V (op P+ / P-)
 ☐ Geen kortsluiting op P+ / P- (∞ Ω)
@@ -119,11 +119,14 @@ TESTPUNTEN (na solderen, VOOR power-on)
 ═════════════════════════════════════════════════════════════════════════
 SOLDER VOLGORDE
 ═════════════════════════════════════════════════════════════════════════
-1. Headers/connectoren op breakouts (TB6612 2×8: 9 signaal in socket + 7 voeding/motor direct; MPU6050 1×8, 4× TCRT via JST-XH 3p, 2× HC-SR04 via JST-XH 4p)
+1. Headers/connectoren op breakouts (TB6612 2×8: 9 socket + 7 direct = 16)
+   Socket (9): VCC · GND · STBY · AIN1 · AIN2 · PWMA · BIN1 · BIN2 · PWMB
+   Direct (7): VM · GND_VM · GND_AUX · AO1 · AO2 · BO1 · BO2
+   (MPU6050 1×8, 4× TCRT via JST-XH 3p, 2× HC-SR04 via JST-XH 4p)
 2. Spanningsdelers op perboard (1k/2k US, 200k/10k Bat)
 3. Voeding: 2S houder → Buck IN + TB6612 VM
 4. Buck OUT → ESP32 VIN + sensoren VCC; TB6612 VCC ← ESP32 3V3
-5. Alle signaal-GND samen (GND-rail via −sterpunt); TB6612 vermogens-GND apart
+5. Alle signaal-GND samen (GND-rail via −sterpunt); TB6612 vermogens-GND (GND_VM, GND_AUX) apart
 6. Signaal draden ESP32 → breakouts
 7. Motor draden TB6612 AO1/AO2/BO1/BO2 → motoren
 8. Encoder draden → 1k/2k deler → GPIO 14/26 (A) + 25/27 (B)

@@ -131,6 +131,33 @@ REFERENCE_LABELS = {
     "Buzzer": "PIN_BUZZER",
 }
 
+# TB6612FNG: 2×8 = 16 = 9 socket + 7 direct (2 vermogens-GND + 1 logica-GND).
+TB6612_SOCKET_PINS = (
+    "VCC",
+    "GND",
+    "STBY",
+    "AIN1",
+    "AIN2",
+    "PWMA",
+    "BIN1",
+    "BIN2",
+    "PWMB",
+)
+TB6612_DIRECT_PINS = ("VM", "GND_VM", "GND_AUX", "AO1", "AO2", "BO1", "BO2")
+TB6612_SPLIT_DOCS = ("mounting.md", "wiring.md", "bom.md", "pinout_reference.md")
+TB6612_SPLIT_RE = re.compile(r"9\s+socket\s*\+\s*7\s+direct\s*=\s*16")
+
+
+def pins_named_in(line: str, pins: tuple[str, ...]) -> list[str]:
+    """Geef de pinnen uit ``pins`` die als losse naam in ``line`` staan."""
+    return [
+        pin
+        for pin in pins
+        if re.search(
+            rf"(?<![A-Z0-9_]){re.escape(pin)}(?![A-Z0-9_])", line
+        )
+    ]
+
 
 class FirmwarePinTableTests(unittest.TestCase):
     """De docs moeten exact dezelfde GPIO's noemen als pinout.h."""
@@ -284,30 +311,31 @@ class MountingPinLayoutTests(unittest.TestCase):
             },
         )
         self.assertEqual(sum(socket_counts.values()), 55)
-        self.assertRegex(self.mounting, r"62\s+modulepinnen")
-        self.assertRegex(self.mounting, r"55\s+socketcontacten")
+        self.assertEqual(
+            module_counts["TB6612FNG"] - socket_counts["TB6612FNG"],
+            len(TB6612_DIRECT_PINS),
+        )
+        total = re.search(
+            r"On-board totaal:\s*(\d+)\s+modulepinnen.*?"
+            r"(\d+)\s+socketcontacten",
+            self.mounting,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(total, "On-board totaal ontbreekt")
+        self.assertEqual(
+            (int(total.group(1)), int(total.group(2))),
+            (62, 55),
+        )
         self.assertRegex(self.mounting, r"[Tt]wee strips van 40")
 
     def test_tb6612_rule_is_signal_socket_power_direct(self) -> None:
         cells = self._onboard_rows()["TB6612FNG"]
-        self.assertEqual(self._pin_count(cells[1]), 16)
-        self.assertEqual(self._int_count(cells[2]), 9)
+        module_pins = self._pin_count(cells[1])
+        socket_pins = self._int_count(cells[2])
+        self.assertEqual(module_pins, 16)
+        self.assertEqual(socket_pins, 9)
+        self.assertEqual(module_pins - socket_pins, len(TB6612_DIRECT_PINS))
         details = cells[3]
-        signal_pins = (
-            "VCC",
-            "GND",
-            "STBY",
-            "AIN1",
-            "AIN2",
-            "PWMA",
-            "BIN1",
-            "BIN2",
-            "PWMB",
-        )
-        direct_pins = ("VM", "vermogens-", "AO1/AO2/BO1/BO2")
-        for token in signal_pins + direct_pins:
-            self.assertRegex(details, re.escape(token))
-        self.assertRegex(details, r"\b7\b")
         self.assertRegex(
             details, r"[Ss]ignaal via socket,\s*voeding/motor direct"
         )
@@ -341,6 +369,58 @@ class MountingPinLayoutTests(unittest.TestCase):
         self.assertIn("geen deler", row)
         self.assertIn("binair", row)
         self.assertIn("34/35/36/39", row)
+
+
+class Tb6612SplitTests(unittest.TestCase):
+    """De 7 directe TB6612-pinnen zijn overal expliciet 9 + 7 = 16."""
+
+    def test_split_is_9_socket_plus_7_direct_equals_16_per_document(self) -> None:
+        self.assertEqual(len(TB6612_SOCKET_PINS), 9)
+        self.assertEqual(len(TB6612_DIRECT_PINS), 7)
+        self.assertEqual(
+            len(TB6612_SOCKET_PINS) + len(TB6612_DIRECT_PINS), 16
+        )
+        for name in TB6612_SPLIT_DOCS:
+            with self.subTest(doc=name):
+                text = read_doc(name)
+                self.assertRegex(text, TB6612_SPLIT_RE)
+                socket_lines = [
+                    line for line in text.splitlines() if "Socket (9)" in line
+                ]
+                direct_lines = [
+                    line for line in text.splitlines() if "Direct (7)" in line
+                ]
+                self.assertEqual(
+                    len(socket_lines),
+                    1,
+                    f"{name}: verwacht één 'Socket (9)'-regel",
+                )
+                self.assertEqual(
+                    len(direct_lines),
+                    1,
+                    f"{name}: verwacht één 'Direct (7)'-regel",
+                )
+                self.assertEqual(
+                    pins_named_in(socket_lines[0], TB6612_SOCKET_PINS),
+                    list(TB6612_SOCKET_PINS),
+                    f"{name}: socketpinnen wijken af",
+                )
+                self.assertEqual(
+                    pins_named_in(direct_lines[0], TB6612_DIRECT_PINS),
+                    list(TB6612_DIRECT_PINS),
+                    f"{name}: de 7 directe pinnen zijn niet allemaal benoemd",
+                )
+
+    def test_svg_label_names_all_seven_direct_pins_and_split(self) -> None:
+        text = (DOCS / "images" / "mounting_layout.svg").read_text(
+            encoding="utf-8"
+        )
+        self.assertRegex(text, TB6612_SPLIT_RE)
+        self.assertRegex(text, r"[Dd]irect \(7\)")
+        self.assertEqual(
+            pins_named_in(text, TB6612_DIRECT_PINS),
+            list(TB6612_DIRECT_PINS),
+        )
 
 
 class DocsRemnantTests(unittest.TestCase):
@@ -392,8 +472,16 @@ class OtherDocsConsistencyTests(unittest.TestCase):
 
     def test_bom_notes_module_print_as_source_of_truth(self) -> None:
         text = read_doc("bom.md")
-        self.assertRegex(text, r"62\s+modulepinnen")
-        self.assertRegex(text, r"55\s+socketcontacten")
+        totals = re.search(
+            r"(\d+)\s+modulepinnen.*?(\d+)\s+socketcontacten",
+            text,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(totals, "bom.md mist module-/socket-totaal")
+        self.assertEqual(
+            (int(totals.group(1)), int(totals.group(2))),
+            (62, 55),
+        )
         self.assertRegex(text, r"2×8")
         self.assertRegex(text, r"2 per hoek")
         self.assertRegex(text, r"1×3")

@@ -73,7 +73,7 @@ kloppen.
 | Zone | Plaats (kolom × rij) | Waarom daar |
 |---|---|---|
 | **ESP32 DevKitC V1** | kolom **2–23**, rij **24–35** | midden/links; alle signaaldraden komen hier samen; USB richting de rand, antenne over de linker rand |
-| **TB6612FNG** | kolom **22–29**, rij **13–20** | rechterzijde bij de motoraansluitingen; korte motorleidingen; het **2×8-raster** heeft acht kolommen nodig (9 signaalposities in socket, 7 directe soldeerposities) |
+| **TB6612FNG** | kolom **22–29**, rij **13–20** | rechterzijde bij de motoraansluitingen; korte motorleidingen; het **2×8-raster** heeft acht kolommen nodig: **9 socket** (`VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB`) + **7 direct** (`VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`) = **16** |
 | **MPU-6050** | kolom **12–19**, rij **17–22** | centraal op het board, zo dicht mogelijk bij het draaipunt |
 | **Deler-bank (6× 1k/2k)** | kolom **2–9**, rij **12–20** | links/voor, vlak bij de ESP32 en de binnenkomende 5 V-sensordraden |
 | **MP1584 buck** | kolom **4–12**, rij **35–42** | achter/links, bij de voeding en de +sterpunt; kolom 2–3 blijven vrij voor het M3-hoekgat. De **22 × 17 mm**-footprint en **8 pinnen (2 per hoek)** zijn nominaal; houd de M3-kop vrij. |
@@ -82,7 +82,7 @@ kloppen.
 | **5V-rail** | langs de achterrand | vanaf de buck naar ESP32, sonars en encoderprintjes |
 | **3V3-rail** | langs de voor-/middenrand | vanaf de ESP32 naar TB6612 `VCC`, MPU-6050 en TCRT5000's |
 | **GND-rail** | langs de achter-/zijkant | signaal- en sensor-GND; **niet** de motorgnd |
-| **Motorgnd** | aparte 20 AWG van TB6612 **vermogens-GND** naar −sterpunt | motorstroom mag niet door de signaal-GND lopen |
+| **Motorgnd** | aparte 20 AWG van TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) naar −sterpunt | motorstroom mag niet door de signaal-GND lopen |
 
 > **Buck-zone en M3-gat:** de buck begint op **kolom 4** (nominaal; de
 > **22 × 17 mm**-footprint loopt tot **kolom 12**) en blijft daarmee naast het
@@ -111,20 +111,32 @@ voedings-/motorstromen direct:** zware stroom gaat nooit door socketcontacten.
 | Module | Modulepinnen | Socketcontacten op board | Bijzonderheden |
 |---|---:|---:|---|
 | **ESP32 DevKitC V1** | 2× 15 = **30** | **30** (2× 15) | **Nominaal 30-pins board ≈48,5 × 25,4 mm (incl. USB); rijafstand ≈22,86 mm; socket-hart-op-hart 35,56 mm.** Pin 1 = **`VIN`-kant**; **verifieer de antenne-richting vóór het solderen**. USB naar de rechterrand, antenne over de linkerrand. Zie [`esp32_header_labels.md`](esp32_header_labels.md). |
-| **TB6612FNG** | 2× 8 = **16** | **9** | **Regel: signaal via socket, voeding/motor direct.** In de socket: `VCC`, signaal-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB` (9 pinnen). **Direct gesoldeerd (20 AWG):** `VM` + vermogens-`GND` via een **2-pins klem/carrier-pads**, en `AO1/AO2/BO1/BO2` via **pads** naar de motordraden (7 pinnen). **De exacte pin-posities van socket en pads volgen de moduleopdruk** — verifieer die vóór het solderen; ga niet uit van een oude aanname met zes pinnen per rij. |
+| **TB6612FNG** | 2× 8 = **16** | **9** | **Regel: signaal via socket, voeding/motor direct.** In de socket: `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB` (9 pinnen). **Direct gesoldeerd (20 AWG):** `VM` + **twee vermogens-GND-pinnen** `GND_VM` en `GND_AUX` via een **aparte klem of carrier-pads**, en `AO1/AO2/BO1/BO2` via **pads** naar de motordraden (7 pinnen). **9 socket + 7 direct = 16.** **De exacte pin-namen en -posities van socket en pads volgen de moduleopdruk** — de module kan de twee vermogens-GND's anders labelen; verifieer die vóór het solderen. Ga niet uit van een oude aanname met zes pinnen per rij. |
 | **MPU-6050 (GY-521)** | 1× 8 = **8** | **8** (1× 8) | 4 pinnen gebruikt (`VCC`, `GND`, `SDA`, `SCL`); overige 4 vrij. |
 | **MP1584 buck** | **8** (**2 per hoek**) | **8** (4× 2) | Vier netten, elk op twee pinnen: **`IN+`/`IN−`** aan de ingangszijde en **`OUT+`/`OUT−`** aan de uitgangszijde. De buck zit in de socket; de **5V-uitgang** naar ESP32 `VIN` en de sensoren via **JST-XH 2p**. **Pinvolgorde en net-per-pin op de moduleopdruk verifiëren.** |
 
 **On-board totaal: 62 modulepinnen** = **55 socketcontacten** (30 + 9 + 8 + 8)
-\+ **7 direct gesoldeerde TB6612-pinnen** (`VM`, vermogens-`GND`,
-`AO1/AO2/BO1/BO2`). De 62 is het aantal moduleposities; alleen 55 daarvan
+\+ **7 direct gesoldeerde TB6612-pinnen** (`VM`, `GND_VM`, `GND_AUX`, `AO1`,
+`AO2`, `BO1`, `BO2`). De 62 is het aantal moduleposities; alleen 55 daarvan
 krijgen een socketcontact.
 
 > **Pin-layouts zijn module-specifiek.** De aantallen hierboven (ESP32 **2×15**,
-> TB6612 **2×8 = 16 modulepinnen: 9 socket + 7 direct**, MPU **1×8**, buck
+> TB6612 **2×8 = 16 modulepinnen: 9 socket + 7 direct = 16**, MPU **1×8**, buck
 > **8 = 2 per hoek**) horen bij de **bestelde modules**. De **exacte pinvolgorde
 > staat op de module opgedrukt**; controleer die vóór het solderen. Een oude
 > aanname van **zes pinnen per rij** voor de TB6612 geldt hier niet.
+
+**Pin-splitsing TB6612 (2×8 = 16):**
+
+| Groep | Aantal | Pinnen |
+|---|---:|---|
+| **Socket (9)** | **9** | `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB` |
+| **Direct (7)** | **7** | `VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2` |
+| **Totaal** | **16** | **9 socket + 7 direct = 16** |
+
+> **Pin-namen op de moduleopdruk zijn leidend.** `GND_VM` en `GND_AUX` zijn
+> werkmamen voor de **twee vermogens-GND-pinnen**; de module kan ze anders
+> labelen. Verifieer de exacte namen en posities vóór het solderen.
 
 #### Off-board aansluitingen (geen 2,54-socket op het board)
 
@@ -141,11 +153,14 @@ randconnector** binnen. Ze krijgen dus **geen female socket** op het board:
 
 Gebruik **breekbare female header-strips 2,54 mm, 40-pins**. Nodig voor de
 on-board sockets: **55 socketcontacten** (30 + 9 + 8 + 8). De TB6612 krijgt
-**9 signaalcontacten in het 2×8-raster**; de **7 overige posities zijn
-soldeerpads**, geen socket. **Twee strips van 40 pinnen (80 beschikbaar)
-volstaan** (25 reserve); een derde strip is alleen reserve voor knipverlies en
-toekomstige modules. De **male pin-strips** (2× 40-pins, OTRONIC) zijn al in
-bezit; gebruik ze alleen als de buck geen eigen pinnen heeft.
+**9 signaalcontacten in het 2×8-raster** (`VCC`, logica-`GND`, `STBY`, `AIN1`,
+`AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB`); de **7 overige posities zijn
+soldeerpads**, geen socket (`VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`,
+`BO2`; **9 socket + 7 direct = 16**). **Twee strips van 40 pinnen (80
+beschikbaar) volstaan** (25 reserve); een derde strip is alleen reserve voor
+knipverlies en toekomstige modules. De **male pin-strips** (2× 40-pins,
+OTRONIC) zijn al in bezit; gebruik ze alleen als de buck geen eigen pinnen
+heeft.
 
 **Hoogte en vrijloop.** Een female socket voegt **≈ 8,5 mm** hoogte toe (het
 plastic lichaam; de pinlengte valt in de socket). Daarbovenop komt de hoogte van
@@ -172,10 +187,12 @@ de module zelf. Houd daarom:
    en leg die zo vast dat de antenne over de linker rand steekt. Bij de overige
    modules geldt de **pin-1-markering op de module zelf**.
 4. Soldeer de **7 voedings-/motorspinnen** van de TB6612 direct: `VM` +
-   vermogens-`GND` via de **2-pins klem/header of carrier-pads** (20 AWG), en
-   `AO1/AO2/BO1/BO2` via **pads** naar de motordraden (20 AWG). Die 7 pinnen
-   gaan **niet** door de socket. De **pinposities** van socket en pads staan op
-   de **moduleopdruk**; verifieer die vóór het solderen.
+   **`GND_VM` en `GND_AUX`** (de twee vermogens-GND's) via een **aparte klem
+   of carrier-pads** (20 AWG; een 2-pins klem mag als beide GND's op dezelfde
+   GND-aansluiting zitten), en `AO1/AO2/BO1/BO2` via **pads** naar de
+   motordraden (20 AWG). Die 7 pinnen gaan **niet** door de socket
+   (**9 socket + 7 direct = 16**). De **pinposities en -namen** van socket en
+   pads staan op de **moduleopdruk**; verifieer die vóór het solderen.
 5. Zet kabels met **trekontlasting** vast aan het board, nooit aan een module:
    een module mag niet als trekpunt dienen.
 
@@ -183,9 +200,10 @@ de module zelf. Houd daarom:
 > defecte module het hele board meesleept. De keerzijde is **8,5 mm extra
 > hoogte** en een iets mindere trillingsvastheid dan direct solderen; daarom
 > blijven de sockets zelf gesoldeerd en gebruiken we **geen** losse jumpers.
-> Voor de TB6612 geldt de splitsing: **9 signaalpinnen in de socket, 7
-> voedings-/motorspinnen direct gesoldeerd** (zware stroom niet door
-> socketcontacten).
+> Voor de TB6612 geldt de splitsing: **9 socket + 7 direct = 16**. De 9
+> socketpinnen zijn `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`,
+> `BIN1`, `BIN2`, `PWMB`; de 7 directe pinnen zijn `VM`, `GND_VM`, `GND_AUX`,
+> `AO1`, `AO2`, `BO1`, `BO2` (zware stroom niet door socketcontacten).
 
 ---
 
@@ -199,18 +217,23 @@ Er zijn drie rails op het board, plus één aparte motorretour:
 | **5V-rail** | buck `OUT+` (gemeten 5,0 V) | ESP32 `VIN` (5 V-ingang; **niet** `VN` = GPIO39), HC-SR04 `VCC` ×2, encoderprintjes `VCC` ×2 | nooit op de 3V3-rail of op `VM` aansluiten |
 | **3V3-rail** | ESP32 `3V3`-pin | TB6612 `VCC`, MPU-6050 `VCC`, TCRT5000 `VCC` ×4 | alleen 3,3 V-logica en 3,3 V-sensoren |
 | **GND-rail** | −sterpunt via **22 AWG**; buck `OUT−` en ESP32 `GND` sluiten daarop aan | ESP32, TB6612 **logica-GND**, MPU-6050, TCRT5000's, 1k/2k-delerbodems | alle signaal-GND's; geen motorstroom |
-| **Motorgnd** | TB6612 **vermogens-GND** via **2-pins klem/carrier-pad** | alleen TB6612 vermogens-GND → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail; **niet** door de 2,54-socket |
+| **Motorgnd** | TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) via **aparte klem/carrier-pads** | alleen TB6612 vermogens-GND (`GND_VM`, `GND_AUX`) → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail; **niet** door de 2,54-socket |
 
 - Elk verbruik krijgt een **eigen draad** vanaf de rail of het sterpunt; er wordt
   niets doorgefutseld of doorgelust.
 - De **5V-rail** komt van de buck en gaat **niet** naar TB6612 `VM`. De motoren
   hangen via `VM` direct aan de accu (via zekering, KCD1 en +sterpunt).
-- **`VM`, vermogens-GND en `AO1/AO2/BO1/BO2` lopen niet door de 2,54-mm
-  socket.** Een 20 AWG-ader past niet betrouwbaar in een female header en zware
-  stroom hoort niet door socketcontacten. Gebruik de **aparte 2-pins klem of
-  header** naast het raster, of soldeer de draden op **carrier-pads**. Het
-  **2×8-raster** heeft **9 socketcontacten** (logica/control) en **7 directe
-  soldeerposities** (voeding/motor).
+- **`VM`, de twee vermogens-GND's (`GND_VM`, `GND_AUX`) en
+  `AO1/AO2/BO1/BO2` lopen niet door de 2,54-mm socket.** Een 20 AWG-ader past
+  niet betrouwbaar in een female header en zware stroom hoort niet door
+  socketcontacten. Gebruik een **aparte klem of header** naast het raster, of
+  soldeer de draden op **carrier-pads**; een 2-pins klem mag als beide GND's op
+  dezelfde GND-aansluiting zitten. Het **2×8-raster** heeft **9 socketcontacten**
+  (logica/control: `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`,
+  `BIN2`, `PWMB`) en **7 directe soldeerposities** (voeding/motor: `VM`,
+  `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`); samen **9 + 7 = 16**. De
+  **moduleopdruk** is leidend voor de exacte namen/posities van de twee
+  vermogens-GND's.
 - De **5 V-ingang van de ESP32 heet op dit bord `VIN`**, niet `5V`: het is de
   eerste pin naast `GND`. **`VN` is GPIO39** en zit op de TCRT-ingang L1. Zie
   [`esp32_header_labels.md`](esp32_header_labels.md).
@@ -222,25 +245,34 @@ Er zijn drie rails op het board, plus één aparte motorretour:
   geen encoderprintjes; die staan op 5 V.
 - De **GND-rail** is het signaalreferentiepunt. De onderkant van elke 1k/2k-deler
   gaat hiernaar terug.
-- De **TB6612FNG heeft twee GND-pinnen.** De **logica-GND** (naast
-  `VCC`/`STBY`/`AIN`/`PWM`) is een van de **9 socketcontacten** en gaat naar de
-  **GND-rail**; zo deelt hij de referentie met de ESP32. De **vermogens-GND**
-  (naast `VM`/`AO`/`BO`) is een van de **7 directe soldeerposities** en gaat als
-  dikke, **aparte 20 AWG-ader** naar het **−sterpunt** (motorgnd). Verbind die
-  twee op het board **niet extra** door: zo veroorzaakt de motorstroom geen
-  spanningsval over de signaal-GND en blijven de ADC-waarden stabiel.
-- **Meet eerst de continuïteit tussen de twee GND-pinnen** (§10.2/§10.3); de
-  uitkomst bepaalt de bedrading. Zie de fallback hieronder.
+- De **TB6612FNG heeft drie GND-pinnen:** **één logica-GND** (naast
+  `VCC`/`STBY`/`AIN`/`PWM`) en **twee vermogens-GND's** (`GND_VM`, `GND_AUX`,
+  naast `VM`/`AO`/`BO`). De **logica-GND** is een van de **9 socketcontacten**
+  en gaat naar de **GND-rail**; zo deelt hij de referentie met de ESP32. De
+  **twee vermogens-GND's** zijn twee van de **7 directe soldeerposities** en
+  gaan als dikke, **aparte 20 AWG-ader** naar het **−sterpunt** (motorgnd).
+  Verbind de logica-GND en de vermogens-GND's op het board **niet extra** door:
+  zo veroorzaakt de motorstroom geen spanningsval over de signaal-GND en blijven
+  de ADC-waarden stabiel.
+- **Meet eerst de continuïteit van de logica-GND tegen elk van de twee
+  vermogens-GND's** (§10.2/§10.3); de uitkomst bepaalt de bedrading. Zie de
+  fallback hieronder.
 
-> **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
-> - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
->   GND-rail (22 AWG).
-> - **0 Ω (intern verbonden):** er is dan **geen** aparte logica-GND-aansluiting.
->   Gebruik **één 20 AWG** van de TB6612-GND-pinnen naar het **−sterpunt** en leg
->   **géén** 22 AWG van de GND-rail naar de logica-GND. De logica-referentie loopt
->   via het −sterpunt en de GND-rail en neemt het spanningsverschil over die 20 AWG
->   mee: ongeveer **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
+> **Drie GND-pinnen.** Meet eerst de continuïteit: logica-`GND` tegen `GND_VM`
+> en tegen `GND_AUX`:
+> - **∞ Ω (gescheiden):** de twee vermogens-GND's → −sterpunt (20 AWG) en
+>   logica-GND → GND-rail (22 AWG).
+> - **beide 0 Ω (intern verbonden):** er is dan **geen** aparte
+>   logica-GND-aansluiting. Gebruik **één 20 AWG** van de
+>   TB6612-vermogens-GND's naar het **−sterpunt** en leg **géén** 22 AWG van de
+>   GND-rail naar de logica-GND. De logica-referentie loopt via het −sterpunt en
+>   de GND-rail en neemt het spanningsverschil over die 20 AWG mee: ongeveer
+>   **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
 >   Meet daarom `GND-rail – −sterpunt = 0 Ω` (niet `GND-rail – logica-GND`).
+>
+> Meet beide pinnen afzonderlijk. Bij een **gemengde uitkomst** (één 0 Ω, één
+> ∞ Ω) volg je voor de niet-doorverbonden pin de gescheiden route en verifieer
+> je de aansluiting op de **moduleopdruk**.
 >
 > Zie §[10.2](#10-montagevolgorde-en-controle) voor de meetcontrole.
 
@@ -262,7 +294,7 @@ accu → zekering → KCD1 → +sterpunt
                           └── 26 AWG ── deler-top (200k)
 
 accu − ────────────────── −sterpunt
-                          ├── 20 AWG ── TB6612 vermogens-GND
+                          ├── 20 AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
                           ├── 22 AWG ── buck IN−
                           ├── 26 AWG ── deler-10k
                           └── 22 AWG ── GND-rail
@@ -274,10 +306,10 @@ accu − ────────────────── −sterpunt
 
 | Van → naar | Kabel | Op het board |
 |---|---|---|
-| `+sterpunt` → TB6612 `VM` | **20 AWG** | rechtstreeks naar **2-pins klem/carrier-pad**, niet via de socket |
+| `+sterpunt` → TB6612 `VM` | **20 AWG** | rechtstreeks naar **klem/carrier-pad**, niet via de socket |
 | `+sterpunt` → buck `IN+` | **22 AWG** | rechtstreeks |
 | `+sterpunt` → deler-top (200 kΩ) | **26 AWG** | naar de accu-deler |
-| `−sterpunt` → TB6612 **vermogens-GND** | **20 AWG** | **motorgnd apart**, via **2-pins klem/carrier-pad** |
+| `−sterpunt` → TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) | **20 AWG** | **motorgnd apart**, via **klem/carrier-pads** |
 | `−sterpunt` → buck `IN−` | **22 AWG** | rechtstreeks |
 | `−sterpunt` → GND-rail | **22 AWG** | voeding voor alle signaal-GND's |
 | GND-rail → ESP32 `GND` | **22 AWG** | signaalreferentie |
@@ -312,7 +344,7 @@ Alle signaaldraden komen bij de ESP32 samen. De pin-nummers hieronder zijn
 
 | Module | Verbinding | ESP32 |
 |---|---|---|
-| **TB6612FNG** | **9 signaalpinnen via socket:** `VCC` 3V3 · `STBY` **4** · `AIN1` **5** · `AIN2` **18** · `PWMA` **19** · `BIN1` **21** · `BIN2` **22** · `PWMB` **23** · **logica-GND → GND-rail**. **7 direct gesoldeerd:** **vermogens-GND → −sterpunt** · `AO1/AO2/BO1/BO2` → motoren | 3V3 + 4/5/18/19/21/22/23 + GND |
+| **TB6612FNG** | **9 socketpinnen:** `VCC` 3V3 · `STBY` **4** · `AIN1` **5** · `AIN2` **18** · `PWMA` **19** · `BIN1` **21** · `BIN2` **22** · `PWMB` **23** · **logica-GND → GND-rail**. **7 direct gesoldeerd:** `VM` → +sterpunt · `GND_VM` + `GND_AUX` → −sterpunt · `AO1/AO2/BO1/BO2` → motoren. Samen **9 socket + 7 direct = 16**. | 3V3 + 4/5/18/19/21/22/23 + GND |
 | **MPU-6050** | `SDA` **16** · `SCL` **17** · `VCC` 3V3 · **Wire1** · **4,7 kΩ pull-ups** naar 3V3 | 16/17 |
 | **HC-SR04 voor** | `Trig` **13** · `Echo` → **1k/2k-deler** → **12** | 13/12 |
 | **HC-SR04 achter** | `Trig` **2** · `Echo` → **1k/2k-deler** → **15** | 2/15 |
@@ -323,7 +355,8 @@ Alle signaaldraden komen bij de ESP32 samen. De pin-nummers hieronder zijn
 | **Noodstop** | **GPIO0** (BOOT-knop, actief LOW) · `Buzzer` **32** (optioneel) | 0/32 |
 
 De **TB6612-logica-GND** deelt de referentie met de ESP32 via de GND-rail; de
-**vermogens-GND** gaat alleen naar het −sterpunt (zie §3). De GND-rail wordt
+**vermogens-GND's** (`GND_VM`, `GND_AUX`) gaan alleen naar het −sterpunt (zie
+§3). De GND-rail wordt
 zelf vanaf het **−sterpunt** gevoed (22 AWG), niet vanaf de ESP32. De **MPU-6050**
 hangt op **Wire1 (GPIO16/17)** met **4,7 kΩ pull-ups** naar 3V3, zoals in de
 pinout-tabel van [`wiring.md`](wiring.md).
@@ -607,7 +640,9 @@ een bril.
 
 1. **Sockets gesoldeerd; signaalpinnen plugbaar.** De female headers zitten vast
    op het board; de signaalpinnen prikken we erin. De **7 voedings-/motorspinnen
-   van de TB6612 zijn direct gesoldeerd** (zie §2.1). Geen breadboard, geen losse
+   van de TB6612** (`VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`)
+   **zijn direct gesoldeerd**; samen met de 9 socketpinnen is dat
+   **9 + 7 = 16** (zie §2.1). Geen breadboard, geen losse
    jumperwires en geen Dupont-stekkertjes op de rijdende rover. Trillingen geven
    contactweerstand → rare ADC-waarden, wegvallende encoderpulsen en valse
    noodstops. Zie §2.1 voor de socket-methode en de hoogte/vrijloop.
@@ -640,18 +675,19 @@ een bril.
    TB6612-signaalcontacten in het 2×8-raster**, 1×8, 4×2 = **55 contacten**) en
    **pin 1** markeren (ESP32: **`VIN`-kant**; antenne-richting eerst verifiëren;
    overige modules volgens de **moduleopdruk**). De **7 TB6612-soldeerpads**
-   (VM/vermogens-GND/AO/BO) direct solderen. Off-board modules voorbereiden met
-   **JST-XH/randconnectoren** (TCRT: **3p**). Modules pas insteken na de
-   continuïteitscontrole (stap 8). Nog geen voeding aansluiten.
+   (`VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`) direct solderen;
+   samen met de 9 socketpinnen is dat **9 + 7 = 16**. Off-board modules
+   voorbereiden met **JST-XH/randconnectoren** (TCRT: **3p**). Modules pas
+   insteken na de continuïteitscontrole (stap 8). Nog geen voeding aansluiten.
 4. **Rails en sterpunten:** 5V/3V3/GND-rails, +/−sterpunten en motorgnd leggen.
 5. **Delers:** 6× 1k/2k en de accu-deler solderen; doormeten zonder ESP.
 6. **Signaalbekabeling:** encoder A/B, Echo's, Trig, I²C, TCRT en batterijtap.
 7. **Off-board:** TCRT-array, sonars, encoders, accupack in de accubox
    (ribben/tussenwand verwijderd, §7.2) en KCD1 monteren.
 8. **Continuïteit en isolatie:** geen kortsluiting, alle GND's verbonden,
-   motorgnd apart van signaal-GND. Meet ook de **twee GND-pinnen van de TB6612**
-   onderling; zijn ze intern doorverbonden, dan is scheiding op het bord niet
-   mogelijk.
+   motorgnd apart van signaal-GND. Meet ook de **drie GND-pinnen van de
+   TB6612** (logica-GND tegen `GND_VM` en `GND_AUX`); zijn ze intern
+   doorverbonden, dan is scheiding op het bord niet mogelijk.
 9. **Eerste power-on:** zonder USB, met de wielen vrij; **5V-rail (buck) meten
    vóór de ESP-aansluiting**, daarna **3V3 meten bij de eerste power-on**.
 10. **Sensorcheck:** sonars, encoders, TCRT en accu-deler controleren; pas daarna
@@ -667,13 +703,14 @@ een bril.
       en bereikbaar.
 - [ ] TB6612 bij de motorzijde; MPU-6050 centraal; buck en sterpunten achteraan.
 - [ ] 5V-rail, 3V3-rail en GND-rail apart; TB6612-logica-GND op de GND-rail,
-      vermogens-GND apart naar −sterpunt.
+      vermogens-GND (`GND_VM`, `GND_AUX`) apart naar −sterpunt.
 - [ ] `+sterpunt` → TB6612 `VM` (20 AWG), buck `IN+` (22), deler-top (26).
-- [ ] `−sterpunt` → TB6612 **vermogens-GND** (20), buck `IN−` (22), GND-rail (22);
-      GND-rail → ESP GND/TB6612 logica-GND/sensoren GND (22) en delerbodems (26);
-      deler-10k (26).
-- [ ] Continuïteit tussen de **twee GND-pinnen van de TB6612** gemeten; bij
-      **0 Ω** geldt de fallback onderaan deze checklist.
+- [ ] `−sterpunt` → TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`; 20), buck
+      `IN−` (22), GND-rail (22); GND-rail → ESP GND/TB6612 logica-GND/sensoren
+      GND (22) en delerbodems (26); deler-10k (26).
+- [ ] Continuïteit van de **drie GND-pinnen van de TB6612** gemeten (logica-GND
+      tegen `GND_VM` en `GND_AUX`); bij **0 Ω** geldt de fallback onderaan deze
+      checklist.
 - [ ] Alle pin-nummers gecontroleerd tegen `firmware/src/pinout.h`.
 - [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
@@ -685,18 +722,19 @@ een bril.
       direct gesoldeerd; krimpkous en trekontlasting; geen losse
       jumpers/breadboard.
 - [ ] On-board sockets 2,54 mm op maat gesoldeerd: **55 socketcontacten**
-      (**2×15, 9 TB6612-signaalcontacten in het 2×8-raster, 1×8, 4×2**); de
-      **7 TB6612-voedings-/motorposities** zijn **soldeerpads** (62
-      modulepinnen totaal). Off-board modules via **JST-XH/randconnector**
+      (**2×15, 9 TB6612-socketcontacten in het 2×8-raster, 1×8, 4×2**); de
+      **7 TB6612-voedings-/motorposities** (`VM`, `GND_VM`, `GND_AUX`, `AO1`,
+      `AO2`, `BO1`, `BO2`) zijn **soldeerpads** (**9 socket + 7 direct = 16**;
+      62 modulepinnen totaal). Off-board modules via **JST-XH/randconnector**
       (TCRT: **JST-XH 3p**), niet via een 2,54-socket.
 - [ ] **Pin 1** gemarkeerd (ESP32: **`VIN`-kant**, antenne-richting vóór
       solderen geverifieerd; overige modules volgens de modulemarkering);
       modules pas na de meetcontrole ingestoken.
 - [ ] ESP32-footprint **nominaal** aangehouden (30-pins, ≈48,5 × 25,4 mm,
       rijafstand ≈22,86 mm) en op het eigen bord **nagemeten/gecorrigeerd**.
-- [ ] TB6612 `VM` + vermogens-GND via **2-pins klem/carrier-pads** en
-      `AO1/AO2/BO1/BO2` via **pads**; die 7 pinnen gaan **niet** via de
-      2,54-socket.
+- [ ] TB6612 `VM` + de twee vermogens-GND's (`GND_VM`, `GND_AUX`) via een
+      **aparte klem/carrier-pads** en `AO1/AO2/BO1/BO2` via **pads**; die 7
+      pinnen gaan **niet** via de 2,54-socket.
 - [ ] Hoogte: ≈8,5 mm socket + module; vrijloop boven de hoogste module,
       antenne en USB-connector vrij.
 - [ ] Motordraden gescheiden van signaaldraden.
@@ -704,9 +742,10 @@ een bril.
 - [ ] Geen kortsluiting `+`/`−`; 5V-rail (buck) gemeten vóór de ESP-aansluiting
       en 3V3 gemeten bij de eerste power-on.
 
-> **Twee GND-pinnen.** Meet de continuïteit en volg de fallback in
-> §[3](#3-board-rails). De logica-GND hoort bij de **9 socketcontacten**; de
-> vermogens-GND is een van de **7 directe soldeerposities**. Zie
+> **Drie GND-pinnen.** Meet de continuïteit (logica-GND tegen `GND_VM` en
+> `GND_AUX`) en volg de fallback in §[3](#3-board-rails). De logica-GND hoort
+> bij de **9 socketcontacten**; de twee vermogens-GND's zijn twee van de **7
+> directe soldeerposities**. Zie
 > §[10.3](#103-metingen-zonder-esp-aangesloten) voor de meetwaarden.
 
 <a id="103-metingen-zonder-esp-aangesloten"></a>
@@ -718,9 +757,9 @@ een bril.
 | Buck `OUT+` – `OUT−` | **5,0 V** ±0,1 V |
 | Accu-deler-tap – `−sterpunt` | **≈0,40 V** bij 8,4 V (≈0,31 V bij 6,6 V) |
 | GND-rail – ESP GND – TB6612 **logica-GND** – buck `OUT−` | **0 Ω** |
-| −sterpunt – TB6612 **vermogens-GND** | **0 Ω** (aparte 20 AWG) |
+| −sterpunt – TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) | **0 Ω** (aparte 20 AWG) |
 | Motorgnd – GND-rail | **0 Ω via het sterpunt**, maar **aparte aders** |
-| TB6612 GND-pin 1 – GND-pin 2 | **0 Ω of ∞ Ω**; **0 Ω = intern doorverbonden → scheiding op het bord niet mogelijk** |
+| TB6612 logica-GND – `GND_VM` / `GND_AUX` | **0 Ω of ∞ Ω**; **0 Ω = intern doorverbonden → scheiding op het bord niet mogelijk** |
 | `+sterpunt` – `−sterpunt` in ohms | **geen 0 Ω** (nooit een directe kortsluiting) |
 | 5V-rail – 3V3-rail | **geen 0 Ω** |
 
