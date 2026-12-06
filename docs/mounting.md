@@ -21,7 +21,7 @@ voorraad) en staat daarom niet als bestelregel in [`bom.md`](bom.md).
 
 Het bijbehorende schema is één SVG:
 
-![Montage-overzicht: bovenaanzicht van de carrier-board op de Romi, met zones, rails, sterpunten en de voornaamste verbindingen](images/mounting_layout.svg)
+![Montage-overzicht: bovenaanzicht van de carrier-board op de Romi, met zones, rails, sterpunten, de voornaamste verbindingen en detail A van het accupack in de Romi-accubox](images/mounting_layout.svg)
 
 ---
 
@@ -414,7 +414,7 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 | **4× TCRT5000** | **onder de bodemplaat**, array vóór | **3–5 mm boven de vloer**; **15 mm tussen de middelpunten**; L2/L1/R1/R2 van links naar rechts; 3V3, signaal direct (geen deler); draden met trekontlasting naar het board |
 | **2× HC-SR04** | **bracket of rand buiten de Ø165-cirkel**, voor en achter | voor: Trig 13 / Echo → deler → 12; achter: Trig 2 / Echo → deler → 15; VCC **5 V**; kegel vrijhouden; overstek ≤ **25 mm** |
 | **2× encoders** | op de motoren (achteras) | **eerst encoderprintje, dan magneet** (Pololu); VCC 5 V; A/B via 1k/2k naar 14/25 (L) en 26/27 (R) |
-| **Accupack (2S)** | **laag op de basis**, niet op het carrier-board | XT30, zekering en KCD1 in `P+`; pack met klittenband/beugel vast; cellen niet solderen |
+| **Accupack (2S)** | **in de Romi-accubox, laag op de basis** (tussen de wielen), niet op het carrier-board | XT30, zekering en KCD1 in `P+`; houders met klittenband/tie-wrap in de box; cellen niet solderen; **ribben/tussenwand weg** → §7.2 |
 | **KCD1** | in de **rand** van het dek / zijpaneel, **buiten de Ø165-cirkel** | paneelmontage, 4,8 mm spades + isolatiehulzen; alleen `P+` onderbreken |
 
 - De **TCRT5000's hangen onder de bodemplaat**, niet op het dek: op 3–5 mm boven
@@ -431,8 +431,9 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - De **encoders** zitten aan de motorzijde. De signaaldraden gaan via de
   **deler-bank** naar de ESP32; de motordraden blijven aan de andere kant van
   het board.
-- Het **accupack** ligt laag op de basis voor een lager zwaartepunt. Het is
-  servicebaar via de XT30-connector en zit niet vast aan het carrier-board.
+- Het **accupack** ligt **in de Romi-accubox**, laag op de basis voor een lager
+  zwaartepunt. Het is servicebaar via de XT30-connector en zit niet vast aan het
+  carrier-board. Zie §7.2 voor de ombouw van de box.
 
 ### 7.1 Kabelroutes
 
@@ -448,6 +449,78 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
   mag nooit als trekpunt dienen.
 - Houd de **antenne** vrij: geen draden, metalen standoffs of accudelen direct
   boven/naast de antenne.
+
+### 7.2 Accupack in de Romi-accubox (optie A)
+
+Beslissing (2026-12-06): het 2S-accupack gaat in de **Romi-accubox** — laag en
+gecentreerd, tussen de wielen. De box is daar niet leeg voor: de binnenkant wordt
+**omgebouwd tot een tray** voor twee losse 18650-houders. Zie **detail A** in
+[`images/mounting_layout.svg`](images/mounting_layout.svg).
+
+#### Maten en plaatsing
+
+| | |
+|---|---|
+| **Box binnenwerk** | **≈ 87 × 50,5 mm**, diepte **≈ 16 mm** (Romi-accubox, oorspronkelijk 4× AA) |
+| **Houders** | **2× 18650 single houder** (`OT2095-B111`) naast elkaar, **≈ 77 × 42 × 19 mm** |
+| **Samen** | footprint past in de box; **lengte mee met de box** (beide houders in de lengterichting) |
+| **Deksel** | **sluit niet**: 18650 is **Ø18 mm**, AA is **Ø14,5 mm**; laat het deksel weg of pas het aan |
+| **Gewicht** | **≈ 120 g** incl. cellen en BMS; laag en centraal → gunstig voor de stabiliteit |
+| **Positie** | **laag op de basis, tussen de wielen**, niet op het carrier-board |
+
+- De **buitenwand van de box blijft staan**; die vormt de **tray** die de twee
+  houders op hun plek houdt.
+- De **deksel sluit niet** door de grotere diameter van de 18650's. Laat hem weg
+  of maak een uitsparing; dek de cellen niet af met metaal of kabelbundels.
+- De **antenne** blijft vrij: geen accudeel of draad boven/naast de antenne.
+
+#### Materiaal verwijderen (destructief, onherroepelijk)
+
+> **Dit is definitief.** Doe dit **buiten** (plastic spanen), met de **cellen uit
+> de houders** en de box **los van de rover**. Plastic is niet-geleidend; werk de
+> randen daarna glad zodat er geen scherpe kanten achterblijven.
+
+1. **Tussenwand 4-vaks / 2-vaks wegknippen** — vlak met de vloer, geen richel.
+2. **Celwiegen/ribben op de bodem** vlak afsnijden.
+3. **AA-contacten verwijderen** en de **opstaande contactgleufjes** vlak
+   afsnijden/schuren.
+4. **Buitenwand laten staan** → dat is de tray.
+5. **Vlakschuren** en de spanen verwijderen.
+
+**Gereedschap:** **zijkniptang** + **hobby-/stanleymes**, daarna **vlakschuren**
+(schuurpapier of schuurbalk). Werk buiten, bij voorkeur met werkhandschoenen en
+een bril.
+
+#### Bevestiging en details
+
+- **Klittenband + tie-wrap** om de twee houders; **schuim-/rubberpad** op de
+  bodem en tegen de wanden tegen rammelen.
+- **BMS** (`OT3681`) **naast de houders in de box**; draden via een **klein gat**
+  of **over de rand** naar het carrier-board.
+- **XT30 aan de rand** van de box: het pack blijft **uitneembaar** en de cellen
+  worden **extern** geladen met de lader (`OT6229`), nooit via de BMS.
+- **20 AWG** van de box (`P−`) naar het **−sterpunt** is kort → lage
+  spanningsval. De **motorgnd van de TB6612 blijft een aparte 20 AWG-ader** naar
+  hetzelfde −sterpunt; hij loopt niet via de accubox of de GND-rail. Zie
+  [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)
+  en §4.
+- De **zekering (5 A traag)** en **KCD1** blijven in `P+` **ná de BMS**, zoals
+  in §4 en [`wiring.md`](wiring.md); de XT30 zit tussen BMS en zekering.
+- De **batterij-deler** tikt af **ná KCD1**; hij zit op het carrier-board, niet
+  in de box.
+- Onderdelen: `OT2095-B111` (houders), `OT3681` (BMS), XT30, 20 AWG en de
+  zekering — zie [`bom.md` §Voeding & bekabeling](bom.md#voeding-bekabeling).
+
+#### Veiligheid
+
+- **Cellen zijn onbeschermd** (INR18650-35E, 8 A): nooit kortsluiten, nooit
+  verkeerd om, nooit mixen. De **2S BMS is verplicht**.
+- **Nooit direct aan een 18650 solderen**; gebruik de houdercontacten en haal de
+  cellen eruit vóór het knippen/solderen.
+- **`BM` exact tussen de cellen** (balanceerpunt) — verkeerd aansluiten
+  beschadigt de BMS.
+- **Eerst meten, dan aansluiten:** pack los, zekering eruit, controleren op
+  kortsluiting; daarna pas spanning erop (zie §10.3).
 
 ---
 
@@ -522,7 +595,8 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 4. **Rails en sterpunten:** 5V/3V3/GND-rails, +/−sterpunten en motorgnd leggen.
 5. **Delers:** 6× 1k/2k en de accu-deler solderen; doormeten zonder ESP.
 6. **Signaalbekabeling:** encoder A/B, Echo's, Trig, I²C, TCRT en batterijtap.
-7. **Off-board:** TCRT-array, sonars, encoders, accupack en KCD1 monteren.
+7. **Off-board:** TCRT-array, sonars, encoders, accupack in de accubox
+   (ribben/tussenwand verwijderd, §7.2) en KCD1 monteren.
 8. **Continuïteit en isolatie:** geen kortsluiting, alle GND's verbonden,
    motorgnd apart van signaal-GND. Meet ook de **twee GND-pinnen van de TB6612**
    onderling; zijn ze intern doorverbonden, dan is scheiding op het bord niet
@@ -553,7 +627,8 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
 - [ ] HC-SR04's aan de voor-/achterrand; encoders op de motoren.
-- [ ] Accupack laag op de basis; KCD1 in de rand.
+- [ ] Accupack in de Romi-accubox op de basis (ribben/tussenwand weg, XT30, BMS,
+      tie-wrap); deksel sluit niet. KCD1 in de rand.
 - [ ] Sockets gesoldeerd, modules plugbaar; krimpkous en trekontlasting; geen
       losse jumpers/breadboard.
 - [ ] On-board female sockets 2,54 mm op maat gesoldeerd (**2×15, 2×6, 1×8,
