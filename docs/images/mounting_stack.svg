@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1120" viewBox="0 0 1600 1120" role="img" aria-labelledby="title desc">
-<title id="title">Modulaire stapelmontage — drie niveaus, quick-release, accupack-borging en connector-plan J1…Jn</title>
-<desc id="desc">Zijaanzicht van de gestapelde rover: niveau 0 Romi-basis met motoren en encoders, niveau 1 accupack in de Romi-accubox met borgstrip, niveau 2 carrier-module op lange standoffs boven de encoder-assen met twee uitlijnpinnen en twee thumbscrews. Daarnaast een bovenaanzicht van de accupack-borging met borgstrip van 60 bij 20 mm, BMS en XT30. Onderin het connector-plan J1 tot en met J7 op de boardrand: J1 XT30, J2 schakelaar, J3 motoren, J4 encoders, J5 sonars, J6 TCRT5000 en J7 noodstop. Geen externe resources.</desc>
+<title id="title">Modulaire stapelmontage — drie niveaus, quick-release, accupack-borging en connector-plan</title>
+<desc id="desc">Zijaanzicht van de gestapelde rover: niveau 0 Romi-basis met motoren en encoders op de achteras, niveau 1 accupack in de Romi-accubox met borgstrip, niveau 2 carrier-module op lange standoffs boven de encoder-as met twee uitlijnpinnen en twee thumbscrews. Daarnaast een bovenaanzicht van de accupack-borging met borgstrip van 60 bij 20 mm, BMS en de enige XT30 in de boxwand. Onderin het connector-plan op de boardrand: J1 board-voedingsingang (2p schroefklem, geen XT30), J3 motoren, J4 encoders, J5 sonars, J6 TCRT5000 en J7 noodstop; J2 is de KCD1 op het chassis en telt niet mee. Geen externe resources.</desc>
 
 <style>
   .title{font-family:'DejaVu Sans','Liberation Sans',Arial,sans-serif;font-weight:700;font-size:34px;fill:#111827}
@@ -34,7 +34,7 @@
 
 <rect x="0" y="0" width="1600" height="1120" fill="#ffffff"/>
 <text x="40" y="46" class="title" text-anchor="start">mini — modulaire stapelmontage (Rover)</text>
-<text x="40" y="76" class="subtitle" text-anchor="start">Drie niveaus · quick-release met uitlijnpinnen + thumbscrews · accupack-borgstrip · connector-plan J1…Jn op de boardrand · docs/mounting.md §11</text>
+<text x="40" y="76" class="subtitle" text-anchor="start">Drie niveaus · quick-release met uitlijnpinnen + thumbscrews · accupack-borgstrip · connector-plan op de boardrand · docs/mounting.md §11</text>
 
 <!-- ============================================================
      PANEL A — gestapelde opbouw, zijaanzicht
@@ -85,7 +85,7 @@
 
 <!-- kabel-gap -->
 <text x="540" y="300" class="level" text-anchor="middle">kabel-gap</text>
-<text x="540" y="316" class="tiny" text-anchor="middle">connectors + trekontlasting (J1…Jn)</text>
+<text x="540" y="316" class="tiny" text-anchor="middle">connectors + trekontlasting (J1 + J3…J7)</text>
 
 <!-- Niveau 1: accupack -->
 <text x="610" y="410" class="level" text-anchor="start">Niveau 1 — accupack</text>
@@ -115,13 +115,14 @@
 <circle cx="160" cy="540" r="34" fill="#2b2b2b" stroke="#111827" stroke-width="2"/>
 <circle cx="920" cy="540" r="34" fill="#2b2b2b" stroke="#111827" stroke-width="2"/>
 <text x="110" y="590" class="level" text-anchor="start">Niveau 0 — Romi-basis</text>
-<text x="330" y="590" class="tiny" text-anchor="start">motoren + encoders op de kont-assen — vast</text>
+<text x="330" y="590" class="tiny" text-anchor="start">motoren + encoders op de achteras — vast</text>
 
 <!-- ============================================================
      PANEL B — accupack-borging, bovenaanzicht
      ============================================================ -->
 <rect x="1070" y="100" width="490" height="500" fill="#fbfbfb" stroke="#d1d5db" stroke-width="2" rx="10"/>
-<text x="1090" y="132" class="section" text-anchor="start">B — Accupack-borging (bovenaanzicht)</text>
+<text x="1090" y="128" class="section" text-anchor="start">B — Accupack-borging</text>
+<text x="1090" y="148" class="small" text-anchor="start">bovenaanzicht · tray + borgstrip</text>
 
 <!-- box = tray -->
 <rect x="1120" y="200" width="390" height="230" fill="#f3f4f6" stroke="#374151" stroke-width="2.5" rx="4"/>
@@ -133,8 +134,8 @@
 <rect x="1140" y="314" width="340" height="88" fill="#e5e7eb" stroke="#6b7280" stroke-width="1.5" rx="5"/>
 <rect x="1148" y="222" width="324" height="76" fill="#ffffff" stroke="#9ca3af" stroke-width="1" rx="4"/>
 <rect x="1148" y="320" width="324" height="76" fill="#ffffff" stroke="#9ca3af" stroke-width="1" rx="4"/>
-<text x="1180" y="266" class="tiny" text-anchor="start">18650-houder</text>
-<text x="1180" y="364" class="tiny" text-anchor="start">18650-houder</text>
+<text x="1205" y="266" class="tiny" text-anchor="start">18650-houder</text>
+<text x="1205" y="364" class="tiny" text-anchor="start">18650-houder</text>
 
 <!-- borgstrip over de houders, vast in de boxwand -->
 <rect x="1290" y="188" width="28" height="254" fill="#fde68a" stroke="#b45309" stroke-width="2" opacity="0.9" rx="3"/>
@@ -153,74 +154,80 @@
 <line x1="1180" y1="330" x2="1180" y2="250" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowPurple)"/>
 <line x1="1420" y1="330" x2="1420" y2="250" stroke="#7c3aed" stroke-width="2" marker-end="url(#arrowPurple)"/>
 <text x="1120" y="470" class="label" text-anchor="start">borgstrip 60 × 20 mm klemt de houders, niet de cellen</text>
-<text x="1120" y="492" class="small" text-anchor="start">buitenwand = tray · BMS naast de houders · XT30 aan de rand</text>
-<text x="1120" y="512" class="small" text-anchor="start">schuimrand tegen rammelen · cellen blijven verticaal uitneembaar</text>
-<text x="1120" y="532" class="small" text-anchor="start">XT30 blijft uitneembaar · geen lijm · 2× M2,5/M3 in de boxwand</text>
-<text x="1120" y="556" class="tiny" text-anchor="start">Zie docs/mounting.md §7.2 en §11.3</text>
-<text x="1120" y="576" class="tiny" text-anchor="start">Alternatief: eigen dragertje ≈ 90 × 55 mm met 2 L-klemmetjes</text>
+<text x="1120" y="492" class="small" text-anchor="start">buitenwand = tray · BMS naast · XT30 in de boxwand</text>
+<text x="1120" y="512" class="small" text-anchor="start">XT30 tussen BMS en zekering · J1 = board-voeding (geen XT30)</text>
+<text x="1120" y="532" class="small" text-anchor="start">schuimrand tegen rammelen · cellen blijven verticaal uitneembaar</text>
+<text x="1120" y="552" class="small" text-anchor="start">XT30 blijft uitneembaar · geen lijm · 2× M2,5/M3 in de boxwand</text>
+<text x="1120" y="572" class="small" text-anchor="start">Alternatief: eigen dragertje ≈ 90 × 55 mm met 2 L-klemmetjes</text>
+<text x="1120" y="592" class="tiny" text-anchor="start">Zie docs/mounting.md §7.2, §11.3 en §11.4</text>
 
 <!-- ============================================================
-     PANEL C — connector-plan J1…Jn op de boardrand
+     PANEL C — connector-plan op de boardrand
      ============================================================ -->
 <rect x="40" y="620" width="1520" height="470" fill="#fbfbfb" stroke="#d1d5db" stroke-width="2" rx="10"/>
-<text x="60" y="652" class="section" text-anchor="start">C — Connector-plan J1…Jn op de boardrand</text>
+<text x="60" y="652" class="section" text-anchor="start">C — Connector-plan: board-rand J1 + J3…J7</text>
 
 <!-- boardrand -->
 <rect x="80" y="700" width="1440" height="90" fill="#f7edd4" stroke="#8a6a3b" stroke-width="2.5" rx="3"/>
 <rect x="80" y="700" width="1440" height="90" fill="url(#perf)" opacity="0.65" rx="3"/>
 <text x="96" y="724" class="label" text-anchor="start">carrier-board — rand (kabels naar buiten, geankerd op het châssis)</text>
 
-<!-- connectors -->
-<g>
-  <rect x="100" y="790" width="150" height="54" fill="#fde68a" stroke="#b45309" stroke-width="2" rx="4"/>
-  <text x="175" y="814" class="ref" text-anchor="middle">J1</text>
-  <text x="175" y="834" class="type" text-anchor="middle">XT30</text>
-  <text x="175" y="870" class="note" text-anchor="middle">accu</text>
-  <text x="175" y="888" class="tiny" text-anchor="middle">2 pinnen</text>
-
-  <rect x="300" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="375" y="814" class="ref" text-anchor="middle">J2</text>
-  <text x="375" y="834" class="type" text-anchor="middle">2p JST-XH</text>
-  <text x="375" y="870" class="note" text-anchor="middle">schakelaar</text>
-  <text x="375" y="888" class="tiny" text-anchor="middle">2 pinnen</text>
-
-  <rect x="500" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="575" y="814" class="ref" text-anchor="middle">J3</text>
-  <text x="575" y="834" class="type" text-anchor="middle">4p JST / klem</text>
-  <text x="575" y="870" class="note" text-anchor="middle">motoren ×2</text>
-  <text x="575" y="888" class="tiny" text-anchor="middle">4 pinnen</text>
-
-  <rect x="700" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="775" y="814" class="ref" text-anchor="middle">J4</text>
-  <text x="775" y="834" class="type" text-anchor="middle">8p JST-XH</text>
-  <text x="775" y="870" class="note" text-anchor="middle">encoders ×2</text>
-  <text x="775" y="888" class="tiny" text-anchor="middle">8 pinnen (2× 4p)</text>
-
-  <rect x="900" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="975" y="814" class="ref" text-anchor="middle">J5</text>
-  <text x="975" y="834" class="type" text-anchor="middle">8p JST-XH</text>
-  <text x="975" y="870" class="note" text-anchor="middle">sonars ×2</text>
-  <text x="975" y="888" class="tiny" text-anchor="middle">8 pinnen (2× 4p)</text>
-
-  <rect x="1100" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="1175" y="814" class="ref" text-anchor="middle">J6</text>
-  <text x="1175" y="834" class="type" text-anchor="middle">12p JST-XH</text>
-  <text x="1175" y="870" class="note" text-anchor="middle">TCRT5000 ×4</text>
-  <text x="1175" y="888" class="tiny" text-anchor="middle">12 pinnen (4× 3p)</text>
-
-  <rect x="1300" y="790" width="150" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
-  <text x="1375" y="814" class="ref" text-anchor="middle">J7</text>
-  <text x="1375" y="834" class="type" text-anchor="middle">2p JST-XH</text>
-  <text x="1375" y="870" class="note" text-anchor="middle">noodstop (#16)</text>
-  <text x="1375" y="888" class="tiny" text-anchor="middle">2 pinnen</text>
+<!-- connectors: alleen de board-rand J1 + J3…J7; J2 is chassis-side -->
+<g data-ref="J1" data-pins="2">
+  <rect x="100" y="790" width="190" height="54" fill="#fde68a" stroke="#b45309" stroke-width="2" rx="4"/>
+  <text x="195" y="814" class="ref" text-anchor="middle">J1</text>
+  <text x="195" y="834" class="type" text-anchor="middle">2p schroefklem</text>
+  <text x="195" y="870" class="note" text-anchor="middle">voeding in</text>
+  <text x="195" y="888" class="tiny" text-anchor="middle">2 pinnen</text>
 </g>
 
-<!-- legenda / regels -->
+<g data-ref="J3" data-pins="4">
+  <rect x="320" y="790" width="190" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
+  <text x="415" y="814" class="ref" text-anchor="middle">J3</text>
+  <text x="415" y="834" class="type" text-anchor="middle">4p schroefklem</text>
+  <text x="415" y="870" class="note" text-anchor="middle">motoren ×2</text>
+  <text x="415" y="888" class="tiny" text-anchor="middle">4 pinnen</text>
+</g>
+
+<g data-ref="J4" data-pins="8">
+  <rect x="540" y="790" width="190" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
+  <text x="635" y="814" class="ref" text-anchor="middle">J4</text>
+  <text x="635" y="834" class="type" text-anchor="middle">8p JST-XH</text>
+  <text x="635" y="870" class="note" text-anchor="middle">encoders ×2</text>
+  <text x="635" y="888" class="tiny" text-anchor="middle">8 pinnen (2× 4p)</text>
+</g>
+
+<g data-ref="J5" data-pins="8">
+  <rect x="760" y="790" width="190" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
+  <text x="855" y="814" class="ref" text-anchor="middle">J5</text>
+  <text x="855" y="834" class="type" text-anchor="middle">8p JST-XH</text>
+  <text x="855" y="870" class="note" text-anchor="middle">sonars ×2</text>
+  <text x="855" y="888" class="tiny" text-anchor="middle">8 pinnen (2× 4p)</text>
+</g>
+
+<g data-ref="J6" data-pins="12">
+  <rect x="980" y="790" width="190" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
+  <text x="1075" y="814" class="ref" text-anchor="middle">J6</text>
+  <text x="1075" y="834" class="type" text-anchor="middle">12p JST-XH</text>
+  <text x="1075" y="870" class="note" text-anchor="middle">TCRT5000 ×4</text>
+  <text x="1075" y="888" class="tiny" text-anchor="middle">12 pinnen (4× 3p)</text>
+</g>
+
+<g data-ref="J7" data-pins="2">
+  <rect x="1200" y="790" width="190" height="54" fill="#e0e7ff" stroke="#4338ca" stroke-width="2" rx="4"/>
+  <text x="1295" y="814" class="ref" text-anchor="middle">J7</text>
+  <text x="1295" y="834" class="type" text-anchor="middle">2p JST-XH</text>
+  <text x="1295" y="870" class="note" text-anchor="middle">noodstop (#16)</text>
+  <text x="1295" y="888" class="tiny" text-anchor="middle">2 pinnen</text>
+</g>
+
+<!-- chassis-side toelichting + legenda -->
+<text x="80" y="908" class="small" text-anchor="start">J2 = KCD1 op het châssis (geen boardconnector, telt niet mee) · enige XT30 = pack in de boxwand, tussen BMS en zekering · J1 = board-voedingsingang (geen XT30)</text>
 <line x1="80" y1="920" x2="1520" y2="920" stroke="#d1d5db" stroke-width="1.5"/>
-<text x="80" y="946" class="label" text-anchor="start">JST-XH = signalen (gepolariseerd + klik) · XT30 = vermogen · J1 is de enige vermogensconnector</text>
-<text x="80" y="970" class="label" text-anchor="start">Trekontlasting op het board én op het châssis, met speling ertussen · geen losse Dupont op de rover</text>
-<text x="80" y="994" class="label" text-anchor="start">Consistent met docs/wiring.md: encoders en HC-SR04 = JST-XH 4p, TCRT5000 = JST-XH 3p, accu = XT30</text>
-<text x="80" y="1018" class="small" text-anchor="start">J4 = 8p (2× 4p) · J5 = 8p (2× 4p) · J6 = 12p (4× 3p) · delers voor encoder A/B en Echo zitten op het board</text>
-<text x="80" y="1042" class="small" text-anchor="start">J7 = externe noodstop (#16), actief LOW op GPIO0 · J3 = motoren via 4p JST of schroefklem (geen 2,54-socket)</text>
-<text x="80" y="1066" class="tiny" text-anchor="start">Zie docs/mounting.md §11.4 en docs/wiring.md §Koppelstukken</text>
+<text x="80" y="946" class="label" text-anchor="start">JST-XH = signalen (gepolariseerd + klik) · XT30 = pack/chassis · J1 = board-voedingsingang (2p schroefklem), geen XT30</text>
+<text x="80" y="970" class="label" text-anchor="start">Board-rand: J1 + J3…J7 = 6 connectoren, 36 pinnen · J2 (KCD1) is chassis-side en telt niet mee</text>
+<text x="80" y="994" class="label" text-anchor="start">Trekontlasting op het board én op het châssis, met speling ertussen · geen losse Dupont op de rover</text>
+<text x="80" y="1018" class="small" text-anchor="start">J4/J5 voeren 5 V-signalen (delers op het board) · J6 = 3V3, OUT direct op de GPIO · J7 = GPIO0 (actief LOW, NO-contact)</text>
+<text x="80" y="1042" class="small" text-anchor="start">J7-strapping: GPIO0 laag bij boot = download-modus; de noodstop-lus moet bij opstarten open/hoog zijn (wiring.md)</text>
+<text x="80" y="1066" class="tiny" text-anchor="start">Zie docs/mounting.md §11.4/§11.6 en docs/wiring.md §Koppelstukken</text>
 </svg>

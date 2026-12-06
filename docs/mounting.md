@@ -23,7 +23,7 @@ De bijbehorende schema's zijn twee SVG's:
 
 ![Montage-overzicht: bovenaanzicht van de carrier-board op de Romi, met zones, rails, sterpunten, de voornaamste verbindingen en detail A van het accupack in de Romi-accubox](images/mounting_layout.svg)
 
-![Modulaire stapelmontage: zijaanzicht van de drie niveaus (Romi-basis, accupack, carrier-module), de quick-release met uitlijnpinnen en thumbscrews, de accupack-borgstrip en het connector-plan J1…Jn op de boardrand](images/mounting_stack.svg)
+![Modulaire stapelmontage: zijaanzicht van de drie niveaus (Romi-basis, accupack, carrier-module), de quick-release met uitlijnpinnen en thumbscrews, de accupack-borgstrip en het connector-plan op de boardrand (J1 board-voeding, J3–J7 off-board; J2 = KCD1 op het chassis)](images/mounting_stack.svg)
 
 ---
 
@@ -290,21 +290,26 @@ De voeding volgt de ster-topologie uit
 [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding):
 
 ```
-accu → zekering → KCD1 → +sterpunt
-                          ├── 20 AWG ── TB6612 VM
-                          ├── 22 AWG ── buck IN+
-                          └── 26 AWG ── deler-top (200k)
+accu/BMS P+ ──[XT30 pen 1]── zekering → KCD1 → +sterpunt
+                                                ├── 20 AWG ── TB6612 VM
+                                                ├── 22 AWG ── buck IN+
+                                                └── 26 AWG ── deler-top (200k)
 
-accu − ────────────────── −sterpunt
-                          ├── 20 AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
-                          ├── 22 AWG ── buck IN−
-                          ├── 26 AWG ── deler-10k
-                          └── 22 AWG ── GND-rail
-                                          ├── ESP32 GND
-                                          ├── TB6612 logica-GND (22 AWG)
-                                          ├── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
-                                          └── 1k/2k-delerbodems (26 AWG)
+accu/BMS P− ──[XT30 pen 2]────────────────────── −sterpunt
+                                                ├── 20 AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
+                                                ├── 22 AWG ── buck IN−
+                                                ├── 26 AWG ── deler-10k
+                                                └── 22 AWG ── GND-rail
+                                                                ├── ESP32 GND
+                                                                ├── TB6612 logica-GND (22 AWG)
+                                                                ├── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
+                                                                └── 1k/2k-delerbodems (26 AWG)
 ```
+
+De **enige XT30** is het pack-connectorpaar in de **boxwand/chassis**, tussen
+BMS en zekering (pen 1 = `P+`, pen 2 = `P−`). **J1 op het board is de
+board-voedingsingang** (2-pins) en **geen XT30**; de geschakelde `P+` en `P−`
+van KCD1/BMS gaan via J1 naar de +/−sterpunten. Zie §7.2 en §11.4.
 
 | Van → naar | Kabel | Op het board |
 |---|---|---|
@@ -327,8 +332,12 @@ accu − ────────────────── −sterpunt
   ze niet kunnen bewegen. De **GND-rail wordt vanaf het −sterpunt gevoed**
   (22 AWG); ESP32 GND, TB6612 logica-GND, sensoren en delerbodems takken daar
   ieder met een eigen draad van af. De motorretour gaat **niet** via deze rail.
-- De **zekering zit in `P+`**, direct na de BMS. KCD1 zit daarna in de `P+`-lijn.
-  Nooit een zekering in `P−` of in de `BM`-lijn.
+- De **zekering zit in `P+`**, direct na de BMS en **ná de XT30**. KCD1 zit
+  daarna in de `P+`-lijn. Nooit een zekering in `P−` of in de `BM`-lijn.
+- De **XT30** is het **enige pack-connectorpaar** (boxwand/chassis, tussen BMS
+  en zekering; pen 1 = `P+`, pen 2 = `P−`). De **male pigtail** is op het
+  châssis geankerd; **J1** op het board is de **voedingsingang** (2-pins,
+  geschakelde `P+` en `P−`), **geen XT30**. Zie §7.2 en §11.4.
 - De **accu-deler** is `+sterpunt ──[200k]──●──[10k]── −sterpunt` (200k =
   **2 × 100k in serie**), met de tap naar **GPIO33**. Met 10 kΩ erbij is de deler
   210 kΩ / 10 kΩ = **21:1**, gelijk aan `BAT_DIVIDER_RATIO 21.0` in `pinout.h`.
@@ -479,7 +488,7 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 | **4× TCRT5000** | **onder de bodemplaat**, array vóór | **3–5 mm boven de vloer**; **15 mm tussen de middelpunten**; L2/L1/R1/R2 van links naar rechts; **3-pins digitaal** (`VCC`/`GND`/`OUT`), 3V3, `OUT` direct op de GPIO (**geen deler**), **JST-XH 3p**; draden met trekontlasting naar het board |
 | **2× HC-SR04** | **bracket of rand buiten de Ø165-cirkel**, voor en achter | voor: Trig 13 / Echo → deler → 12; achter: Trig 2 / Echo → deler → 15; VCC **5 V**; kegel vrijhouden; overstek ≤ **25 mm** |
 | **2× encoders** | op de motoren (achteras) | **eerst encoderprintje, dan magneet** (Pololu); VCC 5 V; A/B via 1k/2k naar 14/25 (L) en 26/27 (R) |
-| **Accupack (2S)** | **in de Romi-accubox, laag op de basis** (tussen de wielen), niet op het carrier-board | XT30, zekering en KCD1 in `P+`; houders met klittenband/tie-wrap in de box; cellen niet solderen; **ribben/tussenwand weg** → §7.2 |
+| **Accupack (2S)** | **in de Romi-accubox, laag op de basis** (tussen de wielen), niet op het carrier-board | **enige XT30** aan de boxwand (tussen BMS en zekering); zekering en KCD1 in `P+` op het châssis; **J1** = board-voedingsingang; houders met klittenband/tie-wrap in de box; cellen niet solderen; **ribben/tussenwand weg** → §7.2 |
 | **KCD1** | in de **rand** van het dek / zijpaneel, **buiten de Ø165-cirkel** | paneelmontage, 4,8 mm spades + isolatiehulzen; alleen `P+` onderbreken |
 
 - De **TCRT5000's hangen onder de bodemplaat**, niet op het dek: op 3–5 mm boven
@@ -575,16 +584,23 @@ een bril.
   bodem en tegen de wanden tegen rammelen.
 - **BMS** (`OT3681`) **naast de houders in de box**; draden via een **klein gat**
   of **over de rand** naar het carrier-board.
-- **XT30 aan de rand** van de box (in detail A **binnen de buitenwand** getekend):
-  het pack blijft **uitneembaar** en de cellen worden **extern** geladen met de
-  lader (`OT6229`), nooit via de BMS.
-- **20 AWG** van de box (`P−`) naar het **−sterpunt** is kort → lage
-  spanningsval. De **motorgnd van de TB6612 blijft een aparte 20 AWG-ader** naar
-  hetzelfde −sterpunt; hij loopt niet via de accubox of de GND-rail. Zie
+- **XT30 — het enige pack-connectorpaar:** de **female (bus)** zit in de
+  **boxwand** (in detail A **binnen de buitenwand** getekend), in `P+`
+  **tussen BMS en zekering**; pen 1 = `P+`, pen 2 = `P−`. De **male** zit op een
+  **korte XT30-pigtail** (≈10–15 cm, 20 AWG) die op het **châssis** is geankerd.
+  Het pack blijft **uitneembaar** en de cellen worden **extern** geladen met de
+  lader (`OT6229`), nooit via de BMS. **Het board heeft geen eigen XT30: J1 is
+  de board-voedingsingang** (2-pins, geschakelde `P+` en `P−`). Zie §11.4.
+- **20 AWG** van de box (`P−`) via de **XT30-pigtail** en **J1 pen 2** naar het
+  **−sterpunt** is kort → lage spanningsval. De **motorgnd van de TB6612 blijft
+  een aparte 20 AWG-ader** naar hetzelfde −sterpunt; hij loopt niet via de
+  accubox of de GND-rail. Zie
   [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)
   en §4.
-- De **zekering (5 A traag)** en **KCD1** blijven in `P+` **ná de BMS**, zoals
-  in §4 en [`wiring.md`](wiring.md); de XT30 zit tussen BMS en zekering.
+- De **zekering (5 A traag)** en **KCD1** zitten in `P+` **ná de BMS** en **ná
+  de XT30**, op het **châssis**; de **geschakelde `P+`** gaat daarna via **J1
+  pen 1** naar het board. Zo blijven de XT30-pigtail, zekering en KCD1 aan de
+  châssiszijde en steekt alleen de korte **J1-kabel** de kabel-gap over.
 - De **batterij-deler** tikt af **ná KCD1**; hij zit op het carrier-board, niet
   in de box.
 - Onderdelen: `OT2095-B111` (houders), `OT3681` (BMS), XT30, 20 AWG en de
@@ -718,8 +734,9 @@ een bril.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
 - [ ] HC-SR04's aan de voor-/achterrand; encoders op de motoren.
 - [ ] Accupack in de Romi-accubox op de basis (2 houders naast elkaar,
-      ribben/tussenwand weg, XT30, BMS, tie-wrap); deksel weg, ≈ 3 mm boven de
-      rand, vrijloop naar het dek gecontroleerd. KCD1 in de rand.
+      ribben/tussenwand weg, **enige XT30** tussen BMS en zekering, BMS,
+      tie-wrap); deksel weg, ≈ 3 mm boven de rand, vrijloop naar het dek
+      gecontroleerd. **J1** = board-voedingsingang; KCD1 in de rand.
 - [ ] Sockets gesoldeerd, signaalpinnen plugbaar, TB6612-voedings-/motorspinnen
       direct gesoldeerd; krimpkous en trekontlasting; geen losse
       jumpers/breadboard.
@@ -788,15 +805,16 @@ en het connector-plan staan in
 
 | Niveau | Wat | Bevestiging |
 |---|---|---|
-| **Niveau 2** — carrier-module | carrier-board met ESP32 · TB6612 · MPU-6050 · buck · delers | **lange standoffs ≥ ~25–35 mm** boven de **encoder-assen**, 4 (of 6) stuks + **2 uitlijnpinnen** + **thumbscrews** |
-| **Niveau 1** — accupack | 2× 18650 + BMS | **op het châssis**, laag & centraal; **XT30 uitneembaar** |
-| **Niveau 0** — Romi-basis | motoren + **encoders op de kont-assen** | vast |
-| tussen 1 en 2 | **kabel-gap** = connectors + trekontlasting | J1…Jn |
+| **Niveau 2** — carrier-module | carrier-board met ESP32 · TB6612 · MPU-6050 · buck · delers | **lange standoffs ≥ ~25–35 mm** boven de **encoder-as**, 4 (of 6) stuks + **2 uitlijnpinnen** + **thumbscrews** |
+| **Niveau 1** — accupack | 2× 18650 + BMS | **op het châssis**, laag & centraal; **enige XT30 uitneembaar**; board-voeding via **J1** |
+| **Niveau 0** — Romi-basis | motoren + **encoders op de achteras** | vast |
+| tussen 1 en 2 | **kabel-gap** = connectors + trekontlasting | board-rand **J1 + J3…J7** (J2 = KCD1 op het châssis) |
 
-- **Niveau 0** is de Romi-basis: de motoren en de encoders op de kont-assen
+- **Niveau 0** is de Romi-basis: de motoren en de encoders op de **achteras**
   zitten vast en worden niet gedemonteerd. De **encoder-as** is het
   referentievlak: het board moet daar **≥ ~25–35 mm boven** liggen, zodat de
-  encoderprintjes, de magneet en de motordraden vrij blijven.
+  encoderprintjes, de magneet en de motordraden vrij blijven. Het
+  **hoogtebudget** staat in §11.6.
 - **Niveau 1** is het accupack in de Romi-accubox, **laag en centraal op het
   châssis** (zie §7.2). Het pack blijft via de **XT30** losneembaar.
 - **Niveau 2** is de carrier-module. Die staat op **lange standoffs** (4, of 6
@@ -833,8 +851,10 @@ en het connector-plan staan in
 - **Cellen blijven verticaal uitneembaar**: de strip klemt de **houders**, niet
   de cellen. Je kunt de cellen er dus recht omhoog uit nemen zonder de strip of
   de box te lossen.
-- **BMS** naast de houders (tape + tie-wrap); **XT30** aan de rand en blijft
-  **uitneembaar**; **schuimrand** tegen rammelen.
+- **BMS** naast de houders (tape + tie-wrap); **XT30 — het enige paar —** in de
+  **boxwand** (tussen BMS en zekering) en blijft **uitneembaar**; **schuimrand**
+  tegen rammelen. Het board krijgt zijn voeding via **J1**, niet via een eigen
+  XT30 (zie §11.4).
 - De **borgstrip** is geen elektrisch deel: hij raakt geen celcontact en geen
   draad. Isoleer BMS en pack-contacten zoals in §7.2.
 
@@ -842,55 +862,119 @@ en het connector-plan staan in
 op de Romi-gaten en **2 L-klemmetjes** aan de korte zijden. Ook hier blijven de
 cellen verticaal uitneembaar en blijft de XT30 losneembaar.
 
-### 11.4 Connector-plan J1…Jn
+### 11.4 Connector-plan — board-rand (J-reeks) en begrenzing
 
-Alle off-board aansluitingen komen **via de rand** van het board naar buiten.
-De kabels worden **op het board én op het châssis** geankerd, met **speling**
-tussen beide ankerpunten. **JST-XH = signalen** (gepolariseerd + klik),
-**XT30 = vermogen**. **Geen losse Dupont-stekkers op de rover.**
+De **J-reeks is de off-board I/O op de boardrand**. De kabels worden **op het
+board én op het châssis** geankerd, met **speling** tussen beide ankerpunten.
+**JST-XH = signalen** (gepolariseerd + klik), **XT30 = het enige
+pack-vermogen** (chassis), **J1 = board-voedingsingang** met een **2-pins
+schroefklem** (geschikt voor de packstroom). **Geen losse Dupont-stekkers op de
+rover.**
 
-| Ref | Interface | Connector | Pinnen |
-|---|---|---|---|
-| **J1** | accu (2S-pack) | **XT30** (male op het board, female aan de accuzijde) | 2 |
-| **J2** | schakelaar (KCD1) | **2-pins JST-XH** (of direct op het châssis) | 2 |
-| **J3** | motoren ×2 | **4-pins JST-XH of schroefklem** | 4 |
-| **J4** | encoders ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 |
-| **J5** | sonars ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 |
-| **J6** | TCRT5000 ×4 | **12-pins JST-XH** (of 4× 3-pins) | 12 |
-| **J7** | externe noodstop (#16) | **2-pins JST-XH** | 2 |
+#### Board-intern — geen J-connector
 
-- **Consistent met [`wiring.md`](wiring.md):** de encoders en HC-SR04's zijn
-  daar **JST-XH 4p** per stuk (2× 4 = **8**), de TCRT5000's **JST-XH 3p** per
-  stuk (4× 3 = **12**) en de accu **XT30**. Het plan hierboven telt die
-  per-module connectoren op tot één connector per functie; fysiek mogen het ook
-  de losse 4p-/3p-uitvoeringen zijn.
-- **J1 (XT30)** is de enige vermogensconnector. Female aan de **accuzijde**
-  (geen blootliggende pinnen), male aan de boardzijde. De XT30 zit tussen BMS
-  en zekering, zodat het pack los te koppelen is (zie §4 en §7.2).
-- **J3 (motoren)** is een **4-pins** connector of schroefklem: `AO1/AO2` en
-  `BO1/BO2`. Gebruik geen 2,54-mm socket voor motorstroom (zie §3).
-- **J4/J5/J6** zijn signaalconnectoren. De **1k/2k-delers** voor encoder A/B en
-  de HC-SR04-Echo's zitten **op het board** (§6.1); de connector ziet dus al
-  3,3 V-logica. De **TCRT5000's** zijn **3-pins digitaal** op 3V3, `OUT` direct
+Deze netten blijven **op het board** en gaan **niet** via J1…Jn:
+
+| Net | Waar |
+|---|---|
+| **`P+`, `P−`, +sterpunt, −sterpunt** | op het board (WAGO 221 of gesoldeerd koperpunt) |
+| **Buck `IN+`/`IN−` en `OUT+`/`OUT−`** | op het board; 5V-rail naar ESP en sensoren |
+| **TB6612 `VM`, `GND_VM`, `GND_AUX`** | op het board via klem/carrier-pads; niet via een J-connector |
+| **200k/10k accu-deler → GPIO33** | op het board (deler-bank); de tap is een korte boarddraad |
+| **1k/2k-delerbank** (Echo's, encoder A/B) | op het board; de connector ziet dus **5 V**, de deler maakt er 3,3 V van |
+| **3V3-, 5V- en GND-rails** | op het board |
+
+De **motoren** en **off-board modules** zijn de uitzondering: die gaan via de
+J-reeks. `AO1/AO2/BO1/BO2` van de TB6612 gaan via **J3** naar de motoren; de
+board-interne `VM`/`GND_VM`/`GND_AUX` blijven op het board.
+
+#### J-reeks — board-rand + J2 (chassis-side)
+
+| Ref | Plaats | Interface | Connector | Pinnen | Signalen |
+|---|---|---|---|---:|---|
+| **J1** | board-rand | **voeding in** (van pack, ná KCD1) | **2-pins schroefklem** (of 2-pins high-current connector) | 2 | geschakelde `P+`, `P−` |
+| **J2** | **chassis** (niet op board) | **KCD1** hoofdschakelaar in `P+` | **KCD1 2-pins**, 4,8 mm spades | 2 | `P+` in/uit (alleen `P+`) |
+| **J3** | board-rand | motoren ×2 | **4-pins schroefklem** (of 4-pins high-current connector) | 4 | `AO1`, `AO2`, `BO1`, `BO2` |
+| **J4** | board-rand | encoders ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 | per encoder: `VCC` 5 V, `A` 5 V, `B` 5 V, `GND` |
+| **J5** | board-rand | sonars ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 | per sonar: `VCC` 5 V, `Trig` 3,3 V, `Echo` 5 V, `GND` |
+| **J6** | board-rand | TCRT5000 ×4 | **12-pins JST-XH** (of 4× 3-pins) | 12 | per module: `VCC` 3V3, `OUT` 3,3 V, `GND` |
+| **J7** | board-rand | externe noodstop (#16) | **2-pins JST-XH** | 2 | `GPIO0` (actief LOW, **NO-contact**), `GND` |
+
+**Telling:** de board-rand heeft **6 connectoren, 36 pinnen**: J1 + J3 + J4 +
+J5 + J6 + J7 = 2 + 4 + 8 + 8 + 12 + 2 = **36**. **J2 telt niet mee**: dat is de
+KCD1 op het **châssis**, geen boardconnector. Tel je J2 toch mee, dan kom je
+onterecht op 7 connectoren/38 pinnen.
+
+#### Pack- en châssiszijde — geen boardconnector
+
+| Ref | Plaats | Interface | Connector | Pinnen |
+|---|---|---|---|---:|
+| **XT30** | boxwand/chassis | **enige pack-connector**, tussen BMS en zekering | **XT30 2-pins** (female pack, male pigtail) | 2 |
+| **F1** | chassis | zekering **5 A traag** in `P+` | inline 5×20 mm | 2 |
+
+**J2 (KCD1)** staat in de J-reeks-tabel hierboven expliciet als **chassis-side**
+en telt niet mee voor de board-rand.
+
+- **J1 is de board-voedingsingang, geen XT30.** De **enige XT30** is het
+  pack-paar in de **boxwand**, **tussen BMS en zekering** (pen 1 = `P+`, pen 2 =
+  `P−`). De male pigtail, de zekering en KCD1 blijven aan de **châssiszijde**.
+- **Keten:** pack → **XT30** (enige paar, boxwand) → **korte XT30-pigtail** →
+  zekering → KCD1 (chassis) → **J1** (board). De XT30-pigtail en de
+  zekering/KCD1 blijven aan de **châssiszijde**.
+- **Welke draden de kabel-gap oversteken:** alleen de **geschakelde `P+`** (van
+  KCD1 naar J1 pen 1) en **`P−`** (van BMS/XT30 pen 2 naar J1 pen 2). Meer niet:
+  de XT30-pigtail, zekering en KCD1 zakken niet mee omhoog.
+- **J4/J5 voeren 5 V-signalen.** De **1k/2k-delers** voor encoder A/B en de
+  HC-SR04-Echo's zitten **op het board** (§6.1); de connector ziet dus de
+  **5 V**-uitgang van de encoder/sonar, en de deler maakt daar **3,3 V** van
+  naar de GPIO. De **TCRT5000's** zijn **3-pins digitaal** op 3V3, `OUT` direct
   op de GPIO, **geen deler**.
-- **J7** is de **externe noodstop (#16)**: 2-pins JST-XH, actief LOW op
-  **GPIO0**. Houd de lus gesloten/geïsoleerd en label de connector.
+- **J7 (externe noodstop #16)** is **actief LOW op GPIO0**, met een
+  **NO-contact** (in rust open). **GPIO0 is een strapping-pin:** staat hij bij
+  het opstarten **laag**, dan gaat de ESP32 in **download-modus**. De
+  noodstop-lus mag bij **boot/power-up dus niet ingedrukt of laag** zijn; houd
+  hem open/hoog en druk pas daarna in. Zie
+  [`wiring.md`](wiring.md) (GPIO0/BOOT) en §5.1.
 - **Trekontlasting** op het board én op het châssis, met speling ertussen:
   een connector of soldering mag **nooit** als trekpunt dienen. Bundel de kabels
   met tie-wraps/P-clips en houd ze uit de buurt van de motordraden en de
   antenne.
+- **Optionele buzzer (GPIO32)** valt buiten dit plan; die krijgt zo nodig een
+  eigen J-nummer. Nieuwe off-board interfaces worden **niet** zonder meer in
+  J1…J7 gepropt.
 
 ### 11.5 Montagevolgorde (quick-release)
 
 1. **Niveau 0 controleren:** motoren en encoders vast; encoder-as vrij.
-2. **Niveau 1 plaatsen:** accupack in de tray, borgstrip monteren, BMS en XT30
-   aansluiten; cellen er pas in na de bedradingscontrole.
+2. **Niveau 1 plaatsen:** accupack in de tray, borgstrip monteren, BMS en de
+   **enige XT30-pigtail** aansluiten; cellen er pas in na de bedradingscontrole.
 3. **Uitlijnpinnen en standoffs** op het châssis monteren; hoogte afstellen op
-   **≥ ~25–35 mm boven de encoder-as**.
-4. **Niveau 2 laten zakken:** board over de uitlijnpinnen, connectors J1…Jn
-   aansluiten met voldoende speling, daarna de **thumbscrews** vastdraaien.
+   **≥ ~25–35 mm boven de encoder-as** (zie §11.6).
+4. **Niveau 2 laten zakken:** board over de uitlijnpinnen, **J1 + J3…J7**
+   aansluiten met voldoende speling (J2/KCD1 blijft op het châssis), daarna de
+   **thumbscrews** vastdraaien.
 5. **Controleren:** board zit op dezelfde plek (IMU-assen #13), antenne vrij,
    geen kabel op trek, cellen uitneembaar en XT30 losneembaar.
+
+### 11.6 Hoogtebudget (nominaal — meet na)
+
+Het board moet **≥ ~25–35 mm boven de encoder-as** liggen. Dat is geen los getal:
+het volgt uit de stapel. De waarden hieronder zijn **nominaal**; meet ze op de
+eigen rover na en corrigeer de standofflengte.
+
+| Hoogte (van → naar) | Nominaal | Toelichting |
+|---|---:|---|
+| **Encoder-as → bovenkant Romi-chassis (dek)** | **0 mm** (referentievlak) | De as is hier als 0 genomen. Ligt de as lager t.o.v. het chassis, dan wordt de marge groter; meet na. |
+| **Chassis/dek → pack-top** | **≈ 22 mm** | Box 16 mm + houders ≈3 mm boven de rand + BMS/draden/schuim ≈3 mm (§7.2). |
+| **Pack-top → board-onderkant (vrijloop)** | **≈ 10 mm** nominaal, **min. 8 mm** | Ruimte voor de J1…J7-connectors, kabelbochten en tie-wraps; **meet na**. |
+| **Board-onderkant → encoder-as (totaal)** | **≈ 32 mm** | 0 + 22 + 10 = 32 mm; valt binnen **≥ ~25–35 mm**. |
+| **Board-onderkant → board-top** | **≈ 1,6 mm** | Perfboard. |
+| **Board-top → hoogste module** | **≈ 8,5 mm socket + module** | ESP32/buck; plus ≈5 mm vrije ruimte vóór het dek (§2.1). |
+
+De **vrijloop tussen pack-top en board-onderkant** is de regelbare marge: kies de
+standoffs zo dat die **≥ 8 mm** blijft en het totaal **≥ ~25–35 mm** haalt. Meet
+de vrijloop na met een staal- of schuifmaat; de getallen hierboven zijn
+**nominaal**.
 
 ---
 

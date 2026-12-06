@@ -11,23 +11,30 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 
 ### Toegevoegd
 - Documentatie (#87): **modulaire stapelmontage** in `docs/mounting.md` §11.
-  Drie niveaus: **0 Romi-basis** (motoren + encoders op de kont-assen, vast),
-  **1 accupack** (2× 18650 + BMS, laag en centraal op het châssis, XT30
-  uitneembaar) en **2 carrier-module** (ESP32 · TB6612 · MPU · buck · delers)
-  op **lange standoffs ≥ ~25–35 mm boven de encoder-assen**. Mechanische
+  Drie niveaus: **0 Romi-basis** (motoren + encoders op de achteras, vast),
+  **1 accupack** (2× 18650 + BMS, laag en centraal op het châssis, **enige
+  XT30** uitneembaar) en **2 carrier-module** (ESP32 · TB6612 · MPU · buck ·
+  delers) op **lange standoffs ≥ ~25–35 mm boven de encoder-as**. Mechanische
   **quick-release** met **2 uitlijnpinnen** (board terug op exact dezelfde plek,
   IMU-assen #13) en **2 thumbscrews** (tool-less, of keyhole-slots).
-  **Accupack-borging** zonder lijm: Romi-box als **tray** + **borgstrip**
-  (3 mm acryl/MDF, **60 × 20 mm**) over de houders, vast in de boxwand;
-  **cellen blijven verticaal uitneembaar** en de **XT30 blijft uitneembaar**;
-  BMS naast de houders en schuimrand. **Connector-plan J1…Jn** op de boardrand:
-  J1 XT30 (accu), J2 2p JST-XH (KCD1), J3 4p JST/schroefklem (motoren),
-  J4 8p JST-XH (encoders ×2), J5 8p JST-XH (sonars ×2), J6 12p JST-XH
-  (TCRT5000 ×4) en J7 2p JST-XH (externe noodstop #16), consistent met
-  `wiring.md`; trekontlasting op board én châssis, geen losse Dupont. Nieuwe
-  SVG **`docs/images/mounting_stack.svg`** (zijaanzicht + borging + J1…Jn),
-  `docs-check` en docs-consistentietests bijgewerkt. Docs-only;
-  testbaseline **139/58** ongewijzigd.
+  **Hoogtebudget** (§11.6) herleidt de **≈32 mm** nominale boardhoogte uit
+  encoder-as → chassisdek → pack-top → board-onderkant, met **≈10 mm vrijloop**
+  (min. 8 mm, meet na). **Accupack-borging** zonder lijm: Romi-box als **tray**
+  + **borgstrip** (3 mm acryl/MDF, **60 × 20 mm**) over de houders, vast in de
+  boxwand; **cellen blijven verticaal uitneembaar** en de **XT30 blijft
+  uitneembaar**; BMS naast de houders en schuimrand. **Connector-plan** op de
+  boardrand: **J1 = board-voedingsingang** (2p schroefklem, geschakelde `P+`/`P−`,
+  **geen XT30**), J3 4p schroefklem (motoren), J4 8p JST-XH (encoders ×2),
+  J5 8p JST-XH (sonars ×2), J6 12p JST-XH (TCRT5000 ×4) en J7 2p JST-XH
+  (externe noodstop #16, **GPIO0-strappingwaarschuwing**). **J2 is chassis-side**
+  (KCD1 in `P+`) en telt niet mee: **6 boardconnectoren, 36 pinnen**. De **enige
+  XT30** zit in de boxwand tussen BMS en zekering; alleen de korte **J1-kabel**
+  steekt de kabel-gap over. Board-interne netten (P+/P−, sterpunten, buck
+  IN/OUT, TB6612 VM/GND_VM, 200k/10k → GPIO33) gaan **niet** via J1…Jn.
+  Consistent met `wiring.md`; trekontlasting op board én châssis, geen losse
+  Dupont. Nieuwe SVG **`docs/images/mounting_stack.svg`** (zijaanzicht +
+  borging + connector-plan), `docs-check` en docs-consistentietests bijgewerkt.
+  Docs-only; testbaseline **139/58** ongewijzigd.
 - Documentatie (#79): **mechanisch montageplan** `docs/mounting.md` voor de
   eigen carrier-board (perfboard **30 × 42 gaten**, **76 × 107 mm**): zones,
   board-rails, sterpunt-voeding, signaaltabel met pin-nummers uit
