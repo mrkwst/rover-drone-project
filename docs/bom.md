@@ -22,7 +22,7 @@ verzendkosten**.
 | [TB6612FNG motor driver](https://otronic.nl/en/motor-driver-module-tb6612fng-voor-arduino) | 1 | OTRONIC | €3,30 | Headers zelf solderen |
 | [HC-SR04 ultrasoon](https://otronic.nl/en/hc-sr04-ultrasonic-distance-sensor) | 2 | OTRONIC | €5,78 | Voor + achter; Echo via **1k/2k-deler** |
 | [MPU-6050 IMU](https://otronic.nl/en/acceleration-accelerometer-and-gyroscope-i2c-mpu-6050) | 1 | OTRONIC | €3,75 | I²C op **Wire1** (GPIO16/17) |
-| [TCRT5000 1-kanaals IR-module](https://otronic.nl/en/tcrt5000-1-channel-ir-infrared-sensor-module-for-line-tracking) | 4 | OTRONIC | €5,60 | **Op 3V3 voeden** (GPIO34–39 zijn niet 5 V-tolerant) |
+| [TCRT5000 1-kanaals IR-module](https://otronic.nl/en/tcrt5000-1-channel-ir-infrared-sensor-module-for-line-tracking) | 4 | OTRONIC | €5,60 | **1×3 digitaal** (`VCC`/`GND`/`OUT`), **op 3V3 voeden**; `OUT` direct op de GPIO, geen deler (GPIO34–39 zijn niet 5 V-tolerant) |
 | [Samsung INR18650-35E 3400 mAh 8 A](https://otronic.nl/en/samsung-18650-rechargeable-battery-3-6v-3400mah-8a) | 2 | OTRONIC | €22,00 | **Onbeschermd** (8 A) → **2S BMS verplicht** |
 | [18650 single houder (OT2095-B111)](https://otronic.nl/en/18650-single-battery-holder) | 2 | OTRONIC | €2,00 | Met contacten; 2 losse (de dubbele houder is parallel) |
 | [Tuimelschakelaar KCD1 ON/OFF (OT3785)](https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html) | 1 | OTRONIC | €1,99 | Hoofdschakelaar P+ → rover |
@@ -51,9 +51,17 @@ binnen. De sockets worden gesoldeerd, de modules zijn plugbaar. Zie
 Een socket voegt **≈8,5 mm** hoogte toe; houd boven de hoogste module ≈5 mm
 vrijloop en laat de antenne en USB-connector vrij.
 
+> **Pin-layouts: moduleopdruk is leidend, niet een aanname.** De bestelde
+> modules geven: ESP32 **2×15 = 30**, TB6612 **2×8 = 16**, MPU-6050 **1×8 = 8**
+> en buck **8 pinnen (2 per hoek, netten `IN±`/`OUT±`) = 8** → **62 pinnen**.
+> De **exacte pinvolgorde** staat op de module opgedrukt; verifieer die vóór
+> het solderen. De TCRT5000 is **1×3 digitaal** (`VCC`/`GND`/`OUT`) en zit
+> off-board via **JST-XH 3p**. Zie
+> [`mounting.md` §2.1](mounting.md#21-bevestiging-met-female-headers-sockets).
+
 | Onderdeel | Aantal | Leverancier | Doel | Status | Prijs |
 |---|---:|---|---|---|---:|
-| [40-pins header Female 2,54 mm](https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female) | 2 | Tinytronics | on-board sockets op het carrier-board (**54 pinnen**; 2× 40 = 80 beschikbaar; 3e strip alleen reserve) | Te bestellen | €0,92 |
+| [40-pins header Female 2,54 mm](https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female) | 2 | Tinytronics | on-board sockets op het carrier-board (**62 pinnen**; 2× 40 = 80 beschikbaar; 3e strip alleen reserve) | Te bestellen | €0,92 |
 | [40-pins header Male 2,54 mm](https://www.otronic.nl/en/40-pin-header-male-254mm-black.html) | 2 | OTRONIC | buck-pinnen (alleen als de buck geen pinnen heeft); set van 2× 40-pins | **In bezit** | €1,30 |
 
 **Subtotaal montage & sockets: €2,22** (2× female €0,92 + 2× male €1,30; de

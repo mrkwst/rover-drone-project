@@ -27,7 +27,7 @@ al gebouwd (v0.1.0); het vastleggen houdt visie → ontwerp → roadmap consiste
 | `motor.*` | TB6612: richting + PWM, clamp, STBY |
 | `encoder.*` | x2-quadrature tellen (A = pulsen, B = richting) |
 | `sonar.*` | HC-SR04 voor/achter |
-| `line.*` | 4× TCRT5000 (analoog, ADC1) |
+| `line.*` | 4× TCRT5000 (**3-pins digitaal**, input-only) |
 | `battery.*` | ADC-meting + drempels |
 | `imu.*` | MPU-6050 (Wire1) + calibratie |
 | `control.*` | PID 100 Hz, ramp/stap-test, simulatie, MANUAL/AUTO |

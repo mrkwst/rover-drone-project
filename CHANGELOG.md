@@ -58,6 +58,14 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   (docs-only; `FW_VERSION` blijft 0.1.0).
 
 ### Gewijzigd
+- Documentatie (#85): **pin-layouts gecorrigeerd naar de bestelde modules**:
+  ESP32 **2×15**, TB6612 **2×8**, MPU-6050 **1×8** en buck **8 pinnen
+  (2 per hoek)** = **62 on-board**; `VM`/vermogens-GND en de motoruitgangen gaan
+  **niet** via de 2,54-socket. De **TCRT5000 is 1×3 digitaal**
+  (`VCC`/`GND`/`OUT`), op **3V3**, `OUT` **direct op de GPIO**, geen deler.
+  `mounting.md`, de SVG, `wiring.md`, `pinout_reference.md`, `bom.md`/`bom.csv`
+  en de TCRT-beschrijving in `design.md`/`troubleshooting.md` zijn gelijkgetrokken;
+  docs-consistentietests toegevoegd. Docs-only; testbaseline **139/58** ongewijzigd.
 - Documentatie (#83): **accupack in de Romi-accubox (optie A)** vastgelegd in
   `docs/mounting.md` §7.2: box ≈ **87 × 50,5 × 16 mm**, twee 18650-houders
   (≈ **77 × 42 × 19 mm**) naast elkaar, deksel sluit niet; **destructieve ombouw**

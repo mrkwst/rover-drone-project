@@ -44,11 +44,11 @@
 | SCL | IMU | **GPIO 17** | I2C SCL | Wire1 (4.7k pull-up) |
 | VCC | IMU | 3.3V | | |
 | GND | IMU | GND | | |
-| **TCRT5000 Line Sensors (4x) - ALLE OP ADC1** | | | | |
-| Line L2 (linksbuiten) | ADC1 | **GPIO 36** | ADC1_CH0 | Werkt met WiFi |
-| Line L1 (linksbinnen) | ADC1 | **GPIO 39** | ADC1_CH3 | Werkt met WiFi |
-| Line R1 (rechtsbinnen) | ADC1 | **GPIO 34** | ADC1_CH6 | Werkt met WiFi |
-| Line R2 (rechtsbuiten) | ADC1 | **GPIO 35** | ADC1_CH7 | Werkt met WiFi |
+| **TCRT5000 Line Sensors (4x) - 3-pins digitaal op input-only pinnen** | | | | |
+| Line L2 (linksbuiten) | Lijnsensor | **GPIO 36** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line L1 (linksbinnen) | Lijnsensor | **GPIO 39** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line R1 (rechtsbinnen) | Lijnsensor | **GPIO 34** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line R2 (rechtsbuiten) | Lijnsensor | **GPIO 35** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
 | **Battery Monitor** | | | | |
 | Bat Voltage | 2S 18650 via divider | **GPIO 33** | ADC1_CH5 | **ADC1 - werkt met WiFi!** |
 | **Status & Control** | | | | |
@@ -108,7 +108,7 @@
 | Component | Voeding | Waarom |
 |---|---|---|
 | **HC-SR04 ×2** | **5 V** | werkt niet betrouwbaar op 3,3 V. **Echo verplicht via 1k/2k deler** |
-| **TCRT5000 ×4** | **3V3** ⭐ | **gekozen**: uitgang ≤ 3,3 V → direct op de ADC, **geen delers** |
+| **TCRT5000 ×4** | **3V3** ⭐ | **3-pins digitaal** (`VCC`/`GND`/`OUT`): `OUT` is 0/1 van 3,3 V-niveau → **direct op de GPIO**, **geen deler** |
 | Encoderprintjes ×2 | 5 V | mag 2,7–18 V; uitgang via 1k/2k deler |
 | MPU6050 | 3V3 | I²C-niveau's blijven 3,3 V |
 | TB6612FNG VCC | 3V3 | logica |
@@ -564,7 +564,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
-| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** de 2×6-socket |
+| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** de 2×8-socket |
 | **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
 | **Carrier-board (30×42, in bezit)** | alle delers | deler-bank en accu-deler op het carrier-board; zie [`mounting.md` §6](mounting.md#6-delers); geen los 5×7-board nodig |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
@@ -748,85 +748,39 @@ Hoogte boven grond: 3-5mm
 
 ### ✅ Voeding van de lijnsensoren — **beslissing: 3V3** (2026-11-28)
 
-De TCRT5000's gaan op **3V3**. Daarmee is de analoge uitgang ≤ 3,3 V en kunnen ze
-**direct op de ADC** — géén delers nodig.
+De bestelde TCRT5000-modules zijn **3-pins digitaal**: `VCC`, `GND` en `OUT`. Ze gaan
+op **3V3**; `OUT` is een **binair 0/1-signaal** van 3,3 V-niveau en gaat **direct op de
+GPIO** — géén deler en géén ADC-lezing.
 
-GPIO **34, 35, 36, 39** zijn **input-only ADC-pinnen en NIET 5V-tolerant**. De modules
-geven hun uitgang op voedingsspanning af, dus op 5 V zou er tot 5 V op een 3,3 V-pin
-komen → lekstroom naar de 3,3 V-rail → instabiel bord.
+GPIO **34, 35, 36, 39** zijn **input-only en NIET 5V-tolerant**. De module zet zijn
+uitgang op voedingsspanning af, dus op 5 V zou er tot 5 V op een 3,3 V-pin komen →
+lekstroom naar de 3,3 V-rail → instabiel bord.
 
 | Optie | Status |
 |---|---|
-| **3V3-voeding, geen delers** | ✅ **gekozen** |
-| 5V-voeding + 1k/2k deler per kanaal (4×) | verworpen — 8 extra weerstanden, voor bereik dat we niet nodig hebben (sensoren hangen 3–5 mm boven de grond) |
+| **3V3-voeding, digitale `OUT` direct op de GPIO** | ✅ **gekozen** |
+| 5V-voeding + 1k/2k deler per kanaal (4×) | verworpen — onnodige onderdelen en alsnog een 5 V-module op een 3,3 V-board |
 
 Zelfde regel geldt voor de **encoderprintjes** — die draaien wél op 5 V en hebben dus
 wél een deler (zie de encodersectie).
 
-### ✅ Geverifieerd op de bank — 2026-11-29
+### ✅ Praktijk: de uitgang is binair (issue #18)
 
-Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample, 12-bit,
-11 dB attenuatie):
+De lijnsensor slaat in de praktijk **volledig om**: `OUT` is laag (0) of hoog (3,3 V),
+met vrijwel niets ertussen. Dat past bij de **3-pins digitale module**: de comparator
+op de module maakt er al een **0/1-signaal** van. Voor lijndetectie is dat genoeg —
+zwart/wit onderscheiden is alles wat we nodig hebben. De gewogen `line_pos` wordt dus
+een **discrete stand per sensor** in plaats van een vloeiende positie; de resolutie is
+niet groter dan vier sensoren.
 
-| Kanaal | GPIO | Min (niets/zwart) | Max (wit papier) | Bereik |
-|---|---|---|---|---|
-| L2 | 36 | 0 | **3566** | 3566 |
-| L1 | 39 | 0 | **3568** | 3568 |
-| R1 | 34 | 0 | **3559** | 3559 |
-| R2 | 35 | 0 | **3540** | 3540 |
-
-**Conclusies:**
-- Alle vier werken en geven de **volle 3,3 V-slag** (0 → ~3560 counts)
-- De vier liggen binnen **30 counts** van elkaar → geen uitschieter, geen slechte soldering
-- `LINE_THRESHOLD 2000` is **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
-
-### ✅ Ook op montagehoogte getest (issue #18)
-
-Dezelfde vier kanalen, maar nu met het array **dicht bij een oppervlak** — dus op de
-hoogte waar ze straks onder de rover hangen. Dit is de test die er echt toe doet: bij
-3-5 mm kan **zwart te veel reflecteren**.
-
-Gemeten met `l` op de seriele poort (de firmware houdt min/max per kanaal bij):
-
-| Kanaal | GPIO | Donker | Wit | Marge |
-|---|---|---|---|---|
-| L2 | 36 | **25** | **3617** | 3592 |
-| L1 | 39 | **38** | **3619** | 3581 |
-| R1 | 34 | **297** | **3734** | 3437 |
-| R2 | 35 | **17** | **3583** | 3566 |
-
-**Conclusie: geen aanpassing nodig.** Zwart blijft laag (17-300) en wit zit tegen de
-verzadiging (3580-3730). Geïnverteerd: wit ~580, zwart ~4045 → `LINE_THRESHOLD 2000`
-zit met ~1400 marge aan beide kanten.
-
-> **Waarom dit geen verrassing is, maar wel goed om te weten:** de sensor zat op
-> 2 cm al tegen zijn maximum. Dichter bij de grond kan er alleen maar méér licht
-> terugkomen — en dat verandert niets meer. Het risico zat aan de **donkere** kant,
-> en daar blijft de waarde ruim onder de drempel.
-
-> ⚠️ **R1 (GPIO34) heeft een hogere donkerwaarde: ~300 i.p.v. ~20-40.** Geen probleem
-> voor de drempel, maar het is een lichte onbalans tussen de vier modules. In
-> schemerig licht zou R1 eerder "lijn" kunnen zien. Onthouden bij het lijnvolgen.
-
-> **Kanttekening:** de exacte hoogte is niet gemeten. De marges zijn zo groot dat dat
-> niet uitmaakt, maar bij montage op het echte dek is een korte hercontrole verstandig
-> — met de rover op een **witte vloer met zwarte tape**.
-
-> ⚠️ **De uitgang is praktisch binair.** Van de 314 samples per kanaal zat er
-> **geen enkele** tussen 200 en 3000: de module slaat volledig om (0 of ~3560).
-> Voor lijndetectie is dat geen probleem — zwart/wit onderscheiden is alles wat we
-> nodig hebben — maar het betekent wél dat de **grijswaarden-resolutie nul** is.
-> De gewogen `line_pos` wordt dus een discrete stand per sensor in plaats van een
-> vloeiende positie.
->
-> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet de waarde
-> hoog blijven en op **zwarte tape** laag. Zakt wit te ver weg (of blijft zwart te hoog),
-> dan is de montagehoogte verkeerd — niet de sensor.
+> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet `OUT` hoog
+> blijven en op **zwarte tape** laag. Klopt dat niet, dan is de **montagehoogte**
+> verkeerd — niet de sensor.
 
 > ⚠️ **"0" betekent niet "stuk".** Een TCRT5000 die naar het plafond kijkt krijgt geen
-> reflectie en geeft **exact 0 V**. Dat is de normale rustwaarde. Een hand of papiertje
-> ervoor laat hem direct naar ~3560 springen. Dit kostte ons een valse alarmronde:
-> de eerste meting gaf 0 op alle vier en leek op een voedingsfout.
+> reflectie en geeft **laag**. Dat is de normale rustwaarde. Een hand of papiertje
+> ervoor laat hem direct **hoog** worden. Dit kostte ons een valse alarmronde: de
+> eerste meting gaf 0 op alle vier en leek op een voedingsfout.
 
 ---
 
@@ -986,7 +940,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 
 ## 📝 Soldervolgorde
 
-1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
+1. **Headers/connectoren op breakouts** (TB6612FNG 2×8, MPU6050 1×8, 4× TCRT5000 via **JST-XH 3p**, HC-SR04 via JST-XH 4p)
 2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** op het **carrier-board** (zie [`mounting.md` §6](mounting.md#6-delers)): 1k/2k voor US + encoders, 200k/10k (2× 100k in serie + 10k) voor de accu. Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
 4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND — details in §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding)
@@ -1021,7 +975,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 17. **⚠️ Nooit aan een 18650 solderen** — hitte beschadigt de cel. Gebruik houdercontacten.
 18. **⚠️ Laden gebeurt in de externe lader**, cellen buiten de rover. Niet via de BMS laden zonder 9 V-bron.
 19. **⚠️ De ESP32 past NIET in een standaard breadboard** — eigen opgave van OTRONIC. Verbind hem met **jumperdraden** naar de opstelling i.p.v. hem erin te prikken.
-20. **⚠️ Lijnsensoren op 3V3** (of 1k/2k deler per kanaal). GPIO 34/35/36/39 zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
+20. **⚠️ Lijnsensoren op 3V3, digitaal.** De 3-pins TCRT5000-module heeft `VCC`/`GND`/`OUT`; `OUT` gaat **direct op de GPIO** (34/35/36/39), **geen deler**. Die pinnen zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
 21. **⚠️ WiFi-taak prioriteit**: de WiFi-taak van de ESP32 draait op **prioriteit 23**. Een eigen taak met hogere prioriteit die blokkeert (zoals `pulseIn`) verhongert de WiFi → het AP wordt onzichtbaar. Onze Core-0-taak staat daarom op **5**.
 22. **⚠️ GPIO3 (RX0) nooit als input** — zodra de firmware hem met `pinMode()` instelt, werkt de seriele **ontvangst** niet meer; alleen zenden blijft werken. Dit is extra gemeen omdat het *niet meteen* opvalt: tekens die al in de UART-buffer stonden worden nog gelezen, dus het lijkt te werken. Symptoom: commando's die direct bij het opstarten komen werken, commando's later niet. Zet nooit een knop/sensor op GPIO1 of GPIO3.
 23. **⚠️ GEEN breadboard of losse jumpers op de rijdende rover.** Trillingen geven contactweerstand: rare ADC-waarden op de lijnsensoren, wegvallende encoderpulsen, spontane resets en valse noodstops. Op de tafel werkt alles, tijdens het rijden niet — en dan zoek je het in de code terwijl het de stekkertjes zijn. **Voor de rover: solderen** (delers in de draad + krimpkous, of een klein perfboardje), JST-connectors voor wat los moet kunnen, en trekontlasting. Het **Mini Breadboard 170** is gereedschap voor de werkbank (3V3/GND-rail + delers bouwen), geen bouwdeel. Zie issue #22 en §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding) voor het voedingspad.
