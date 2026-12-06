@@ -139,18 +139,18 @@
 <text x="580" y="654" class="tiny" text-anchor="middle" >encoder A/B ×4</text>
 <text x="580" y="670" class="tiny" text-anchor="middle" >1k in signaal</text>
 <text x="580" y="685" class="tiny" text-anchor="middle" >2k naar GND</text>
-<rect x="548" y="877" width="100" height="85" fill="#dcfce7" stroke="#16a34a" stroke-width="2" rx="6"/>
-<text x="598" y="898" class="zone" text-anchor="middle" >MP1584 buck</text>
-<text x="598" y="915" class="tiny" text-anchor="middle" >IN 6,6–8,4 V</text>
-<text x="598" y="930" class="tiny" text-anchor="middle" >OUT 5,0 V</text>
-<text x="598" y="945" class="tiny" text-anchor="middle" >5V-rail</text>
-<text x="598" y="958" class="tiny" text-anchor="middle" >geen USB tegelijk</text>
-<rect x="650" y="877" width="100" height="85" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="6"/>
-<text x="700" y="898" class="zone" text-anchor="middle" >accu-deler</text>
-<text x="700" y="915" class="tiny" text-anchor="middle" >200k/10k</text>
-<text x="700" y="930" class="tiny" text-anchor="middle" >21:1</text>
-<text x="700" y="945" class="tiny" text-anchor="middle" >tap → GPIO33</text>
-<text x="700" y="958" class="tiny" text-anchor="middle" >ná KCD1</text>
+<rect x="548" y="864" width="101" height="101" fill="#dcfce7" stroke="#16a34a" stroke-width="2" rx="6"/>
+<text x="598" y="890" class="zone" text-anchor="middle" >MP1584 buck</text>
+<text x="598" y="906" class="tiny" text-anchor="middle" >IN 6,6–8,4 V</text>
+<text x="598" y="920" class="tiny" text-anchor="middle" >OUT 5,0 V</text>
+<text x="598" y="934" class="tiny" text-anchor="middle" >5V-rail</text>
+<text x="598" y="948" class="tiny" text-anchor="middle" >geen USB tegelijk</text>
+<rect x="650" y="864" width="101" height="89" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="6"/>
+<text x="700" y="890" class="zone" text-anchor="middle" >accu-deler</text>
+<text x="700" y="906" class="tiny" text-anchor="middle" >200k/10k</text>
+<text x="700" y="920" class="tiny" text-anchor="middle" >21:1</text>
+<text x="700" y="934" class="tiny" text-anchor="middle" >tap → GPIO33</text>
+<text x="700" y="948" class="tiny" text-anchor="middle" >ná KCD1</text>
 <circle cx="795" cy="937" r="13" fill="#fbbf24" stroke="#92400e" stroke-width="2"/>
 <text x="795" y="942" class="bold" text-anchor="middle" >+</text>
 <text x="795" y="918" class="tiny" text-anchor="middle" >+sterpunt</text>
@@ -193,8 +193,8 @@
 <text x="1638" y="318" class="tiny" text-anchor="start" >26 AWG</text>
 <line x1="1590" y1="392" x2="1590" y2="590" stroke="#374151" stroke-width="3" stroke-linecap="round"/>
 <line x1="1590" y1="415" x2="1630" y2="415" stroke="#374151" stroke-width="2" stroke-linecap="round" marker-end="url(#arrowGray)"/>
-<text x="1638" y="414" class="bold" text-anchor="start" >TB6612 vermogens-GND</text>
-<text x="1638" y="428" class="tiny" text-anchor="start" >20 AWG · motorgnd apart</text>
+<text x="1634" y="414" class="bold" text-anchor="start" >TB6612 motor-GND</text>
+<text x="1634" y="428" class="tiny" text-anchor="start" >20 AWG · apart</text>
 <line x1="1590" y1="455" x2="1630" y2="455" stroke="#374151" stroke-width="2" stroke-linecap="round" marker-end="url(#arrowGray)"/>
 <text x="1638" y="454" class="bold" text-anchor="start" >buck IN−</text>
 <text x="1638" y="468" class="tiny" text-anchor="start" >22 AWG</text>
@@ -251,7 +251,7 @@
 <text x="1320" y="1049" class="small" text-anchor="start" >GPIO0 (BOOT-knop) · Buzzer 32 (optioneel)</text>
 <line x1="1200" y1="1059" x2="1740" y2="1059" stroke="#e5e7eb" stroke-width="1" stroke-linecap="round"/>
 <text x="1200" y="1072" class="tiny" text-anchor="start" >GPIO-nummers (geen fysieke headerpinnen). Bron: firmware/src/pinout.h.</text>
-<text x="1200" y="1086" class="tiny" text-anchor="start" >ADC2 (25/26/27/14/12/15/2) alleen digitaal · analoog = ADC1.</text>
+<text x="1200" y="1086" class="tiny" text-anchor="start" >ADC2 (0/2/4/12/13/14/15/25/26/27) alleen digitaal · analoog = ADC1.</text>
 <text x="1200" y="1108" class="section" text-anchor="start" >Regels</text>
 <text x="1200" y="1125" class="small" text-anchor="start" >• Alles gesoldeerd · geen jumpers of breadboard op de rover</text>
 <text x="1200" y="1147" class="small" text-anchor="start" >• Krimpkous + trekontlasting · JST voor service</text>

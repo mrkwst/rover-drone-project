@@ -83,10 +83,10 @@ VOEDING
    ── TB6612FNG VM (direct, max 70% duty = 5,9V)
    ── MP1584 Buck IN ──▶ 5.0V OUT ──▶ ESP32 VIN (5 V-ingang; niet VN=GPIO39)
                   │
-                  ├─▶ TB6612FNG VCC (via 3.3V reg)
                   ├─▶ HC-SR04 VCC (5V)
                   ├─▶ Encoderprintjes VCC (5V)
                   └─▶ Sensoren VCC
+   ── ESP32 3V3 ──▶ TB6612FNG VCC (3,3 V-logica; geen aparte regulator)
    ── Spanningsdeler (21:1) ──▶ GPIO 33 (ADC1)
 
 GND: TB6612 vermogens-GND → −sterpunt (20 AWG);
@@ -121,8 +121,8 @@ SOLDER VOLGORDE
 1. Headers op breakouts (TB6612, MPU6050, 4x TCRT, 2x HC-SR04)
 2. Spanningsdelers op perboard (1k/2k US, 200k/10k Bat)
 3. Voeding: 2S houder → Buck IN + TB6612 VM
-4. Buck OUT → ESP32 VIN, TB6612 VCC, sensoren VCC
-5. Alle GND samen (sterpunt op carrier-board); vermogens-GND apart
+4. Buck OUT → ESP32 VIN + sensoren VCC; TB6612 VCC ← ESP32 3V3
+5. Alle signaal-GND samen (GND-rail via −sterpunt); TB6612 vermogens-GND apart
 6. Signaal draden ESP32 → breakouts
 7. Motor draden TB6612 AO1/AO2/BO1/BO2 → motoren
 8. Encoder draden → 1k/2k deler → GPIO 14/26 (A) + 25/27 (B)
