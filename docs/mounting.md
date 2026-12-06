@@ -111,6 +111,12 @@ Alleen deze vier modules krijgen een socket **op** het carrier-board:
 
 **Totaal on-board: 30 + 12 + 8 + 4 = 54 pinnen.**
 
+> **TB6612-socket verifiëren.** Dit plan gaat uit van de **2×6-header** uit
+> [`wiring.md`](wiring.md) (VM VCC GND STBY AIN1 AIN2 / PWMA BIN1 BIN2 PWMB GND
+> VCC). **Verifieer op je eigen module (kan 2×8 zijn → dan 58 pinnen).** Bij een
+> 2×8-header wordt het on-board totaal **30 + 16 + 8 + 4 = 58 pinnen**; gebruik
+> dan twee extra female headers en houd dezelfde kolom-/rijreservering aan.
+
 #### Off-board aansluitingen (geen 2,54-socket op het board)
 
 Deze modules zitten **niet op het carrier-board**; ze komen via een **JST-XH- of

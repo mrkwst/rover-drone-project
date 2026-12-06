@@ -58,6 +58,11 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   (docs-only; `FW_VERSION` blijft 0.1.0).
 
 ### Gewijzigd
+- Documentatie (#81): **`docs/images/mounting_layout.svg`** leesbaar gemaakt:
+  labels blijven binnen hun kader, niets afgekapt of overlappend (MP1584,
+  TB6612FNG, zekering/KCD1, TB6612-socketcallout, antenne, titelmaat), netlabels
+  binnen de legenda en socket-totalen in de legenda. `docs/mounting.md` noemt de
+  TB6612-socket als 2×6 met verificatienoot (**kan 2×8 → 58 pinnen**). Docs-only.
 - Documentatie (#77): **README is weer een landingspagina** (~150 regels) zonder
   dubbele BOM-, pinout-, protocol-, testvolgorde- of troubleshootingtabellen. De
   volledige troubleshooting staat nu in **`docs/troubleshooting.md`**
