@@ -23,8 +23,8 @@ staan steeds gelinkt.
 > **Fase 3** (Romi-aandrijflijn): Romi + encoders zijn **binnen** (geverifieerd
 > **2026-12-05**, #1 gesloten). Assemblage **#5** en encoderverificatie **#10** zijn
 > de volgende stappen; **fase 4** volgt daarna (**#6**). De accu-monitor (fase 5.2,
-> #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog open. Zie de status-tabel in
-> de [README](../README.md#-waar-staat-het-project).
+> #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog open. Zie de
+> [status in de README](../README.md).
 
 ---
 
@@ -111,9 +111,10 @@ open**.
 
 1. Motoren in de motorclips, **wielen** op de assen. ⏳
 2. **Caster** (balwiel) monteren. ⏳
-3. **Encoders:** magneet op de achteras, encoderprintje vastzetten, draden
-   (**VCC/GND/A/B**). ⚠️ Draad de signalen via de **1k/2k-deler** als de
-   encoderprint op 5 V draait — zie `wiring.md`. ⏳
+3. **Encoders:** zet **eerst het encoderprintje** op de motorbeugel vast en pers
+   **daarna pas de magneet** op de achteras (Pololu-montageorde: bord eerst, dan
+   magneet). Sluit de draden aan (**VCC/GND/A/B**). ⚠️ Draad de signalen via de
+   **1k/2k-deler** als de encoderprint op 5 V draait — zie `wiring.md`. ⏳
 4. **Encoder-verificatie:** draai een wiel **10 slagen met de hand** →
    teller moet **28.800 ticks** zijn (12 CPR × 2 flanken × 120 = 2880/slag). ⏳ (#10)
 5. **Richting:** draai vooruit → de signaalteller moet **positief** zijn. ⏳ (#14)
@@ -211,9 +212,21 @@ open**.
 
 ### Seriële commando's (werkbank)
 
-Kleine letter = aan, hoofdletter = uit (geen toggle). Zie de README voor de
-volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
-`p` ramp · `s` stap 200 · `q` stop · `l`/`L` lijnsensoren · `i`/`o` IMU · `C` kalibreren.
+Eén teken via de seriële monitor — handig als de AP even niet bereikbaar is.
+Kleine letter = **aan**, hoofdletter = **uit** (bewust geen toggle: losse tekens
+gaan soms verloren, en dan zou een gemiste toets de verkeerde toestand geven).
+
+| Toets | Effect |
+|---|---|
+| `x` / `X` | **simulatiemodus** aan / uit (encoders nadoen, geen motoren!) — [`pid_tuning.md`](pid_tuning.md) |
+| `z` / `Z` | **obstakel-rem** aan / uit (`Z` is nodig op de bank: er staat altijd iets binnen 10 cm) |
+| `w` / `b` | rijden: **vooruit** / **achteruit** (PID-modus, T=±60) |
+| `p` | PID-**ramp** starten (= `{"ramp":1}`) |
+| `s` | PID-**stap** naar 200 mm/s (= `{"step":200}`) |
+| `q` | test **stoppen** |
+| `l` / `L` | **lijnsensoren**: 2 Hz ruwe waarden + min/max per kanaal (voor #18) |
+| `i` / `o` | IMU-debug aan / uit |
+| `C` | IMU **kalibreren** (binnen 3 s na boot) |
 
 ---
 
@@ -235,5 +248,5 @@ volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
 - **Wiring/pinout:** [`wiring.md`](wiring.md) · [`pinout_reference.md`](pinout_reference.md)
 - **PID tunen:** [`pid_tuning.md`](pid_tuning.md)
 - **Bordopdruk:** [`esp32_header_labels.md`](esp32_header_labels.md)
-- **Problemen:** de troubleshooting-tabel in de [README](../README.md#-troubleshooting)
+- **Problemen:** de [troubleshootingtabel](troubleshooting.md)
 - **Openstaande taken:** de [issues](https://github.com/mrkwst/rover-drone-project/issues)
