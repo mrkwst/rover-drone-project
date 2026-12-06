@@ -9,20 +9,22 @@ staan steeds gelinkt.
 | | Betekenis |
 |---|---|
 | ✅ | **Geverifieerd** — zo hebben wij het gedaan, en het werkt |
-| ⏳ | **Nog te doen / onbewezen** — wij hebben deze stap nog niet doorlopen (behandel als TODO) |
+| ⏳ | **Nog te doen / onbewezen** — wij hebben deze stap nog niet doorlopen; zie het gekoppelde issue |
 | ⚠️ | **Valkuil** — hier gaat het vaak mis |
 
 > Eerlijk over de stand: **fase 1 en 5** zijn grotendeels ✅ (elektronica +
-> kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en gemeten**, maar
-> het **aankoppelen (#11)** is nog open. De fysieke voeding/bekabeling is **#69**
+> kalibratie op de werkbank); **fase 2 (accupack) is gebouwd en definitief gemeten**
+> (cellen **4,22 / 4,19 V** op **2026-12-06**, pack **≈8,4 V**), maar het
+> **aankoppelen (#11)** is nog open. De fysieke voeding/bekabeling is **#69**
 > (documentatie: #70, zie
 > [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)).
 > **Fase 6 (firmware & ground station) is code-matig klaar** (🟡: nog niet op de
 > echte rover geverifieerd); alleen de **rijtest in §7 (fase 7)** is open.
-> **Fase 3** (Romi-aandrijflijn) wacht op de levering
-> van Romi + encoders (verwacht **2026-12-05**); **fase 4** volgt daarna. De
-> accu-monitor (fase 5.2, #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog
-> open. Zie de status-tabel in de [README](../README.md#-waar-staat-het-project).
+> **Fase 3** (Romi-aandrijflijn): Romi + encoders zijn **binnen** (geverifieerd
+> **2026-12-05**, #1 gesloten). Assemblage **#5** en encoderverificatie **#10** zijn
+> de volgende stappen; **fase 4** volgt daarna (**#6**). De accu-monitor (fase 5.2,
+> #21) en de spanningsdeler → GPIO33 (#4/#21) zijn nog open. Zie de status-tabel in
+> de [README](../README.md#-waar-staat-het-project).
 
 ---
 
@@ -76,32 +78,36 @@ staan steeds gelinkt.
    (tussen de twee cellen). ✅ aangesloten.
 3. **Hoofdschakelaar** (KCD1) in de plusleiding naar de rover. ✅
 4. **Naven en meten:** pack-spanning 6,6–8,4 V; laad **extern** met de OT6229-lader
-   (cellen buiten de rover). ✅ Gemeten: cellen **4,00 / 4,00 V**, pack **8,0 V**,
-   buck **5,0 V**. Laad de cellen altijd samen en buiten de rover.
+   (cellen buiten de rover). ✅ Definitief gemeten: cellen **4,22 / 4,19 V**
+   (**2026-12-06**), pack **≈8,4 V** vol, buck **5,0 V**. De eerdere 4,00/4,00 V was
+   de pre-charge-meting. Laad de cellen altijd samen en buiten de rover.
 5. **Spanningsdeler → GPIO33 (#4/#21):** nog open. De deler komt **ná de
    schakelaar**, zodat de ADC 0 V leest als de rover uit staat.
 6. Later in §5: de **accu-monitor** kalibreren (#21). ⏳
 7. **Fysieke voeding/bekabeling (#69):** `P+` → zekering → KCD1 → **+sterpunt**
    → buck `IN+` / TB6612 `VM` / deler, en `P−` → **−sterpunt** → alle GND's.
-   Gesoldeerd, met krimpkous en trekontlasting; meten **zonder ESP** (8,0 V /
-   5,0 V / 0,38 V). Stapvolgorde en valkuilen:
+   Gesoldeerd, met krimpkous en trekontlasting; meten **zonder ESP** (≈8,4 V /
+   5,0 V / ≈0,40 V). Stapvolgorde en valkuilen:
    [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding). ⏳
 
 **Verwacht resultaat:** een pack dat je met de schakelaar aan/uit zet, met een
-gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (8,0 V pack,
+gemeten spanning die klopt met de multimeter. **Pack-deel behaald** (≈8,4 V pack,
 5,0 V buck); **aankoppelen + deler (#11/#4/#21) en de fysieke voeding (#69) nog
 open**.
 
 ---
 
-## 3. Aandrijflijn — Romi-chassis ⏳ (#5)
+## 3. Aandrijflijn — Romi-chassis 🟡 (#5, #10)
 
 **Doel:** motoren, wielen, caster en **encoders** gemonteerd.
 
-> ⚠️ **Controleer dit éérst:** de Pololu magnetische encoders monteren op de
+> ✅ De Romi + encoders zijn **binnen** (geverifieerd **2026-12-05**, #1 gesloten).
+> De assemblage (#5) is `in-progress`; daarna volgt de encoderverificatie (#10).
+
+> ⚠️ **Controleer dit vóór montage:** de Pololu magnetische encoders monteren op de
 > **achteras** van de motor. Daarvoor moet de achteras **uitsteken** (extended
-> back shaft). Controleer bij ontvangst of de meegeleverde motoren dat hebben;
-> zo niet, dan past de encoderkit niet en zijn andere motoren nodig. ⏳
+> back shaft). Controleer of de meegeleverde motoren dat hebben; zo niet, dan past
+> de encoderkit niet en zijn andere motoren nodig. ⏳
 
 1. Motoren in de motorclips, **wielen** op de assen. ⏳
 2. **Caster** (balwiel) monteren. ⏳
@@ -118,8 +124,8 @@ open**.
 
 **Doel:** alles vast en **gesoldeerd** — geen breadboard op een rijdende rover.
 
-1. **Sensordek / montage:** ⏳ nog te ontwerpen — hier komen de afmetingen, de
-   montagegaten en (later) de CAD-bestanden. (TODO)
+1. **Sensordek / montage:** ⏳ nog te ontwerpen — zie issue **#39** (mechanisch
+   ontwerp sensordek, CAD-bestanden en bouwfoto's).
 2. Elektronica met **M3-boutjes + nylon spacers** vastzetten. ⏳
 3. **Harness solderen:** alle verbindingen definitief, met de spanningsdelers op
    de 5 V-signalen. ⚠️ Zie gotcha 23 — geen jumperwires op de rover (trillingen). ⏳ (#22)
@@ -196,8 +202,8 @@ open**.
 
 ## 8. Veiligheid
 
-- **Noodstop:** de `BOOT`-knop (GPIO0) + software. De **harde** stop (motorspanning)
-  is nog een ✅-todo (#27) — tot die tijd: hou de rover vast of zet hem op blokken.
+- **Noodstop:** de `BOOT`-knop (GPIO0) + software. De **harde stop (motorspanning)
+  is nog open (#27)** — tot die tijd: hou de rover vast of zet hem op blokken.
 - **Nooit USB + buck tegelijk** op de ESP32.
 - **Onbeschermde cellen:** nooit solderen; BMS verplicht; niet overladen/ontladen.
 - **Eerste tests op blokken** (wielen vrij), daarna pas op de grond.
@@ -218,8 +224,8 @@ volledige tabel: `x`/`X` simulatie · `z`/`Z` obstakel-rem · `w`/`b` rijden ·
 - [ ] Accu-monitor klopt met de multimeter (⏳)
 - [ ] Encoders: 2880 ticks/slag, 28.800 per 10 wielslagen (⏳)
 - [ ] Alles gesoldeerd, niets los op het chassis (⏳)
-- [x] Accupack (pack-deel) gebouwd en gemeten: cellen 4,00/4,00 V, pack 8,0 V,
-      buck 5,0 V — aankoppelen (#11) nog open
+- [x] Accupack (pack-deel) gebouwd en definitief gemeten: cellen 4,22/4,19 V
+      (2026-12-06), pack ≈8,4 V, buck 5,0 V — aankoppelen (#11) nog open
 - [ ] Firmware bouwt vanaf een verse clone (`pio run`)
 
 ---

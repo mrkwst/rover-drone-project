@@ -207,7 +207,7 @@ elke buck. Controleer `IN+` / `IN−` twee keer voordat je inschakelt.
 
 ### ✅ Eerste test — gedaan
 12 V op `IN`, multimeter op `OUT+` vs `OUT−` → **5,06 V** (2026-11-29). Met het
-accupack (8,0 V in) gemeten: **5,0 V** (2026-12-05). Module is goedgekeurd.
+accupack (**8,0 V**, pre-charge) gemeten: **5,0 V** (2026-12-05). Module is goedgekeurd.
 
 ---
 
@@ -401,14 +401,19 @@ bij stall). Zet hem in de **`P+`-lijn**, ná de BMS.
   een lusje om de cel) en trek recht omhoog. Wrik ze niet met een schroevendraaier
   of mes los — dat beschadigt de celwrap, de isolatie en de contacten.
 
-### ✅ Gemeten (2026-12-05)
+### ✅ Gemeten (2026-12-06)
 
 | Meting | Waarde |
 |---|---|
-| Cel 1 (rust) | **4,00 V** |
-| Cel 2 (rust) | **4,00 V** |
-| Pack, `P+` vs `P−` (schakelaar aan) | **8,0 V** |
+| Cel 1 (rust) | **4,22 V** |
+| Cel 2 (rust) | **4,19 V** |
+| Verschil tussen de cellen | **0,03 V** |
+| Pack, `P+` vs `P−` (schakelaar aan) | **≈8,4 V** (vol) |
 | Buck OUT | **5,0 V** (eerder 5,06 V gemeten) |
+
+> De eerdere meting van **4,00 / 4,00 V** (pack 8,0 V) op **2026-12-05** was de
+> **pre-charge**-meting. De definitieve meting is **4,22 / 4,19 V** op
+> **2026-12-06**; **#1 is gesloten**.
 
 Het accupack is **gebouwd en gemeten** (BMS aangesloten: `B+` → pack `+`,
 `B−` → pack `−`, `BM` → middenpunt).
