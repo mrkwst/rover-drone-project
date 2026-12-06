@@ -1,8 +1,9 @@
 # 🧾 Bestellijst (BOM) — mini
 
 Alles wat je nodig hebt om de rover te bouwen, met leverancier, link en prijs.
-Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**, prijzen in € **incl. btw**,
-**excl. verzendkosten**.
+Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**; header-prijzen
+gecontroleerd op **6 dec 2026**. Prijzen in € **incl. btw**, **excl.
+verzendkosten**.
 
 > **Let op:** dit is de lijst met wat we *daadwerkelijk gebruiken*. Onderaan staat
 > wat we hebben geprobeerd en **niet** gebruiken, met de reden — zodat je die
@@ -43,19 +44,26 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**, prijzen in € **inc
 <a id="montage-sockets"></a>
 ## 🔌 Montage & sockets (#81)
 
-De modules op het carrier-board zitten in **2,54 mm female headers (sockets)**;
-de sockets worden gesoldeerd, de modules zijn plugbaar. Zie
+Alleen de modules **op** het carrier-board zitten in **2,54 mm female headers
+(sockets)**; HC-SR04, TCRT5000 en encoders komen via **JST/randconnectoren**
+binnen. De sockets worden gesoldeerd, de modules zijn plugbaar. Zie
 [`mounting.md` §2.1](mounting.md#21-bevestiging-met-female-headers-sockets).
 Een socket voegt **≈8,5 mm** hoogte toe; houd boven de hoogste module ≈5 mm
 vrijloop en laat de antenne en USB-connector vrij.
 
 | Onderdeel | Aantal | Leverancier | Doel | Status | Prijs |
 |---|---:|---|---|---|---:|
-| [40-pins header Female 2,54 mm](https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female) | 3 | Tinytronics | sockets op het carrier-board (2 strips nodig = 78 pinnen, 3e reserve) | Te bestellen | €1,38 |
-| [40-pins header Male 2,54 mm](https://www.otronic.nl/en/40-pin-header-male-254mm-black.html) | 1 | OTRONIC | buck-pinnen (alleen als de buck geen pinnen heeft) | **In bezit** (2× in werkbank) | €0,00 |
+| [40-pins header Female 2,54 mm](https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female) | 2 | Tinytronics | on-board sockets op het carrier-board (**54 pinnen**; 2× 40 = 80 beschikbaar; 3e strip alleen reserve) | Te bestellen | €0,92 |
+| [40-pins header Male 2,54 mm](https://www.otronic.nl/en/40-pin-header-male-254mm-black.html) | 2 | OTRONIC | buck-pinnen (alleen als de buck geen pinnen heeft); set van 2× 40-pins | **In bezit** | €1,30 |
 
-**Subtotaal montage & sockets: €1,38** (female strips; de male strip is al in
-bezit en telt niet dubbel).
+**Subtotaal montage & sockets: €2,22** (2× female €0,92 + 2× male €1,30; de
+male strips zijn al in bezit en zijn daarom niet dubbel geteld).
+
+> **Link- en prijscheck (2026-12-06):** de bevestigde OTRONIC-EN-pagina
+> [`40-pin-header-male-254mm-black.html`](https://www.otronic.nl/en/40-pin-header-male-254mm-black.html)
+> werkt en noemt **€0,65 per 40-pins male strip**; de set van 2 is dus **€1,30**.
+> De Tinytronics-female-strip staat op **€0,46 per stuk** (2 stuks = **€0,92**).
+> Controleer de prijs bij bestellen; de status blijft leidend.
 
 ---
 
@@ -128,12 +136,12 @@ krappe kant.
 | Onderdeel | Aantal | Leverancier | Prijs | Toelichting |
 |---|---:|---|---:|---|
 | [Mini breadboard 170](https://otronic.nl/en/breadboards) | 1 | OTRONIC | €0,95 | **Alleen werkbank** — niet op de rover (trillingen, #22) |
-| [40-pin headers (breekbaar)](https://otronic.nl/en/jumpers-and-headers) | 2 | OTRONIC | €1,30 | TB6612 + MPU6050 + buck-pinnen (male) |
 | [M3 standoff/screw/nut set (200-delig)](https://otronic.nl/en/enclosures-and-mounting) | 1 | OTRONIC | €19,25 | Montage |
 | [Mini sleutel M2.5/M3/M4](https://otronic.nl/en/tools) | 1 | OTRONIC | €1,80 | |
 | [12 V 2 A adapter + DC-jack](https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack) | 1 | OTRONIC | €6,99 | *Optioneel* — buck testen zonder labvoeding |
 
-**Subtotaal werkbank: €23,30** (excl. de optionele adapter van €6,99)
+**Subtotaal werkbank: €22,00** (excl. de optionele adapter van €6,99; de male
+header-strips staan nu bij **Montage & sockets**)
 
 ---
 
@@ -157,13 +165,13 @@ Bewaard zodat je dezelfde fouten niet maakt:
 | | Bedrag |
 |---|---:|
 | Op de rover | €121,91 |
-| Montage & sockets | €1,38 |
+| Montage & sockets | €2,22 |
 | Voeding & bekabeling | €22,45 |
-| Werkbank & gereedschap | €23,30 |
-| **Totaal gebruikt** | **€169,04** |
+| Werkbank & gereedschap | €22,00 |
+| **Totaal gebruikt** | **€168,58** |
 | Niet besteed / retour (bovenstaand) | €15,95 |
 
-- Inclusief de montage/sockets (€1,38) en de voeding/bekabeling (€22,45);
+- Inclusief de montage/sockets (€2,22) en de voeding/bekabeling (€22,45);
   exclusief verzendkosten en de optionele 12 V-adapter.
 - De **5 A Type T-zekering** en het lokale P-clips/tape-materiaal zijn nog niet
   geprijsd en zitten dus niet in dit totaal.

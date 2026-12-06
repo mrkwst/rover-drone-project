@@ -123,7 +123,8 @@ open**.
 
 ## 4. Elektronica op het chassis + vaste bekabeling ⏳ (#6, #22)
 
-**Doel:** alles vast en **gesoldeerd** — geen breadboard op een rijdende rover.
+**Doel:** **sockets gesoldeerd, modules plugbaar** — geen breadboard op een
+rijdende rover.
 
 1. **Sensordek / montage:** ⏳ nog te ontwerpen — zie issue **#39** (mechanisch
    ontwerp sensordek, CAD-bestanden en bouwfoto's).
