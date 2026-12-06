@@ -514,7 +514,7 @@ BMS P+ ──[XT30]──[zekering]──[KCD1]──● STERPUNT + ●── 20
                                       ├── 22AWG ── buck IN+
                                       └── 26AWG ── deler-top (200k)
 
-BMS P− ──────────────────────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND
+BMS P− ──────────20AWG───────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND
                                       ├── 22AWG ── buck IN−
                                       ├── 22AWG ── GND-rail
                                       │             ├── ESP32 GND
@@ -539,7 +539,9 @@ de ESP of de spanningsdeler. De **GND-rail** wordt vanaf het −sterpunt gevoed
 van die 5 V-rail loopt via `Buck OUT−` naar de GND-rail.
 
 Zie [`mounting.md` §3–4](mounting.md#3-board-rails) voor de board-rails,
-sterpunten en de montage op de Romi.
+sterpunten en de montage op de Romi. Het pack zelf zit in de **Romi-accubox**: de
+BMS zit in de box en `P−` gaat met **20 AWG** naar het −sterpunt — zie
+[`mounting.md` §7.2](mounting.md#72-accupack-in-de-romi-accubox-optie-a).
 
 ### Kabeldiktes
 
@@ -608,7 +610,10 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
    niet kunnen bewegen.
 5. **`+`-pad:** KCD1 → +sterpunt. Vanaf het +sterpunt 20 AWG naar TB6612 `VM`,
    22 AWG naar buck `IN+`, 26 AWG naar de bovenkant van de deler (200k).
-6. **`−`-pad:** BMS `P−` → −sterpunt. Vanaf het −sterpunt 20 AWG naar TB6612
+6. **`−`-pad:** BMS `P−` → −sterpunt met **20 AWG** (kort; het pack zit in de
+   Romi-accubox — zie
+   [`mounting.md` §7.2](mounting.md#72-accupack-in-de-romi-accubox-optie-a)).
+   Vanaf het −sterpunt 20 AWG naar TB6612
    **vermogens-GND**, 22 AWG naar buck `IN−` en de **GND-rail**, 26 AWG naar de
    deler-10k. De GND-rail voedt ESP `GND`, TB6612 **logica-GND** en de sensoren.
 7. **Buck-uitgang:** `OUT+`/`OUT−` op een JST-XH, label **"USB óf buck"**.

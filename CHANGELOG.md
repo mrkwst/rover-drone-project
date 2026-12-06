@@ -58,6 +58,14 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
   (docs-only; `FW_VERSION` blijft 0.1.0).
 
 ### Gewijzigd
+- Documentatie (#83): **accupack in de Romi-accubox (optie A)** vastgelegd in
+  `docs/mounting.md` §7.2: box ≈ **87 × 50,5 × 16 mm**, twee 18650-houders
+  (≈ **77 × 42 × 19 mm**) naast elkaar, deksel sluit niet; **destructieve ombouw**
+  (tussenwand, celwiegen, AA-contacten; buitenwand blijft als tray) met
+  gereedschap en veiligheid; klittenband/tie-wrap, schuimpad, BMS, XT30 voor
+  extern laden en **20 AWG** naar het −sterpunt met **motorgnd apart**. De SVG
+  kreeg **detail A** met box-omtrek en label; leesbaar zonder overlap. Docs-only;
+  testbaseline **139/58** ongewijzigd.
 - Documentatie (#81): **`docs/images/mounting_layout.svg`** leesbaar gemaakt:
   labels blijven binnen hun kader, niets afgekapt of overlappend (MP1584,
   TB6612FNG, zekering/KCD1, TB6612-socketcallout, antenne, titelmaat), netlabels
