@@ -18,16 +18,21 @@ OTRONIC,18650 single battery holder (OT2095-B111),https://otronic.nl/en/18650-si
 OTRONIC,Tuimelschakelaar KCD1 ON/OFF 6A/250V 2-pin (OT3785),https://otronic.nl/en/toggle-switch-rocker-switch-on-off-kcd1-6a-250.html,1.99,1,1.99,"Hoofdschakelaar P+ -> rover; ontbrak nog in de BOM",Binnen (besteld 2026-11-29)
 OTRONIC,2S BMS laad- en protectiebordje (OT3681),https://otronic.nl/en/2s-bms-charging-and-protection-board-for-2x-18650,2.00,1,2.00,"over-ontladen / overladen / kortsluiting",Binnen (besteld 2026-11-29)
 OTRONIC,Lader 2x 18650 (OT6229),https://otronic.nl/en/charger-for-2x-18650-lithium-batteries-36v-37v-42v.html,15.00,1,15.00,"extern laden, cellen buiten de rover; ondersteunt flat top (onze cellen)",Binnen (besteld 2026-11-29)
--,Siliconesnoer 20 AWG rood/zwart 1 m,-,-,2,,"Motortak (VM/GND); soepel siliconesnoer, zie #69",Te bestellen
--,Siliconesnoer 22 AWG rood/zwart 1 m,-,-,2,,"Buck/ESP-voeding, zie #69",Te bestellen
--,26 AWG of dupont-draad (set),-,-,1,,"Deler/signaal (meetpunt naar GPIO33), zie #69",Te bestellen
--,XT30 male+female (2 paar),-,-,2,,"Pack loskoppelen; female aan de accuzijde",Te bestellen
--,Inline zekeringhouder 5×20 mm + 5 A traag,-,-,1,,"Kortsluitbeveiliging in P+, zie #69",Te bestellen
--,WAGO 221-413 (of 221-415),-,-,5,,"Sterpunten + en − (3- of 5-voudig)",Te bestellen
--,"ca. 4,8 mm female spade + isolatiehuls",-,-,10,,"Voor de KCD1-schakelaar",Te bestellen
--,JST-XH 2-pin (5 paar),-,-,5,,"Buck-uit en deler; label USB of buck",Te bestellen
--,Krimpkous assortiment 2:1,-,-,1,,"Isolatie en trekontlasting op elke soldering",Te bestellen
--,Perfboard 5×7 cm,-,-,1,,"Spanningsdeler vast monteren",Te bestellen
--,Tie-wraps / P-clips / dubbelzijdig tape (set),-,-,1,,"Kabelmanagement",Te bestellen
+Tinytronics,"PVC draad 0,5 mm² (20 AWG) rood, 1 m",https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B82.15mm-0.5mm2-rood-1m,1.00,1,1.00,"PVC, geen silicone; motortak VM/+; 2-4 weken levertijd (peildatum 2026-12-05); zie #69",Te bestellen
+Tinytronics,"PVC draad 0,5 mm² (20 AWG) zwart, 1 m",https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B82.15mm-0.5mm2-zwart-1m,1.00,1,1.00,"PVC, geen silicone; motortak GND; 2-4 weken levertijd; in-stock alternatief: 0,5 mm² blauw/wit/geel of 0,33 mm² zwart (massief, vaste route); zie #69",Te bestellen
+Tinytronics,"PVC draad 0,33 mm² (22 AWG) rood, 1 m",https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/prototyping-wires/loose-wires/alpha-wire-single-core-solid-%C3%B81.5mm-0.33mm2-red-1m,1.25,1,1.25,"PVC massief (Alpha Wire); vaste route buck/ESP +; bij beweging 0,5 mm² soepel nemen",Te bestellen
+Tinytronics,"PVC draad 0,33 mm² (22 AWG) zwart, 1 m",https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/prototyping-wires/loose-wires/alpha-wire-single-core-solid-%C3%B81.5mm-0.33mm2-black-1m,1.25,1,1.25,"PVC massief (Alpha Wire); vaste route buck/ESP GND",Te bestellen
+Tinytronics,"PVC draad 0,14 mm² (26 AWG) rood, 1 m",https://www.tinytronics.nl/nl/kabels-en-connectoren/kabels-en-adapters/prototyping-draden/losse-draden/draad-enkeladerig-soepel-%C3%B81.2mm-0.14mm2-rood-1m,0.60,1,0.60,"PVC; deler/signaal naar GPIO33; alternatief: dupont-set",Te bestellen
+Tinytronics,XT30U connector set (male + female),https://www.tinytronics.nl/en/cables-and-connectors/connectors/others/xt30u-connector-set,0.85,2,1.70,"Pack loskoppelen; female aan de accuzijde; 2 sets",Te bestellen
+Tinytronics,"Zekeringhouder 5×20 mm paneel/inline (draden solderen)",https://www.tinytronics.nl/en/components/fuses/mountable-fuse-holder-5x20mm,1.00,1,1.00,"Paneel/inline montage; draden aan de aansluitingen solderen; 5×20 mm; 2-4 weken levertijd; SCI R3-32A3A is PCB-montage en niet geschikt; zie #69",Te bestellen
+-,"Zekering 5×20 mm, 5 A traag (Type T)",-,-,1,0.00,"Type T niet bij Tinytronics (alleen snel/F) -> elders bestellen",Te bestellen (elders)
+Hornbach,"WAGO 221-413, 5 stuks",https://www.hornbach.nl/p/wago-verbindingsklem-compact-221-413-5-stuks/6142773,3.20,1,3.20,"Sterpunten + en −; Hornbach is goedkoper dan Tinytronics",Te bestellen
+Hornbach,"HAUPA vlakstekkerhuls 0,25-1,5 mm² rood, 25 stuks",https://www.hornbach.nl/p/haupa-vlakstekkerhuls-0-25-1-5-mm-rood-25-stuks/6093971,2.90,1,2.90,"Ca. 4,8 mm; 10 nodig, verpakking 25; voor KCD1",Te bestellen
+Tinytronics,JST-XH 2p set (kabel + PCB-connector),https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/jst-compatible/jst-connector-with-cable-and-pcb-connector,0.40,5,2.00,"Buck-uit en deler; label USB of buck",Te bestellen
+Tinytronics,"Krimpkous kit zwart (2:1, assortiment)",https://www.tinytronics.nl/nl/gereedschap-en-montage/installatie-en-montagemateriaal/krimpkousen/krimpkous-kit-zwart,4.00,1,4.00,"Isolatie en trekontlasting op elke soldering",Te bestellen
+Tinytronics,Perfboard 5×7 cm dubbelzijdig,https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig,0.80,1,0.80,"Spanningsdeler vast monteren",Te bestellen
+Tinytronics,Tyraps set 75 stuks zwart,https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/cable-ties-zip-ties-tyraps/perel-set-with-nylon-cable-ties-tyraps-75-pieces-black,1.75,1,1.75,"Kabelmanagement; 2-4 weken levertijd",Te bestellen
+-,P-clips / dubbelzijdig tape,-,-,1,0.00,"Lokaal (Hornbach/Action) -> n.v.t.",Te bestellen (lokaal)
+-,"1k/2k-weerstanden (spanningsdeler)",-,-,4,0.00,"In bezit; 2x 1k + 2x 2k voor 5V echo -> GPIO33",In bezit
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel
