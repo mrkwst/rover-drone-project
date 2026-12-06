@@ -540,18 +540,18 @@ signaalbekabeling (encoders, sensoren) staat in de rest van dit document en in
 ### Topologie
 
 ```
-BMS P+ ──[XT30]──[zekering]──[KCD1]──● STERPUNT + ●── 20AWG ── TB6612 VM
-                                      ├── 22AWG ── buck IN+
-                                      └── 26AWG ── deler-top (200k)
+BMS P+ ──[XT30 pen 1]──[zekering]──[KCD1]──● STERPUNT + ●── 20AWG ── TB6612 VM
+                                             ├── 22AWG ── buck IN+
+                                             └── 26AWG ── deler-top (200k)
 
-BMS P− ──────────20AWG───────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
-                                      ├── 22AWG ── buck IN−
-                                      ├── 22AWG ── GND-rail
-                                      │             ├── ESP32 GND
-                                      │             ├── TB6612 logica-GND (22AWG)
-                                      │             ├── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
-                                      │             └── 1k/2k-delerbodems (26AWG)
-                                      └── 26AWG ── deler-10k
+BMS P− ──[XT30 pen 2]──20AWG─────────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
+                                             ├── 22AWG ── buck IN−
+                                             ├── 22AWG ── GND-rail
+                                             │             ├── ESP32 GND
+                                             │             ├── TB6612 logica-GND (22AWG)
+                                             │             ├── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
+                                             │             └── 1k/2k-delerbodems (26AWG)
+                                             └── 26AWG ── deler-10k
 
 Buck OUT+ ──JST-XH── ESP32 VIN
            ├── 22AWG ── HC-SR04 VCC ×2
@@ -570,14 +570,22 @@ van die 5 V-rail loopt via `Buck OUT−` naar de GND-rail.
 
 Zie [`mounting.md` §3–4](mounting.md#3-board-rails) voor de board-rails,
 sterpunten en de montage op de Romi. Het pack zelf zit in de **Romi-accubox**: de
-BMS zit in de box en `P−` gaat met **20 AWG** naar het −sterpunt — zie
+BMS zit in de box en `P−` gaat met **20 AWG** via de **XT30** en **J1** naar het
+−sterpunt — zie
 [`mounting.md` §7.2](mounting.md#72-accupack-in-de-romi-accubox-optie-a).
+
+> **Eén XT30, één board-voedingsingang.** De **enige XT30** is het
+> pack-connectorpaar in de **boxwand/chassis**, tussen BMS en zekering (pen 1 =
+> `P+`, pen 2 = `P−`). De **male pigtail** is op het châssis geankerd; **J1 op
+> het board is de voedingsingang** (2-pins, geschakelde `P+` en `P−`) en **geen
+> XT30**. Alleen de korte J1-kabel steekt de kabel-gap over. Zie
+> [`mounting.md` §11.4](mounting.md#114-connector-plan--board-rand-j-reeks-en-begrenzing).
 
 ### Kabeldiktes
 
 | Traject | Dikte | Waarom |
 |---|---|---|
-| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`vermogens-GND` (`GND_VM`, `GND_AUX`) | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
+| Accu → XT30 → zekering → KCD1 → J1 → sterpunt → TB6612 `VM`/`vermogens-GND` (`GND_VM`, `GND_AUX`) | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
 | Sterpunt → buck `IN±`, GND-rail (ESP/logica/sensoren) | **22 AWG** (≈0,33 mm²) | schatting: buck/ESP samen ~0,5 A continu |
 | Deler (200k/10k) en meetpunt → GPIO33 | **26 AWG** (≈0,14 mm²) | < 1 mA; dun en soepel |
 | `AO1/AO2/BO1/BO2` → motoren | **22 AWG** | kort, max ~1,2 A per kanaal continu |
@@ -589,7 +597,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 
 | Koppelstuk | Waar | Let op |
 |---|---|---|
-| **XT30** male + female (2 paar) | tussen BMS `P+` en zekering | pack loskoppelbaar; **female aan de accuzijde** (geen blootliggende pinnen) |
+| **XT30** male + female (2 paar besteld; **1 paar gebruikt**) | **boxwand/chassis**, tussen BMS en zekering; pen 1 = `P+`, pen 2 = `P−` | enige pack-connector; **female aan de accuzijde** (geen blootliggende pinnen), male op korte pigtail; **J1 op het board is geen XT30** (board-voedingsingang) |
 | **Inline zekeringhouder** 5×20 mm + **5 A traag** | in `P+`, direct na de BMS | traag i.v.m. motor-inrush; nooit overbruggen |
 | **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
@@ -603,10 +611,13 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 
 | Van → naar | Kabel | Koppelstuk |
 |---|---|---|
-| BMS `P+` → XT30 (female) | 20 AWG rood | XT30 (female aan de accuzijde) |
-| XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
+| BMS `P+` → XT30 pen 1 (female) | 20 AWG rood | XT30 (female aan de accuzijde) |
+| BMS `P−` → XT30 pen 2 (female) | 20 AWG zwart | XT30 (female aan de accuzijde) |
+| XT30 pen 1 (male) → zekering | 20 AWG rood | gesoldeerd |
+| XT30 pen 2 (male) → J1 pen 2 (`P−`) | 20 AWG zwart | J1 = board-voedingsingang |
 | Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
-| KCD1 → +sterpunt | 20 AWG | WAGO 221 |
+| KCD1 → J1 pen 1 (geschakelde `P+`) | 20 AWG rood | J1 = board-voedingsingang |
+| J1 pen 1/2 → +/−sterpunt | 20 AWG | op het board (WAGO/soldeerpunt) |
 | +sterpunt → TB6612 `VM` | 20 AWG | **klem/header of carrier-pad naast het 2×8-raster** (niet via de 2,54-socket) |
 | +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
 | −sterpunt → TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) | 20 AWG | **klem/header of carrier-pads naast het 2×8-raster** (niet via de 2,54-socket); motorgnd apart |
@@ -630,18 +641,21 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 
 1. **Voorbereiden:** cellen uit het pack, pack losgekoppeld, multimeter bij de hand.
 2. **Zekering in `P+`:** monteer de inline zekeringhouder direct na de BMS. Zet
-   de **XT30** tussen BMS `P+` en de zekering: female (bus) aan de accuzijde,
-   male aan de zekeringzijde. Aan de andere zijde van de zekering een 20 AWG-ader
-   naar de KCD1.
+   de **enige XT30** tussen BMS en zekering: female (bus) in de boxwand/aan de
+   accuzijde, male op een korte pigtail aan de zekeringzijde. De XT30 is
+   **2-pins**: pen 1 = `P+`, pen 2 = `P−`. Na de zekering en KCD1 gaan de
+   **geschakelde `P+`** en **`P−`** naar **J1** op het board; J1 is de
+   board-voedingsingang en **geen XT30**.
 3. **KCD1:** ca. 4,8 mm spades aan beide aders (breedte op de schakelaar
    controleren), isolatiehulzen erover, schakelaar in het paneel. Controleer met
    de multimeter dat hij echt onderbreekt.
 4. **Sterpunten maken:** +sterpunt en −sterpunt met WAGO's, vastgezet zodat ze
    niet kunnen bewegen.
-5. **`+`-pad:** KCD1 → +sterpunt. Vanaf het +sterpunt 20 AWG naar TB6612 `VM`,
-   22 AWG naar buck `IN+`, 26 AWG naar de bovenkant van de deler (200k).
-6. **`−`-pad:** BMS `P−` → −sterpunt met **20 AWG** (kort; het pack zit in de
-   Romi-accubox — zie
+5. **`+`-pad:** KCD1 → **J1 pen 1** (geschakelde `P+`); J1 pen 1 → +sterpunt.
+   Vanaf het +sterpunt 20 AWG naar TB6612 `VM`, 22 AWG naar buck `IN+`, 26 AWG
+   naar de bovenkant van de deler (200k).
+6. **`−`-pad:** BMS `P−` → **XT30 pen 2** → **J1 pen 2** → −sterpunt met
+   **20 AWG** (kort; het pack zit in de Romi-accubox — zie
    [`mounting.md` §7.2](mounting.md#72-accupack-in-de-romi-accubox-optie-a)).
    Vanaf het −sterpunt 20 AWG naar TB6612
    **vermogens-GND** (`GND_VM`, `GND_AUX`), 22 AWG naar buck `IN−` en de
