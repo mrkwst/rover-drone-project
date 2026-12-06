@@ -1,0 +1,406 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/logo_mini_transparent.png">
+  <img src="images/logo_mini.png" alt="mini" width="360">
+</picture>
+
+# Montageplan — carrier-board (Rover)
+
+Dit document legt de **mechanische indeling en de hoofdverbindingen** van de rover
+vast. We gebruiken de eigen grote perfboard (**kaal, 30 × 42 gaten ≈ 76 × 107 mm**)
+als **drager + dek**: alle modules erop, alle bedrading erop/eronder, en het board
+met **M3** op de Romi (Ø165 mm).
+
+> **Status:** dit is het **vastgelegde ontwerp**; de fysieke montage is nog niet
+> uitgevoerd. De pin-nummers in dit document zijn gecontroleerd tegen
+> [`firmware/src/pinout.h`](../firmware/src/pinout.h). De elektrische details
+> (kabeldiktes, koppelstukken, meetcontroles) staan in
+> [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding);
+> de pinout-kaart in [`pinout_reference.md`](pinout_reference.md). Dit plan
+> vervangt die documenten niet.
+
+Het bijbehorende schema is één SVG:
+
+![Montage-overzicht: bovenaanzicht van de carrier-board op de Romi, met zones, rails, sterpunten en de voornaamste verbindingen](images/mounting_layout.svg)
+
+---
+
+## 1. Oriëntatie en gatenraster
+
+| | |
+|---|---|
+| **Board** | 30 gaten **breed** × 42 gaten **lang** (≈ 76 × 107 mm) |
+| **Breedte** | **links ↔ rechts**; opdruk **a–z + 1–4** (30 kolommen) |
+| **Lengte** | **voor ↔ achter**; opdruk **a–z + a–p** (42 rijen) |
+| **Voorkant** | de kant met de **HC-SR04 voor**; pijl **VOOR** in het schema |
+| **Achterkant** | de kant met de **sterpunten**, de accu-aansluiting en **KCD1** |
+| **Links/rechts** | gezien **vanuit de rover**, met de neus vooruit |
+
+De **interface-randen wijzen naar buiten**: de sonars naar de voor-/achterrand, de
+encoders naar de motorzijde (links/rechts), de USB en antenne naar de linkerrand,
+en KCD1 naar de achter-/zijkant. Zo steekt geen connector of antenne boven het
+midden van het board uit.
+
+Het board ligt met de **lengte-as voor↔achter** op de Romi. De gatenopdruk is
+alleen een hulpmiddel: tel in het schema en in de tabel hieronder **kolommen van
+links naar rechts** en **rijen van voor naar achter**. De opdruk `a–z + 1–4` en
+`a–z + a–p` loopt mee met die richting.
+
+> **Let op:** de ESP32 ligt **midden/links** met de **antenne over de linker rand**
+> en de **USB-connector naar de rand** (rechterzijde). Houd de USB met een korte
+> kabel of een uitsparing in het dek bereikbaar. Schuif de module niet naar rechts
+> om de USB precies op de rand te leggen — dan verliest de antenne zijn vrije ruimte.
+
+---
+
+## 2. Zones op het board
+
+De zones zijn **schematisch** en mogen enkele gatenopschuiven zolang de
+interface-randen naar buiten blijven wijzen en de motor-/signaalscheiding blijft
+kloppen.
+
+| Zone | Plaats (kolom × rij) | Waarom daar |
+|---|---|---|
+| **ESP32 DevKitC V1** | kolom **2–23**, rij **24–35** | midden/links; alle signaaldraden komen hier samen; USB naar de rand, antenne over de linker rand |
+| **TB6612FNG** | kolom **24–29**, rij **13–20** | rechterzijde bij de motoraansluitingen; korte motorleidingen |
+| **MPU-6050** | kolom **12–19**, rij **17–22** | centraal op het board, zo dicht mogelijk bij het draaipunt |
+| **Deler-bank (6× 1k/2k)** | kolom **2–9**, rij **12–20** | links/voor, vlak bij de ESP32 en de binnenkomende 5 V-sensordraden |
+| **MP1584 buck** | kolom **2–9**, rij **35–42** | achter/links, bij de voeding en de +sterpunt |
+| **Accu-deler (200k/10k)** | kolom **12–19**, rij **35–41** | achteraan bij de sterpunten; meetpunt kort naar GPIO33 |
+| **Sterpunten + en −** | kolom **23** en **27**, rij **40** | achteraan; alle voedingstakken komen hier samen |
+| **5V-rail** | langs de achterrand | vanaf de buck naar ESP32, sonars en encoderprintjes |
+| **3V3-rail** | langs de voor-/middenrand | vanaf de ESP32 naar TB6612 `VCC`, MPU-6050 en TCRT5000's |
+| **GND-rail** | langs de achter-/zijkant | signaal- en sensor-GND; **niet** de motorgnd |
+| **Motorgnd** | aparte 20 AWG van TB6612 `GND` naar −sterpunt | motorstroom mag niet door de signaal-GND lopen |
+
+> **MPU-6050:** de module heeft haakse headers en kan niet plat op het board
+> liggen. De definitieve as-mapping en oriëntatie worden apart vastgelegd (issue
+> #13); dit plan legt alleen de **plaats** centraal vast.
+
+---
+
+## 3. Board-rails
+
+Er zijn drie rails op het board, plus één aparte motorretour:
+
+| Rail | Bron | Verbruikers | Regel |
+|---|---|---|---|
+| **5V-rail** | buck `OUT+` (gemeten 5,0 V) | ESP32 `5V`, HC-SR04 `VCC` ×2, encoderprintjes `VCC` ×2 | nooit op de 3V3-rail of op `VM` aansluiten |
+| **3V3-rail** | ESP32 `3V3`-pin | TB6612 `VCC`, MPU-6050 `VCC`, TCRT5000 `VCC` ×4 | alleen 3,3 V-logica en 3,3 V-sensoren |
+| **GND-rail** | buck `OUT−` / ESP32 `GND` | ESP32, MPU-6050, TCRT5000's, 1k/2k-delerbodems | alle signaal-GND's; geen motorstroom |
+| **Motorgnd** | TB6612 `GND` | alleen TB6612 → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail |
+
+- Elk verbruik krijgt een **eigen draad** vanaf de rail of het sterpunt; er wordt
+  niets doorgefutseld of doorgelust.
+- De **5V-rail** komt van de buck en gaat **niet** naar TB6612 `VM`. De motoren
+  hangen via `VM` direct aan de accu (via zekering, KCD1 en +sterpunt).
+- De **3V3-rail** is de uitgang van de ESP32-regelaar. Hij voedt geen sonars en
+  geen encoderprintjes; die staan op 5 V.
+- De **GND-rail** is het signaalreferentiepunt. De onderkant van elke 1k/2k-deler
+  gaat hiernaar terug.
+- De **motorgnd** is een dikke, aparte 20 AWG-ader van TB6612 `GND` naar het
+  **−sterpunt**. Zo veroorzaakt de motorstroom geen spanningsval over de
+  signaal-GND en blijven de ADC-waarden stabiel.
+
+Kleur is een hulpmiddel, geen bewijs: label de rails daarnaast met **5V**,
+**3V3**, **GND** en **MOTOR-GND**. Gebruik voor de motorretour bij voorkeur een
+andere kleur dan de signaal-GND.
+
+---
+
+## 4. Voeding en sterpunten
+
+De voeding volgt de ster-topologie uit
+[`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding):
+
+```
+accu → zekering → KCD1 → +sterpunt
+                          ├── 20 AWG ── TB6612 VM
+                          ├── 22 AWG ── buck IN+
+                          └── 26 AWG ── deler-top (200k)
+
+accu − ────────────────── −sterpunt
+                          ├── 20 AWG ── TB6612 GND
+                          ├── 22 AWG ── buck IN−
+                          ├── 22 AWG ── ESP32 GND
+                          ├── 22 AWG ── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
+                          └── 26 AWG ── deler-10k
+```
+
+| Van → naar | Kabel | Op het board |
+|---|---|---|
+| `+sterpunt` → TB6612 `VM` | **20 AWG** | rechtstreeks, geen rail |
+| `+sterpunt` → buck `IN+` | **22 AWG** | rechtstreeks |
+| `+sterpunt` → deler-top (200 kΩ) | **26 AWG** | naar de accu-deler |
+| `−sterpunt` → TB6612 `GND` | **20 AWG** | **motorgnd apart** |
+| `−sterpunt` → buck `IN−` | **22 AWG** | rechtstreeks |
+| `−sterpunt` → ESP32 `GND` | **22 AWG** | naar de GND-rail |
+| `−sterpunt` → sensoren `GND` | **22 AWG** | naar de GND-rail |
+| `−sterpunt` → deler-10k | **26 AWG** | naar de accu-deler |
+
+- De **sterpunten zitten achteraan** op het board, vlak bij de buck en de
+  accu-deler. Gebruik WAGO 221 of een goed gesoldeerd koperpunt; zet ze vast zodat
+  ze niet kunnen bewegen.
+- De **zekering zit in `P+`**, direct na de BMS. KCD1 zit daarna in de `P+`-lijn.
+  Nooit een zekering in `P−` of in de `BM`-lijn.
+- De **accu-deler** is `+sterpunt ──[200 kΩ]──●──[10 kΩ]── −sterpunt`, met de tap
+  naar **GPIO33**. Die 200 kΩ is praktisch **2 × 100 kΩ in serie**; met 10 kΩ
+  erbij is de deler 210 kΩ / 10 kΩ = **21:1**, gelijk aan
+  `BAT_DIVIDER_RATIO 21.0` in `pinout.h`. Bij 8,4 V staat er ≈ **0,40 V** op de
+  tap.
+- De deler zit **ná KCD1**, zodat hij **0 V** meet als de rover uit staat.
+- **Nooit USB én buck tegelijk** op de ESP32. Bij programmeren gaat de JST-XH van
+  de buck los.
+
+---
+
+## 5. Signalen — ESP32 is het knooppunt
+
+Alle signaaldraden komen bij de ESP32 samen. De pin-nummers hieronder zijn
+**GPIO-nummers**, geen fysieke headerpinnen.
+
+| Module | Verbinding | ESP32 |
+|---|---|---|
+| **TB6612FNG** | `VCC` 3V3 · `STBY` **4** · `AIN1` **5** · `AIN2` **18** · `PWMA` **19** · `BIN1` **21** · `BIN2` **22** · `PWMB` **23** · `AO1/AO2/BO1/BO2` → motoren | 3V3 + 4/5/18/19/21/22/23 |
+| **MPU-6050** | `SDA` **16** · `SCL` **17** · `VCC` 3V3 · **Wire1** | 16/17 |
+| **HC-SR04 voor** | `Trig` **13** · `Echo` → **1k/2k-deler** → **12** | 13/12 |
+| **HC-SR04 achter** | `Trig` **2** · `Echo` → **1k/2k-deler** → **15** | 2/15 |
+| **Encoder L** | `A` → deler → **14** · `B` → deler → **25** | 14/25 |
+| **Encoder R** | `A` → deler → **26** · `B` → deler → **27** | 26/27 |
+| **TCRT5000 ×4** | `L2` **36** · `L1` **39** · `R1` **34** · `R2` **35** · **3V3, geen deler** | 36/39/34/35 |
+| **Accu-deler** | tap → **GPIO33** (200k/10k) | 33 |
+| **Noodstop** | **GPIO0** (BOOT-knop, actief LOW) · `Buzzer` **32** (optioneel) | 0/32 |
+
+### 5.1 Controle tegen `firmware/src/pinout.h`
+
+Steekproef **en** volledige controle: alle gebruikte macro's uit `pinout.h` staan
+hieronder met hun waarde. Wijkt dit ooit af, dan is `pinout.h` leidend en moet
+dit document mee.
+
+| Macro | Signaal | GPIO |
+|---|---|---:|
+| `PIN_MOTOR_STBY` | TB6612 `STBY` | **4** |
+| `PIN_MOTOR_AIN1` | TB6612 `AIN1` | **5** |
+| `PIN_MOTOR_AIN2` | TB6612 `AIN2` | **18** |
+| `PIN_MOTOR_PWMA` | TB6612 `PWMA` | **19** |
+| `PIN_MOTOR_BIN1` | TB6612 `BIN1` | **21** |
+| `PIN_MOTOR_BIN2` | TB6612 `BIN2` | **22** |
+| `PIN_MOTOR_PWMB` | TB6612 `PWMB` | **23** |
+| `PIN_ENC_LA` | Encoder L `A` | **14** |
+| `PIN_ENC_LB` | Encoder L `B` | **25** |
+| `PIN_ENC_RA` | Encoder R `A` | **26** |
+| `PIN_ENC_RB` | Encoder R `B` | **27** |
+| `PIN_US_FRONT_TRIG` | HC-SR04 voor `Trig` | **13** |
+| `PIN_US_FRONT_ECHO` | HC-SR04 voor `Echo` | **12** |
+| `PIN_US_REAR_TRIG` | HC-SR04 achter `Trig` | **2** |
+| `PIN_US_REAR_ECHO` | HC-SR04 achter `Echo` | **15** |
+| `PIN_I2C_SDA` | MPU-6050 `SDA` | **16** |
+| `PIN_I2C_SCL` | MPU-6050 `SCL` | **17** |
+| `PIN_LINE_L2` | TCRT5000 `L2` (linksbuiten) | **36** |
+| `PIN_LINE_L1` | TCRT5000 `L1` (linksbinnen) | **39** |
+| `PIN_LINE_R1` | TCRT5000 `R1` (rechtsbinnen) | **34** |
+| `PIN_LINE_R2` | TCRT5000 `R2` (rechtsbuiten) | **35** |
+| `PIN_BAT_VOLTAGE` | Accu-deler tap | **33** |
+| `PIN_BUZZER` | Buzzer (optioneel) | **32** |
+| `PIN_EMERGENCY_STOP` | Noodstop (BOOT-knop) | **0** |
+
+> **GPIO0 is de BOOT-knop.** Houd hem niet ingedrukt tijdens het opstarten: dan
+> gaat de ESP32 in download-modus. GPIO1/GPIO3 (TX0/RX0) worden **niet** gebruikt.
+
+---
+
+## 6. Delers
+
+### 6.1 5V-signalen: 1k/2k (×6)
+
+De HC-SR04-Echo's en de vier encoderkanalen zijn **5V-uitgangen** en mogen niet
+direct op de ESP32. Elk signaal krijgt dezelfde deler:
+
+```
+5V-signaal ──[1kΩ]──┬──[2kΩ]── GND
+                    │
+                    └──▶ ESP32-GPIO (max 3,3 V)
+```
+
+`Vout = 5 V × 2k / (1k + 2k) = 3,33 V`. Draai de weerstanden **niet** om: met
+1k naar GND en 2k in serie wordt het knooppunt ≈1,67 V en ziet de ESP32 geen
+betrouwbare puls.
+
+| Deler | Signaal | Van | Naar |
+|---|---|---|---|
+| 1 | HC-SR04 voor Echo | 5V Echo | **GPIO12** |
+| 2 | HC-SR04 achter Echo | 5V Echo | **GPIO15** |
+| 3 | Encoder L `A` | 5V A | **GPIO14** |
+| 4 | Encoder L `B` | 5V B | **GPIO25** |
+| 5 | Encoder R `A` | 5V A | **GPIO26** |
+| 6 | Encoder R `B` | 5V B | **GPIO27** |
+
+De zes delers zitten in de **deler-bank** links/voor. De 1k zit in de
+signaalleiding, de 2k van het knooppunt naar de **GND-rail**. Soldeer ze vast,
+met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
+
+### 6.2 Accu: 200k/10k
+
+```
++sterpunt ──[200kΩ]──●──[10kΩ]── −sterpunt
+                     │
+                     └──▶ GPIO33 (ADC1)
+```
+
+- 200 kΩ = **2 × 100 kΩ in serie**; totaal 210 kΩ, ratio **21:1**.
+- Bij 8,4 V: tap ≈ **0,40 V**; bij 6,6 V: ≈ **0,31 V**. ruim onder de 3,3 V.
+- De **10k** gaat naar het **−sterpunt** (zoals in de voedingstabel), niet naar de
+  signaal-GND-rail. De bovenkant zit **ná KCD1**.
+- De accu-deler zit achteraan, vlak bij de sterpunten; de tap is één korte draad
+  naar **GPIO33**. Meet de tap na het solderen met de multimeter vóór je de
+  ESP32 aansluit.
+
+> **TCRT5000's krijgen géén deler.** Zij staan op **3V3**, dus hun uitgang is
+> maximaal 3,3 V. GPIO34/35/36/39 zijn input-only en niet 5 V-tolerant; 5 V op
+> deze modules zou de 3,3 V-rail via de beschermdiodes omhoog trekken.
+
+---
+
+## 7. Off-board
+
+| Onderdeel | Plaats | Montage / bekabeling |
+|---|---|---|
+| **4× TCRT5000** | **onder de bodemplaat**, array vóór | **3–5 mm boven de vloer**; L2/L1/R1/R2 van links naar rechts; 3V3, signaal direct (geen deler); draden met trekontlasting naar het board |
+| **2× HC-SR04** | **voor- en achterrand** van het dek | voor: Trig 13 / Echo → deler → 12; achter: Trig 2 / Echo → deler → 15; VCC **5 V**; kegel vrijhouden |
+| **2× encoders** | op de motoren (achteras) | **eerst encoderprintje, dan magneet** (Pololu); VCC 5 V; A/B via 1k/2k naar 14/25 (L) en 26/27 (R) |
+| **Accupack (2S)** | **laag op de basis**, niet op het carrier-board | XT30, zekering en KCD1 in `P+`; pack met klittenband/beugel vast; cellen niet solderen |
+| **KCD1** | in de **rand** van het dek / chassis | paneelmontage, 4,8 mm spades + isolatiehulzen; alleen `P+` onderbreken |
+
+- De **TCRT5000's hangen onder de bodemplaat**, niet op het dek: op 3–5 mm boven
+  de vloer zien ze de lijn, op het dek zien ze niets.
+- De **HC-SR04's** steken aan de voor- en achterrand naar buiten. De voorste zit
+  op de voorkant van het board/dek; de achterste op de achterkant. Houd minstens
+  de kegelbreedte vrij van standoffs en draden.
+- De **encoders** zitten aan de motorzijde. De signaaldraden gaan via de
+  deler-bank naar de ESP32; de motordraden blijven aan de andere kant van het
+  board.
+- Het **accupack** ligt laag op de basis voor een lager zwaartepunt. Het is
+  servicebaar via de XT30-connector en zit niet vast aan het carrier-board.
+- **KCD1** zit in de rand, bereikbaar zonder het dek te lossen. Label de
+  schakelaar met **AAN/UIT** en houd de `P+`-zijde kort.
+
+### 7.1 Kabelroutes
+
+- **Motordraden** (TB6612 `AO1/AO2/BO1/BO2` → motoren) lopen langs de
+  **zijkanten/achterkant**, gescheiden van de signaaldraden. Kruis een
+  signaaldraad zo nodig haaks; nooit parallel over een lange afstand.
+- **Signaaldraden** (encoder A/B, Echo's, TCRT, I²C) lopen gebundeld naar de
+  ESP32. Houd ze uit de buurt van de motordraden en de buck-spoel.
+- **Voedingsdraden** van de sterpunten naar buck/TB6612 zijn kort en dik; de
+  5V- en 3V3-aftakkingen zijn dunner.
+- Elke kabel heeft **trekontlasting** binnen enkele centimeters van de soldering
+  (tie-wrap, P-clip of kabelbinder op een vast punt). De connector of soldering
+  mag nooit als trekpunt dienen.
+- Houd de **antenne** vrij: geen draden, metalen standoffs of accudelen direct
+  boven/naast de antenne.
+
+---
+
+## 8. Board op de Romi
+
+- **4× M3-standoff** in de hoekgaten van het board, met **nylon spacers** tussen
+  board en chassis. Gebruik eventueel **1–2 extra middensteunen** onder het board
+  tegen doorbuigen; zet die niet onder de antenne of onder een connector.
+- Draai de M3-bouten **vast maar niet door**: de perfboard-print mag niet
+  barsten en de nylon spacer mag niet platgedrukt worden.
+- Het board ligt **gecentreerd** op de Romi (Ø165 mm), met de lengte-as
+  voor↔achter. De wielen, caster en motorbeugels blijven vrij.
+- Gebruik **nylon ringetjes** of isolerende spacers waar een bout door een
+  koperbaan zou kunnen gaan. Geen metalen standoff direct op een rail.
+- De **antenne** steekt over de linker rand en blijft vrij van het chassis en de
+  accu. Dek de antenne niet af met metaal of kabelbundels.
+- De **USB-connector** blijft bereikbaar via de rand of een uitsparing; hij is
+  alleen voor programmeren en mag tijdens het rijden los zijn.
+- Het board is **geen dragend deel**: oefen geen kracht uit op de print en gebruik
+  de kabels niet als trekontlasting.
+
+---
+
+## 9. Regels en veiligheid
+
+1. **Alles gesoldeerd.** Geen breadboard, geen losse jumperwires en geen
+   Dupont-stekkertjes op de rijdende rover. Trillingen geven contactweerstand →
+   rare ADC-waarden, wegvallende encoderpulsen en valse noodstops.
+2. **Krimpkous + trekontlasting** over elke soldering. Gebruik JST-XH of een
+   andere vergrendelde connector voor wat los moet kunnen (buck-uitgang, deler).
+3. **Motordraden gescheiden** van signaaldraden; motor-GND apart naar het
+   −sterpunt.
+4. **Zekering in `P+`** (5 A traag), direct na de BMS. Nooit overbruggen.
+5. **Nooit USB én buck tegelijk** op de ESP32; buck los bij programmeren.
+6. **Geen ompoolbeveiliging:** controleer `IN+`/`IN−` en de XT30-polariteit twee
+   keer vóór het inschakelen.
+7. **Geen 18650 solderen** en geen cellen mixen; gebruik de houdercontacten.
+8. **Noodstop blijft bereikbaar:** GPIO0 = BOOT-knop, actief LOW. Houd hem niet
+   ingedrukt tijdens het opstarten (download-modus).
+9. **Antenne vrij** en **geen metaal** op de print of onder de antenne.
+10. **Eerst meten, dan aansluiten:** bouw zonder accu/ESP, controleer op
+    kortsluiting en pas daarna spanning erop.
+
+---
+
+## 10. Montagevolgorde en controle
+
+### 10.1 Volgorde
+
+1. **Dry-fit:** board op de Romi leggen, zones uitleggen, controleren dat de
+   antenne, USB, wielen en caster vrij blijven.
+2. **Standoffs:** 4× M3 met nylon spacers; middensteun(en) plaatsen.
+3. **Modules:** ESP32, TB6612, MPU-6050, buck en deler-bank vastzetten. Nog geen
+   voeding aansluiten.
+4. **Rails en sterpunten:** 5V/3V3/GND-rails, +/−sterpunten en motorgnd leggen.
+5. **Delers:** 6× 1k/2k en de accu-deler solderen; doormeten zonder ESP.
+6. **Signaalbekabeling:** encoder A/B, Echo's, Trig, I²C, TCRT en batterijtap.
+7. **Off-board:** TCRT-array, sonars, encoders, accupack en KCD1 monteren.
+8. **Continuïteit en isolatie:** geen kortsluiting, alle GND's verbonden,
+   motorgnd apart van signaal-GND.
+9. **Eerste power-on:** zonder USB, met de wielen vrij; 5V/3V3 meten.
+10. **Sensorcheck:** sonars, encoders, TCRT en accu-deler controleren; pas daarna
+    de rijtest.
+
+### 10.2 Checklist
+
+- [ ] Board 30 × 42 met de lengte-as voor↔achter op de Romi.
+- [ ] ESP32 midden/links; antenne over de linker rand; USB bereikbaar.
+- [ ] TB6612 bij de motorzijde; MPU-6050 centraal; buck en sterpunten achteraan.
+- [ ] 5V-rail, 3V3-rail en GND-rail apart; motorgnd apart naar −sterpunt.
+- [ ] `+sterpunt` → TB6612 `VM` (20 AWG), buck `IN+` (22), deler-top (26).
+- [ ] `−sterpunt` → TB6612 `GND` (20), buck `IN−`/ESP GND/sensoren GND (22),
+      deler-10k (26).
+- [ ] Alle pin-nummers gecontroleerd tegen `firmware/src/pinout.h`.
+- [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
+- [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
+- [ ] HC-SR04's aan de voor-/achterrand; encoders op de motoren.
+- [ ] Accupack laag op de basis; KCD1 in de rand.
+- [ ] Alles gesoldeerd, krimpkous en trekontlasting; geen jumpers/breadboard.
+- [ ] Motordraden gescheiden van signaaldraden.
+- [ ] Antenne vrij; geen metalen standoff op een rail.
+- [ ] Geen kortsluiting `+`/`−`; 5V en 3V3 gemeten vóór de eerste power-on.
+
+### 10.3 Metingen (zonder ESP aangesloten)
+
+| Meting | Verwacht |
+|---|---|
+| `+sterpunt` – `−sterpunt` (KCD1 aan) | **6,6–8,4 V** (vol ≈8,4 V) |
+| Buck `OUT+` – `OUT−` | **5,0 V** ±0,1 V |
+| Accu-deler-tap – `−sterpunt` | **≈0,40 V** bij 8,4 V (≈0,31 V bij 6,6 V) |
+| GND-rail – ESP GND – buck `OUT−` | **0 Ω** |
+| Motorgnd – GND-rail | **0 Ω** (gemeenschappelijk sterpunt), maar **aparte ader** |
+| `+sterpunt` – `−sterpunt` in ohms | **geen 0 Ω** (nooit een directe kortsluiting) |
+| 5V-rail – 3V3-rail | **geen 0 Ω** |
+
+---
+
+## 11. Zie ook
+
+- Voedingspad, kabeldiktes, koppelstukken en meetcontroles:
+  [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)
+- Pinout-kaart en WebSocket-protocol: [`pinout_reference.md`](pinout_reference.md)
+- Bouwvolgorde en testpunten: [`build.md`](build.md)
+- Onderdelen en bestelstatus: [`bom.md`](bom.md) ·
+  [`bom.md` §Voeding & bekabeling](bom.md#voeding-bekabeling)
+- Encoder-montage (bord eerst, dan magneet): [`wiring.md`](wiring.md)
+- TCRT5000-montage en MPU-oriëntatie: [`wiring.md`](wiring.md)

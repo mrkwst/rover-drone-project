@@ -133,6 +133,8 @@ jobs:
             docs/bom-cheap.md \
             docs/build.md \
             docs/troubleshooting.md \
+            docs/mounting.md \
+            docs/images/mounting_layout.svg \
             docs/images/logo_mini.png \
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \
