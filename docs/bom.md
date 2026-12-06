@@ -63,7 +63,7 @@ onderaan. Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 | [HAUPA vlakstekkerhuls 0,25–1,5 mm² rood, 25 stuks](https://www.hornbach.nl/p/haupa-vlakstekkerhuls-0-25-1-5-mm-rood-25-stuks/6093971) | 1 pak | Hornbach | ca. 4,8 mm voor KCD1 | Te bestellen | €2,90 |
 | [JST-XH 2p set (kabel + PCB-connector)](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/jst-compatible/jst-connector-with-cable-and-pcb-connector) | 5 sets | Tinytronics | buck-uit, deler | Te bestellen | €2,00 |
 | [Krimpkous kit zwart (2:1, assortiment)](https://www.tinytronics.nl/nl/gereedschap-en-montage/installatie-en-montagemateriaal/krimpkousen/krimpkous-kit-zwart) | 1 set | Tinytronics | isolatie/trekontlasting | Te bestellen | €4,00 |
-| [Perfboard 5×7 cm dubbelzijdig](https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig) | 1 | Tinytronics | deler vast monteren | Te bestellen | €0,80 |
+| [Perfboard 5×7 cm dubbelzijdig](https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig) | 1 | Tinytronics | optioneel (werkbank); delers zitten op het carrier-board | Te bestellen | €0,80 |
 | [Tyraps set 75 stuks zwart](https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/cable-ties-zip-ties-tyraps/perel-set-with-nylon-cable-ties-tyraps-75-pieces-black) | 1 set | Tinytronics | kabelmanagement | Te bestellen | €1,75 |
 | P-clips / dubbelzijdig tape | 1 set | — | kabelmanagement | Te bestellen (lokaal) | n.v.t. |
 | 1k/2k-weerstanden (spanningsdeler) | 4 | eigen voorraad | deler | **In bezit** | €0,00 |

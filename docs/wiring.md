@@ -461,6 +461,9 @@ De deler tikt af op de pack-spanning **ná de schakelaar** (en ná de BMS), zoda
 hij **0 V** leest als de rover uit staat.
 ```
 
+De 200k/10k-deler zit op het **carrier-board** (deler-bank); zie
+[`mounting.md` §6.2](mounting.md#62-accu-200k10k).
+
 > De 100k/100k/10k-keten is hoogohmig (~40 µA). Prima voor een indicatie, maar
 > verwacht geen laboratoriumnauwkeurigheid — de ESP32-ADC is ruisig. Kalibreren
 > met een multimeter is sprint 2-werk.
@@ -528,7 +531,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
 | **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
-| **Perfboard 5×7 cm** | spanningsdeler | deler vastzetten; meetpunt apart laten |
+| **Carrier-board (30×42, in bezit)** | alle delers | deler-bank en accu-deler op het carrier-board; zie [`mounting.md` §6](mounting.md#6-delers); geen los 5×7-board nodig |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
 
 ### Aansluittabel
@@ -576,8 +579,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 7. **Buck-uitgang:** `OUT+`/`OUT−` op een JST-XH, label **"USB óf buck"**.
    `OUT+` gaat naar ESP `5V`, HC-SR04 `VCC` (×2) en encoderprintjes `VCC` (×2);
    `OUT−` is de 5 V-retour naar ESP `GND`.
-8. **Deler:** 100k + 100k + 10k op het perfboard, meetpunt als losse draad naar
-   GPIO33 (nog niet aansluiten).
+8. **Deler:** 100k + 100k + 10k op het **carrier-board** (deler-bank, zie
+   [`mounting.md` §6.2](mounting.md#62-accu-200k10k)); meetpunt als losse draad
+   naar GPIO33 (nog niet aansluiten).
 9. **Afwerken:** krimpkous over elke soldering, trekontlasting met tie-wrap/P-clip,
    draden bundelen zodat niets de wielen raakt.
 10. **Meten zonder ESP** (tabel hieronder). Pas als alles klopt: ESP `5V` en
@@ -686,7 +690,7 @@ Onderkant chassis (kijk van onderen):
     │  │     │     │     │                │
     │  ▼     ▼     ▼     ▼                │
     │  └─────────────────────────────────┘
-    │        Zwart lijn (15-20mm breed)   │
+    │        Zwarte lijn (15 mm breed)    │
     └─────────────────────────────────────┘
 
 GPIO mapping:
@@ -695,7 +699,7 @@ GPIO mapping:
   R1 (Rechtsbinnen) → GPIO 34
   R2 (Rechtsbuiten) → GPIO 35
 
-Afstand sensoren: ~15-20mm tussen middelpunten
+Afstand sensoren: 15 mm tussen middelpunten
 Hoogte boven grond: 3-5mm
 ```
 
@@ -939,7 +943,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 ## 📝 Soldervolgorde
 
 1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
-2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** in de draad solderen + krimpkous (1k/2k voor US + encoders, 100k/100k/10k voor bat). Zie gotcha 23.
+2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** op het **carrier-board** (zie [`mounting.md` §6](mounting.md#6-delers)): 1k/2k voor US + encoders, 100k/100k/10k voor bat. Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
 4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND — details in §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding)
 5. **Buck OUT** → ESP32 5V pin, TB6612 VCC (via 3.3V reg), sensoren VCC

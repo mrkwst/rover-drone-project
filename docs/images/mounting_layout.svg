@@ -58,24 +58,24 @@
 <rect x="620" y="248" width="160" height="38" fill="#dbeafe" stroke="#2563eb" stroke-width="2" rx="5"/>
 <text x="700" y="266" class="zone" text-anchor="middle" >HC-SR04 voor</text>
 <text x="700" y="282" class="tiny" text-anchor="middle" >Trig 13 · Echo → 1k/2k → 12</text>
-<text x="700" y="238" class="tiny" text-anchor="middle" >5 V · Echo via 1k/2k-deler</text>
+<text x="700" y="238" class="tiny" text-anchor="middle" >buiten Ø165 · bracket/rand · 5 V via 5V-rail · Echo → 1k/2k</text>
 <rect x="620" y="1128" width="160" height="38" fill="#dbeafe" stroke="#2563eb" stroke-width="2" rx="5"/>
 <text x="700" y="1146" class="zone" text-anchor="middle" >HC-SR04 achter</text>
 <text x="700" y="1162" class="tiny" text-anchor="middle" >Trig 2 · Echo → 1k/2k → 15</text>
-<text x="700" y="1184" class="tiny" text-anchor="middle" >5 V · Echo via 1k/2k-deler</text>
+<text x="700" y="1184" class="tiny" text-anchor="middle" >buiten Ø165 · bracket/rand · 5 V via 5V-rail · Echo → 1k/2k</text>
 <path d="M 700 286 L 700 432" stroke="#2563eb" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrowBlue)"/>
 <path d="M 700 1128 L 700 1110 L 930 1085 L 930 970 L 891 955" stroke="#2563eb" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#arrowBlue)"/>
-<rect x="540" y="442" width="320" height="48" fill="#f0fdf4" stroke="#16a34a" stroke-width="2" rx="8" stroke-dasharray="6 4"/>
-<circle cx="580" cy="458" r="9" fill="#166534" stroke="#14532d" stroke-width="1"/>
+<rect x="540" y="442" width="320" height="48" fill="none" stroke="#16a34a" stroke-width="2" rx="8" stroke-dasharray="2 4"/>
+<circle cx="580" cy="458" r="9" fill="#ffffff" stroke="#166534" stroke-width="1.5" stroke-dasharray="2 3"/>
 <text x="580" y="478" class="tiny" text-anchor="middle" >L2 36</text>
-<circle cx="650" cy="458" r="9" fill="#166534" stroke="#14532d" stroke-width="1"/>
+<circle cx="650" cy="458" r="9" fill="#ffffff" stroke="#166534" stroke-width="1.5" stroke-dasharray="2 3"/>
 <text x="650" y="478" class="tiny" text-anchor="middle" >L1 39</text>
-<circle cx="720" cy="458" r="9" fill="#166534" stroke="#14532d" stroke-width="1"/>
+<circle cx="720" cy="458" r="9" fill="#ffffff" stroke="#166534" stroke-width="1.5" stroke-dasharray="2 3"/>
 <text x="720" y="478" class="tiny" text-anchor="middle" >R1 34</text>
-<circle cx="790" cy="458" r="9" fill="#166534" stroke="#14532d" stroke-width="1"/>
+<circle cx="790" cy="458" r="9" fill="#ffffff" stroke="#166534" stroke-width="1.5" stroke-dasharray="2 3"/>
 <text x="790" y="478" class="tiny" text-anchor="middle" >R2 35</text>
-<text x="700" y="503" class="tiny" text-anchor="middle" >4× TCRT5000 onder de bodemplaat · 3–5 mm boven vloer</text>
-<text x="700" y="517" class="tiny" text-anchor="middle" >3V3 · geen deler · signalen → ESP32 (36/39/34/35)</text>
+<text x="700" y="503" class="tiny" text-anchor="middle" >4× TCRT5000 · gestippeld = onder de bodemplaat · 15 mm h.o.h.</text>
+<text x="700" y="517" class="tiny" text-anchor="middle" >3–5 mm boven vloer · 3V3 · geen deler · signalen → 36/39/34/35</text>
 <rect x="300" y="790" width="120" height="60" fill="#fef9c3" stroke="#ca8a04" stroke-width="2" rx="6"/>
 <text x="360" y="809" class="zone" text-anchor="middle" >Encoder L</text>
 <text x="360" y="826" class="tiny" text-anchor="middle" >A→deler→14</text>
@@ -86,18 +86,23 @@
 <text x="1040" y="826" class="tiny" text-anchor="middle" >A→deler→26</text>
 <text x="1040" y="840" class="tiny" text-anchor="middle" >B→deler→27</text>
 <path d="M 980 820 L 891 820" stroke="#7c3aed" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="5 3" marker-end="url(#arrowPurple)"/>
-<text x="360" y="870" class="tiny" text-anchor="middle" >via 1k/2k</text>
-<text x="1040" y="870" class="tiny" text-anchor="middle" >via 1k/2k</text>
-<rect x="560" y="990" width="280" height="65" fill="#f3f4f6" stroke="#374151" stroke-width="2" rx="6"/>
-<text x="700" y="1014" class="zone" text-anchor="middle" >2S accupack (laag op de basis)</text>
-<text x="700" y="1032" class="tiny" text-anchor="middle" >XT30 · zekering 5 A · KCD1 in P+</text>
-<text x="700" y="1048" class="tiny" text-anchor="middle" >P+ / P− → sterpunten</text>
-<path d="M 780 990 L 793 952" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#arrowRed)"/>
-<path d="M 820 990 L 852 952" stroke="#374151" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#arrowGray)"/>
-<rect x="1030" y="980" width="85" height="45" fill="#fde68a" stroke="#b45309" stroke-width="2" rx="5"/>
-<text x="1072" y="999" class="zone" text-anchor="middle" >KCD1</text>
-<text x="1072" y="1015" class="tiny" text-anchor="middle" >in de rand</text>
-<path d="M 1030 1003 L 840 1018" stroke="#b91c1c" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4 3" marker-end="url(#arrowRed)"/>
+<text x="360" y="870" class="tiny" text-anchor="middle" >via deler-bank · 1k/2k</text>
+<text x="1040" y="870" class="tiny" text-anchor="middle" >via deler-bank · 1k/2k</text>
+<rect x="540" y="1018" width="260" height="64" fill="#f3f4f6" stroke="#374151" stroke-width="2" rx="6"/>
+<text x="670" y="1040" class="zone" text-anchor="middle" >2S accupack (laag op de basis)</text>
+<text x="670" y="1057" class="tiny" text-anchor="middle" >XT30 · BMS</text>
+<text x="670" y="1073" class="tiny" text-anchor="middle" >P+ / P− → sterpunten</text>
+<rect x="820" y="1020" width="60" height="38" fill="#f3f4f6" stroke="#374151" stroke-width="2" rx="5"/>
+<text x="850" y="1037" class="zone" text-anchor="middle" >zekering</text>
+<text x="850" y="1051" class="tiny" text-anchor="middle" >5 A traag</text>
+<rect x="900" y="1018" width="70" height="44" fill="#fde68a" stroke="#b45309" stroke-width="2" rx="5"/>
+<text x="935" y="1033" class="zone" text-anchor="middle" >KCD1</text>
+<text x="935" y="1046" class="tiny" text-anchor="middle" >in de rand</text>
+<text x="935" y="1058" class="tiny" text-anchor="middle" >buiten Ø165</text>
+<path d="M 800 1040 L 820 1040" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRed)"/>
+<path d="M 880 1040 L 900 1040" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRed)"/>
+<path d="M 970 1040 L 1010 1040 L 1010 960 L 808 960 L 808 937" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRed)"/>
+<text x="1024" y="1000" class="tiny" text-anchor="middle" transform="rotate(-90 1024 1000)" >P+ na KCD1</text>
 <rect x="520" y="730" width="275" height="140" fill="#dbeafe" stroke="#2563eb" stroke-width="2" rx="6"/>
 <rect x="482" y="752" width="28" height="100" fill="#bfdbfe" stroke="#2563eb" stroke-width="2" rx="4"/>
 <path d="M 496 760 L 496 775 L 504 785 L 488 800 L 504 815 L 488 830 L 496 842" stroke="#1d4ed8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -106,7 +111,7 @@
 <text x="657" y="758" class="zone" text-anchor="middle" >ESP32 DevKitC V1</text>
 <text x="657" y="780" class="zsub" text-anchor="middle" >midden/links · socket</text>
 <text x="657" y="797" class="zsub" text-anchor="middle" >USB → rand · antenne vrij</text>
-<text x="657" y="814" class="zsub" text-anchor="middle" >3V3 · GND · alle signalen</text>
+<text x="657" y="814" class="zsub" text-anchor="middle" >VIN 5 V (niet VN=GPIO39) · 3V3 · GND</text>
 <text x="657" y="834" class="tiny" text-anchor="middle" >GPIO-nummers: zie rechts</text>
 <rect x="795" y="790" width="14" height="24" fill="#111827" stroke="#000000" stroke-width="1" rx="2"/>
 <text x="814" y="807" class="tiny" text-anchor="start" >USB</text>
@@ -115,8 +120,8 @@
 <rect x="650" y="642" width="90" height="75" fill="#ede9fe" stroke="#7c3aed" stroke-width="2" rx="6"/>
 <text x="695" y="664" class="zone" text-anchor="middle" >MPU-6050</text>
 <text x="695" y="682" class="tiny" text-anchor="middle" >SDA 16 · SCL 17</text>
-<text x="695" y="697" class="tiny" text-anchor="middle" >Wire1 · 3V3</text>
-<text x="695" y="711" class="tiny" text-anchor="middle" >centraal</text>
+<text x="695" y="697" class="tiny" text-anchor="middle" >Wire1 · 4,7k pull-ups</text>
+<text x="695" y="711" class="tiny" text-anchor="middle" >3V3 · centraal</text>
 <rect x="805" y="592" width="80" height="100" fill="#fee2e2" stroke="#dc2626" stroke-width="2" rx="6"/>
 <text x="845" y="613" class="zone" text-anchor="middle" >TB6612FNG</text>
 <text x="845" y="631" class="tiny" text-anchor="middle" >VCC 3V3</text>
@@ -147,13 +152,14 @@
 <circle cx="795" cy="937" r="13" fill="#fbbf24" stroke="#92400e" stroke-width="2"/>
 <text x="795" y="942" class="bold" text-anchor="middle" >+</text>
 <text x="795" y="918" class="tiny" text-anchor="middle" >+sterpunt</text>
-<circle cx="855" cy="937" r="13" fill="#e5e7eb" stroke="#374151" stroke-width="2"/>
-<text x="855" y="942" class="bold" text-anchor="middle" >−</text>
-<text x="855" y="918" class="tiny" text-anchor="middle" >−sterpunt</text>
-<path d="M 845 692 L 845 925 L 855 937" stroke="#7f1d1d" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 4"/>
+<circle cx="840" cy="937" r="13" fill="#e5e7eb" stroke="#374151" stroke-width="2"/>
+<text x="840" y="942" class="bold" text-anchor="middle" >−</text>
+<text x="860" y="918" class="tiny" text-anchor="start" >−sterpunt</text>
+<path d="M 845 700 L 845 925 L 840 932" stroke="#7f1d1d" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 4" marker-end="url(#arrowRed)"/>
 <text x="875" y="745" class="tiny" text-anchor="middle" transform="rotate(-90 875 745)">motorgnd · 20 AWG · apart</text>
-<path d="M 795 950 L 795 975 L 500 975 L 500 900 L 525 900" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 855 950 L 855 982 L 490 982 L 490 920 L 525 920" stroke="#374151" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 700 1018 L 700 980 L 840 980 L 840 950" stroke="#374151" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowGray)"/>
+<path d="M 795 950 L 795 970 L 637 970 L 637 900 L 625 900" stroke="#b91c1c" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowRed)"/>
+<path d="M 840 950 L 840 992 L 490 992 L 490 920 L 525 920" stroke="#374151" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrowGray)"/>
 <rect x="1180" y="105" width="580" height="1160" fill="#fbfbfb" stroke="#d1d5db" stroke-width="2" rx="10"/>
 <text x="1200" y="140" class="section" text-anchor="start" >Voeding — sterpunten</text>
 <rect x="1200" y="160" width="110" height="38" fill="#f3f4f6" stroke="#374151" stroke-width="1.5" rx="4"/>
@@ -185,7 +191,7 @@
 <text x="1638" y="318" class="tiny" text-anchor="start" >26 AWG</text>
 <line x1="1590" y1="392" x2="1590" y2="590" stroke="#374151" stroke-width="3" stroke-linecap="round"/>
 <line x1="1590" y1="415" x2="1630" y2="415" stroke="#374151" stroke-width="2" stroke-linecap="round" marker-end="url(#arrowGray)"/>
-<text x="1638" y="414" class="bold" text-anchor="start" >TB6612 GND</text>
+<text x="1638" y="414" class="bold" text-anchor="start" >TB6612 vermogens-GND</text>
 <text x="1638" y="428" class="tiny" text-anchor="start" >20 AWG · motorgnd apart</text>
 <line x1="1590" y1="455" x2="1630" y2="455" stroke="#374151" stroke-width="2" stroke-linecap="round" marker-end="url(#arrowGray)"/>
 <text x="1638" y="454" class="bold" text-anchor="start" >buck IN−</text>
@@ -203,23 +209,23 @@
 <text x="1200" y="645" class="section" text-anchor="start" >Board-rails</text>
 <rect x="1200" y="658" width="26" height="8" fill="#dc2626" stroke="none" stroke-width="0" rx="2"/>
 <text x="1235" y="666" class="bold" text-anchor="start" >5V-rail</text>
-<text x="1310" y="666" class="tiny" text-anchor="start" >buck OUT+ → ESP 5V · HC-SR04 VCC · encoder VCC</text>
+<text x="1310" y="666" class="tiny" text-anchor="start" >buck OUT+ → ESP VIN (5 V, niet VN=39) · HC-SR04 VCC · encoder VCC</text>
 <rect x="1200" y="683" width="26" height="8" fill="#f59e0b" stroke="none" stroke-width="0" rx="2"/>
 <text x="1235" y="691" class="bold" text-anchor="start" >3V3-rail</text>
 <text x="1310" y="691" class="tiny" text-anchor="start" >ESP 3V3 → TB6612 VCC · MPU-6050 · TCRT5000</text>
 <rect x="1200" y="708" width="26" height="8" fill="#111827" stroke="none" stroke-width="0" rx="2"/>
 <text x="1235" y="716" class="bold" text-anchor="start" >GND-rail</text>
-<text x="1310" y="716" class="tiny" text-anchor="start" >signaal-GND · ESP32 · MPU · TCRT · 1k/2k-delerbodems</text>
+<text x="1310" y="716" class="tiny" text-anchor="start" >signaal-GND · ESP32 · TB6612 logica-GND · MPU · TCRT · delerbodems</text>
 <rect x="1200" y="733" width="26" height="8" fill="#7f1d1d" stroke="none" stroke-width="0" rx="2"/>
 <text x="1235" y="741" class="bold" text-anchor="start" >Motorgnd</text>
-<text x="1310" y="741" class="tiny" text-anchor="start" >TB6612 GND → −sterpunt · 20 AWG · apart van GND-rail</text>
+<text x="1310" y="741" class="tiny" text-anchor="start" >TB6612 vermogens-GND → −sterpunt · 20 AWG · apart van GND-rail</text>
 <text x="1200" y="765" class="tiny" text-anchor="start" >5V nooit op 3V3 of VM · 3V3 alleen logica/sensoren · GND niet voor motorstroom</text>
 <text x="1200" y="800" class="section" text-anchor="start" >Signalen — ESP32 is knooppunt</text>
 <text x="1200" y="836" class="bold" text-anchor="start" >TB6612FNG</text>
 <text x="1320" y="836" class="small" text-anchor="start" >VCC 3V3 · STBY 4 · AIN1 5 · AIN2 18 · PWMA 19</text>
 <text x="1320" y="852" class="small" text-anchor="start" >BIN1 21 · BIN2 22 · PWMB 23 · AO/BO → motoren</text>
 <text x="1200" y="874" class="bold" text-anchor="start" >MPU-6050</text>
-<text x="1320" y="874" class="small" text-anchor="start" >SDA 16 · SCL 17 · VCC 3V3 · Wire1</text>
+<text x="1320" y="874" class="small" text-anchor="start" >SDA 16 · SCL 17 · VCC 3V3 · Wire1 · 4,7 kΩ pull-ups</text>
 <line x1="1200" y1="884" x2="1740" y2="884" stroke="#e5e7eb" stroke-width="1" stroke-linecap="round"/>
 <text x="1200" y="899" class="bold" text-anchor="start" >HC-SR04 voor</text>
 <text x="1320" y="899" class="small" text-anchor="start" >Trig 13 · Echo → 1k/2k → 12</text>
@@ -243,7 +249,8 @@
 <text x="1320" y="1049" class="small" text-anchor="start" >GPIO0 (BOOT-knop) · Buzzer 32 (optioneel)</text>
 <line x1="1200" y1="1059" x2="1740" y2="1059" stroke="#e5e7eb" stroke-width="1" stroke-linecap="round"/>
 <text x="1200" y="1072" class="tiny" text-anchor="start" >GPIO-nummers (geen fysieke headerpinnen). Bron: firmware/src/pinout.h.</text>
-<text x="1200" y="1100" class="section" text-anchor="start" >Regels</text>
+<text x="1200" y="1086" class="tiny" text-anchor="start" >ADC2 (25/26/27/14/12/15/2) alleen digitaal · analoog = ADC1.</text>
+<text x="1200" y="1108" class="section" text-anchor="start" >Regels</text>
 <text x="1200" y="1125" class="small" text-anchor="start" >• Alles gesoldeerd · geen jumpers of breadboard op de rover</text>
 <text x="1200" y="1147" class="small" text-anchor="start" >• Krimpkous + trekontlasting · JST voor service</text>
 <text x="1200" y="1169" class="small" text-anchor="start" >• Motordraden gescheiden van signaaldraden</text>
