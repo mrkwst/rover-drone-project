@@ -37,8 +37,8 @@ Het bijbehorende schema is één SVG:
 | **Links/rechts** | gezien **vanuit de rover**, met de neus vooruit |
 
 De **interface-randen wijzen naar buiten**: de sonars naar de voor-/achterrand, de
-encoders naar de motorzijde (links/rechts), de **USB naar de rechterrand** en de
-**antenne over de linkerrand**, en KCD1 naar de achter-/zijkant. Zo steekt geen
+encoders naar de motorzijde (links/rechts), de **USB richting de rechterrand** en
+de **antenne over de linkerrand**, en KCD1 naar de achter-/zijkant. Zo steekt geen
 connector of antenne boven het midden van het board uit.
 
 Het board ligt met de **lengte-as voor↔achter** op de Romi. De gatenopdruk is
@@ -61,17 +61,21 @@ kloppen.
 
 | Zone | Plaats (kolom × rij) | Waarom daar |
 |---|---|---|
-| **ESP32 DevKitC V1** | kolom **2–23**, rij **24–35** | midden/links; alle signaaldraden komen hier samen; USB naar de rand, antenne over de linker rand |
+| **ESP32 DevKitC V1** | kolom **2–23**, rij **24–35** | midden/links; alle signaaldraden komen hier samen; USB richting de rand, antenne over de linker rand |
 | **TB6612FNG** | kolom **24–29**, rij **13–20** | rechterzijde bij de motoraansluitingen; korte motorleidingen |
 | **MPU-6050** | kolom **12–19**, rij **17–22** | centraal op het board, zo dicht mogelijk bij het draaipunt |
 | **Deler-bank (6× 1k/2k)** | kolom **2–9**, rij **12–20** | links/voor, vlak bij de ESP32 en de binnenkomende 5 V-sensordraden |
-| **MP1584 buck** | kolom **2–9**, rij **35–42** | achter/links, bij de voeding en de +sterpunt |
+| **MP1584 buck** | kolom **4–11**, rij **35–42** | achter/links, bij de voeding en de +sterpunt; kolom 2–3 blijven vrij voor het M3-hoekgat |
 | **Accu-deler (200k/10k)** | kolom **12–19**, rij **35–41** | achteraan bij de sterpunten; meetpunt kort naar GPIO33 |
 | **Sterpunten + en −** | kolom **23** (+; x ≈ 795) en **27** (−; x ≈ 840), rij **40** | achteraan; alle voedingstakken komen hier samen |
 | **5V-rail** | langs de achterrand | vanaf de buck naar ESP32, sonars en encoderprintjes |
 | **3V3-rail** | langs de voor-/middenrand | vanaf de ESP32 naar TB6612 `VCC`, MPU-6050 en TCRT5000's |
 | **GND-rail** | langs de achter-/zijkant | signaal- en sensor-GND; **niet** de motorgnd |
 | **Motorgnd** | aparte 20 AWG van TB6612 **vermogens-GND** naar −sterpunt | motorstroom mag niet door de signaal-GND lopen |
+
+> **Buck-zone en M3-gat:** de buck begint op **kolom 4**, niet op kolom 2. Het
+> achterste linkse M3-gat ligt op **kolom 2, rij 40** en valt daarmee ruim buiten
+> de buck-zone (kolom 2–9 was te breed). Zie §8 voor het boorpatroon.
 
 > **MPU-6050:** de module heeft haakse headers en kan niet plat op het board
 > liggen. De definitieve as-mapping en oriëntatie worden apart vastgelegd (issue
@@ -87,7 +91,7 @@ Er zijn drie rails op het board, plus één aparte motorretour:
 |---|---|---|---|
 | **5V-rail** | buck `OUT+` (gemeten 5,0 V) | ESP32 `VIN` (5 V-ingang; **niet** `VN` = GPIO39), HC-SR04 `VCC` ×2, encoderprintjes `VCC` ×2 | nooit op de 3V3-rail of op `VM` aansluiten |
 | **3V3-rail** | ESP32 `3V3`-pin | TB6612 `VCC`, MPU-6050 `VCC`, TCRT5000 `VCC` ×4 | alleen 3,3 V-logica en 3,3 V-sensoren |
-| **GND-rail** | buck `OUT−` / ESP32 `GND` | ESP32, TB6612 **logica-GND**, MPU-6050, TCRT5000's, 1k/2k-delerbodems | alle signaal-GND's; geen motorstroom |
+| **GND-rail** | −sterpunt via **22 AWG**; buck `OUT−` en ESP32 `GND` sluiten daarop aan | ESP32, TB6612 **logica-GND**, MPU-6050, TCRT5000's, 1k/2k-delerbodems | alle signaal-GND's; geen motorstroom |
 | **Motorgnd** | TB6612 **vermogens-GND** | alleen TB6612 vermogens-GND → **−sterpunt** (20 AWG) | **apart** houden van de GND-rail |
 
 - Elk verbruik krijgt een **eigen draad** vanaf de rail of het sterpunt; er wordt
@@ -109,8 +113,12 @@ Er zijn drie rails op het board, plus één aparte motorretour:
   `VCC`/`STBY`/`AIN`/`PWM`) gaat naar de **GND-rail** en deelt de referentie met
   de ESP32. De **vermogens-GND** (naast `VM`/`AO`/`BO`) gaat als dikke,
   **aparte 20 AWG-ader** naar het **−sterpunt** (motorgnd). Verbind die twee op
-  het board **niet** door: zo veroorzaakt de motorstroom geen spanningsval over
-  de signaal-GND en blijven de ADC-waarden stabiel.
+  het board **niet extra** door: zo veroorzaakt de motorstroom geen spanningsval
+  over de signaal-GND en blijven de ADC-waarden stabiel.
+- **Meet eerst de continuïteit tussen de twee GND-pinnen** (§10.2/§10.3). Zijn ze
+  intern doorverbonden, dan is scheiding op het board niet mogelijk; kies dan één
+  dikke retour naar het −sterpunt en houd de signaal-GND-rail daar via het
+  sterpunt van gescheiden.
 
 Kleur is een hulpmiddel, geen bewijs: label de rails daarnaast met **5V**,
 **3V3**, **GND** en **MOTOR-GND**. Gebruik voor de motorretour bij voorkeur een
@@ -132,10 +140,12 @@ accu → zekering → KCD1 → +sterpunt
 accu − ────────────────── −sterpunt
                           ├── 20 AWG ── TB6612 vermogens-GND
                           ├── 22 AWG ── buck IN−
-                          ├── 22 AWG ── ESP32 GND
-                          ├── 22 AWG ── TB6612 logica-GND (via GND-rail)
-                          ├── 22 AWG ── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
-                          └── 26 AWG ── deler-10k
+                          ├── 26 AWG ── deler-10k
+                          └── 22 AWG ── GND-rail
+                                          ├── ESP32 GND
+                                          ├── TB6612 logica-GND (22 AWG)
+                                          ├── sensoren GND (HC-SR04 ×2, encoderprintjes ×2)
+                                          └── 1k/2k-delerbodems (26 AWG)
 ```
 
 | Van → naar | Kabel | Op het board |
@@ -145,21 +155,24 @@ accu − ────────────────── −sterpunt
 | `+sterpunt` → deler-top (200 kΩ) | **26 AWG** | naar de accu-deler |
 | `−sterpunt` → TB6612 **vermogens-GND** | **20 AWG** | **motorgnd apart** |
 | `−sterpunt` → buck `IN−` | **22 AWG** | rechtstreeks |
-| `−sterpunt` → ESP32 `GND` | **22 AWG** | naar de GND-rail |
+| `−sterpunt` → GND-rail | **22 AWG** | voeding voor alle signaal-GND's |
+| GND-rail → ESP32 `GND` | **22 AWG** | signaalreferentie |
 | GND-rail → TB6612 **logica-GND** | **22 AWG** | referentie voor STBY/AIN/PWM |
-| `−sterpunt` → sensoren `GND` | **22 AWG** | naar de GND-rail |
+| GND-rail → sensoren `GND` | **22 AWG** | HC-SR04 ×2, encoderprintjes ×2 |
+| GND-rail → 1k/2k-delerbodems | **26 AWG** | onderkant van de zes delers |
 | `−sterpunt` → deler-10k | **26 AWG** | naar de accu-deler |
 
 - De **sterpunten zitten achteraan** op het board, vlak bij de buck en de
   accu-deler. Gebruik WAGO 221 of een goed gesoldeerd koperpunt; zet ze vast zodat
-  ze niet kunnen bewegen.
+  ze niet kunnen bewegen. De **GND-rail wordt vanaf het −sterpunt gevoed**
+  (22 AWG); ESP32 GND, TB6612 logica-GND, sensoren en delerbodems takken daar
+  ieder met een eigen draad van af. De motorretour gaat **niet** via deze rail.
 - De **zekering zit in `P+`**, direct na de BMS. KCD1 zit daarna in de `P+`-lijn.
   Nooit een zekering in `P−` of in de `BM`-lijn.
-- De **accu-deler** is `+sterpunt ──[200 kΩ]──●──[10 kΩ]── −sterpunt`, met de tap
-  naar **GPIO33**. Die 200 kΩ is praktisch **2 × 100 kΩ in serie**; met 10 kΩ
-  erbij is de deler 210 kΩ / 10 kΩ = **21:1**, gelijk aan
-  `BAT_DIVIDER_RATIO 21.0` in `pinout.h`. Bij 8,4 V staat er ≈ **0,40 V** op de
-  tap.
+- De **accu-deler** is `+sterpunt ──[200k]──●──[10k]── −sterpunt` (200k =
+  **2 × 100k in serie**), met de tap naar **GPIO33**. Met 10 kΩ erbij is de deler
+  210 kΩ / 10 kΩ = **21:1**, gelijk aan `BAT_DIVIDER_RATIO 21.0` in `pinout.h`.
+  Bij 8,4 V staat er ≈ **0,40 V** op de tap.
 - De deler zit **ná KCD1**, zodat hij **0 V** meet als de rover uit staat.
 - **Nooit USB én buck tegelijk** op de ESP32. Bij programmeren gaat de JST-XH van
   de buck los.
@@ -184,8 +197,9 @@ Alle signaaldraden komen bij de ESP32 samen. De pin-nummers hieronder zijn
 | **Noodstop** | **GPIO0** (BOOT-knop, actief LOW) · `Buzzer` **32** (optioneel) | 0/32 |
 
 De **TB6612-logica-GND** deelt de referentie met de ESP32 via de GND-rail; de
-**vermogens-GND** gaat alleen naar het −sterpunt (zie §3). De **MPU-6050** hangt
-op **Wire1 (GPIO16/17)** met **4,7 kΩ pull-ups** naar 3V3, zoals in de
+**vermogens-GND** gaat alleen naar het −sterpunt (zie §3). De GND-rail wordt
+zelf vanaf het **−sterpunt** gevoed (22 AWG), niet vanaf de ESP32. De **MPU-6050**
+hangt op **Wire1 (GPIO16/17)** met **4,7 kΩ pull-ups** naar 3V3, zoals in de
 pinout-tabel van [`wiring.md`](wiring.md).
 
 De **ADC2-pinnen** (GPIO **25/26/27/14/12/15/2**) gebruiken we alleen
@@ -271,7 +285,8 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
                      └──▶ GPIO33 (ADC1)
 ```
 
-- 200 kΩ = **2 × 100 kΩ in serie**; totaal 210 kΩ, ratio **21:1**.
+- Deze deler heet **200k/10k**: 200 kΩ = **2 × 100 kΩ in serie**, plus 10 kΩ;
+  totaal 210 kΩ, ratio **21:1**.
 - Bij 8,4 V: tap ≈ **0,40 V**; bij 6,6 V: ≈ **0,31 V**. Ruim onder de 3,3 V.
 - De **10k** gaat naar het **−sterpunt** (zoals in de voedingstabel), niet naar de
   signaal-GND-rail. De bovenkant zit **ná KCD1**.
@@ -339,7 +354,8 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
   rijen van voor naar achter). Boor alleen die vier gaten op. Controleer vóór
   het boren dat er geen koperbaan of soldeereiland binnen ≈1,6 mm van het
   hart ligt en dat de **2,54 mm**-rastermaat (pad-/gatafstand) klopt; verschuif
-  zo nodig één kolom of rij.
+  zo nodig één kolom of rij. Het achterste linkse gat (**kolom 2, rij 40**)
+  blijft vrij: de buck-zone begint op **kolom 4** en loopt tot **kolom 11**.
 - Draai de M3-bouten **vast maar niet door**: de perfboard-print mag niet
   barsten en de nylon spacer mag niet platgedrukt worden.
 - Het board ligt **gecentreerd** op de Romi (Ø165 mm), met de lengte-as
@@ -391,7 +407,9 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 6. **Signaalbekabeling:** encoder A/B, Echo's, Trig, I²C, TCRT en batterijtap.
 7. **Off-board:** TCRT-array, sonars, encoders, accupack en KCD1 monteren.
 8. **Continuïteit en isolatie:** geen kortsluiting, alle GND's verbonden,
-   motorgnd apart van signaal-GND.
+   motorgnd apart van signaal-GND. Meet ook de **twee GND-pinnen van de TB6612**
+   onderling; zijn ze intern doorverbonden, dan is scheiding op het bord niet
+   mogelijk.
 9. **Eerste power-on:** zonder USB, met de wielen vrij; **5V-rail (buck) meten
    vóór de ESP-aansluiting**, daarna **3V3 meten bij de eerste power-on**.
 10. **Sensorcheck:** sonars, encoders, TCRT en accu-deler controleren; pas daarna
@@ -401,14 +419,20 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 
 - [ ] Board 30 × 42 met de lengte-as voor↔achter op de Romi.
 - [ ] 4× M3-gaten (kolom 2/29, rij 3/40) op **3,2 mm** geboord; pad-/gatafstand
-      (2,54 mm-raster) gecontroleerd.
-- [ ] ESP32 midden/links; antenne over de linker rand; USB rechts en bereikbaar.
+      (2,54 mm-raster) gecontroleerd. Het gat op **kolom 2, rij 40** valt buiten
+      de buck-zone (kolom **4–11**).
+- [ ] ESP32 midden/links; antenne over de linker rand; USB richting de rechterrand
+      en bereikbaar.
 - [ ] TB6612 bij de motorzijde; MPU-6050 centraal; buck en sterpunten achteraan.
 - [ ] 5V-rail, 3V3-rail en GND-rail apart; TB6612-logica-GND op de GND-rail,
       vermogens-GND apart naar −sterpunt.
 - [ ] `+sterpunt` → TB6612 `VM` (20 AWG), buck `IN+` (22), deler-top (26).
-- [ ] `−sterpunt` → TB6612 **vermogens-GND** (20), buck `IN−`/ESP GND/sensoren
-      GND (22), deler-10k (26). TB6612-logica-GND via de GND-rail.
+- [ ] `−sterpunt` → TB6612 **vermogens-GND** (20), buck `IN−` (22), GND-rail (22);
+      GND-rail → ESP GND/TB6612 logica-GND/sensoren GND (22) en delerbodems (26);
+      deler-10k (26).
+- [ ] Continuïteit tussen de **twee GND-pinnen van de TB6612** gemeten. Zijn ze
+      intern doorverbonden, dan is scheiding op het bord niet mogelijk; meld dat
+      en houd de 20 AWG-vermogensretour en de GND-rail tot het sterpunt gescheiden.
 - [ ] Alle pin-nummers gecontroleerd tegen `firmware/src/pinout.h`.
 - [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
@@ -427,8 +451,10 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 | `+sterpunt` – `−sterpunt` (KCD1 aan) | **6,6–8,4 V** (vol ≈8,4 V) |
 | Buck `OUT+` – `OUT−` | **5,0 V** ±0,1 V |
 | Accu-deler-tap – `−sterpunt` | **≈0,40 V** bij 8,4 V (≈0,31 V bij 6,6 V) |
-| GND-rail – ESP GND – buck `OUT−` | **0 Ω** |
-| Motorgnd – GND-rail | **0 Ω** (gemeenschappelijk sterpunt), maar **aparte ader** |
+| GND-rail – ESP GND – TB6612 **logica-GND** – buck `OUT−` | **0 Ω** |
+| −sterpunt – TB6612 **vermogens-GND** | **0 Ω** (aparte 20 AWG) |
+| Motorgnd – GND-rail | **0 Ω via het sterpunt**, maar **aparte aders** |
+| TB6612 GND-pin 1 – GND-pin 2 | **0 Ω of ∞ Ω**; **0 Ω = intern doorverbonden → scheiding op het bord niet mogelijk** |
 | `+sterpunt` – `−sterpunt` in ohms | **geen 0 Ω** (nooit een directe kortsluiting) |
 | 5V-rail – 3V3-rail | **geen 0 Ω** |
 

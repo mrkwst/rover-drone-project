@@ -33,6 +33,9 @@ Tinytronics,"Krimpkous kit zwart (2:1, assortiment)",https://www.tinytronics.nl/
 Tinytronics,Perfboard 5×7 cm dubbelzijdig,https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig,0.80,1,0.80,"Optioneel (werkbank); delers op carrier-board",Te bestellen
 Tinytronics,Tyraps set 75 stuks zwart,https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/cable-ties-zip-ties-tyraps/perel-set-with-nylon-cable-ties-tyraps-75-pieces-black,1.75,1,1.75,"Kabelmanagement; 2-4 weken levertijd",Te bestellen
 -,P-clips / dubbelzijdig tape,-,-,1,0.00,"Lokaal (Hornbach/Action) -> n.v.t.",Te bestellen (lokaal)
--,"1k/2k-weerstanden (spanningsdeler)",-,-,4,0.00,"In bezit; 2x 1k + 2x 2k voor 5V echo -> GPIO33",In bezit
+-,"1k-weerstanden (1kΩ, 1/4 W) — 6× nodig",-,-,6,0.00,"HC-SR04 Echo ×2 + encoder A/B ×4; 1k in de signaalleiding; eigen voorraad (aantal checken)","In bezit"
+-,"2k-weerstanden (2kΩ, 1/4 W) — 6× nodig",-,-,6,0.00,"HC-SR04 Echo ×2 + encoder A/B ×4; 2k van knooppunt naar GND; eigen voorraad (aantal checken)","In bezit"
+-,"100k-weerstanden (100kΩ, 1/4 W) — accu-deler",-,-,2,0.00,"2× 100k in serie = 200k; eigen voorraad","In bezit"
+-,"10k-weerstand (10kΩ, 1/4 W) — accu-deler",-,-,1,0.00,"Onderkant accu-deler; 21:1; eigen voorraad","In bezit"
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel

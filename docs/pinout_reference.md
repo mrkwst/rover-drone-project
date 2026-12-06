@@ -55,7 +55,7 @@ US Rear Echo   → GPIO 15  ● ⚠
 TCRT5000 LINE SENSORS (4x)                  BATTERY MONITOR
 ═════════════════════════════════════════════════════════════════════════
 Line L2 (linksbuiten)  → GPIO 36  ● ADC1   Bat Voltage → GPIO 33  ● ADC1
-Line L1 (linksbinnen)  → GPIO 39  ● ADC1   Divider: 200k (2×100k) / 10k = 21:1
+Line L1 (linksbinnen)  → GPIO 39  ● ADC1   Divider: 200k/10k (2× 100k + 10k) = 21:1
 Line R1 (rechtsbinnen) → GPIO 34  ● ADC1   Max 8.4V → 0.4V (veilig)
 Line R2 (rechtsbuiten) → GPIO 35  ● ADC1   Meet op ADC1_CH5 (GPIO33)
 
@@ -81,7 +81,7 @@ VOEDING
    houder2 - ──────────────┴── P-                     │
                                                       ▼
    ── TB6612FNG VM (direct, max 70% duty = 5,9V)
-   ── MP1584 Buck IN ──▶ 5.0V OUT ──▶ ESP32 5V pin
+   ── MP1584 Buck IN ──▶ 5.0V OUT ──▶ ESP32 VIN (5 V-ingang; niet VN=GPIO39)
                   │
                   ├─▶ TB6612FNG VCC (via 3.3V reg)
                   ├─▶ HC-SR04 VCC (5V)
@@ -89,7 +89,9 @@ VOEDING
                   └─▶ Sensoren VCC
    ── Spanningsdeler (21:1) ──▶ GPIO 33 (ADC1)
 
-ALLE GND VERBINDEN (sterpuntsbreiding op perboard)!
+GND: TB6612 vermogens-GND → −sterpunt (20 AWG);
+     TB6612 logica-GND → GND-rail (22 AWG). Zie docs/mounting.md §3.
+ALLE GND VERBINDEN (sterpunt op het carrier-board)!
 
 Buck MP1584: VAST 5V (geen potmeter, gemeten 5,0V op 2026-12-05; eerder 5,06V), soldeereilandjes
               IN 4,5-28V · max 3A piek (~1,5-2A continu) · wij ~0,5A
@@ -101,14 +103,14 @@ Accu: 2 losse houders in SERIE; BMS BM op middenpunt; laden in externe lader
 TESTPUNTEN (na solderen, VOOR power-on)
 ═════════════════════════════════════════════════════════════════════════
 ☐ Buck OUT = 5.0V ±0.05V
-☐ ESP32 5V pin = 5.0V
+☐ ESP32 VIN = 5.0V (5 V-ingang; niet VN=GPIO39)
 ☐ ESP32 3.3V pin = 3.3V
 ☐ TB6612 VCC = 3.3V
 ☐ HC-SR04 VCC = 5.0V
 ☐ US Echo (met divider) < 3.3V tijdens trigger
 ☐ Encoder A na deler: 0 ↔ 3,3V bij draaien (GPIO 14/26)
 ☐ Bat divider uitgang < 0.5V bij 8.4V bat (op GPIO 33)
-☐ Alle GND = 0Ω onderling
+☐ Alle GND = 0Ω onderling (TB6612 GND-pinnen eerst doormeten; zie mounting.md §10)
 ☐ Geen kortsluiting VCC-GND
 ☐ Accu pack na BMS = 6,0-8,4V (op P+ / P-)
 ☐ Geen kortsluiting op P+ / P- (∞ Ω)
@@ -119,8 +121,8 @@ SOLDER VOLGORDE
 1. Headers op breakouts (TB6612, MPU6050, 4x TCRT, 2x HC-SR04)
 2. Spanningsdelers op perboard (1k/2k US, 200k/10k Bat)
 3. Voeding: 2S houder → Buck IN + TB6612 VM
-4. Buck OUT → ESP32 5V, TB6612 VCC, sensoren VCC
-5. Alle GND samen (sterpunt op perboard)
+4. Buck OUT → ESP32 VIN, TB6612 VCC, sensoren VCC
+5. Alle GND samen (sterpunt op carrier-board); vermogens-GND apart
 6. Signaal draden ESP32 → breakouts
 7. Motor draden TB6612 AO1/AO2/BO1/BO2 → motoren
 8. Encoder draden → 1k/2k deler → GPIO 14/26 (A) + 25/27 (B)
