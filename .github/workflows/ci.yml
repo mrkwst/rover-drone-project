@@ -135,6 +135,7 @@ jobs:
             docs/troubleshooting.md \
             docs/mounting.md \
             docs/images/mounting_layout.svg \
+            docs/images/mounting_stack.svg \
             docs/images/logo_mini.png \
             docs/images/logo_mini_transparent.png \
             firmware/src/pinout.h \

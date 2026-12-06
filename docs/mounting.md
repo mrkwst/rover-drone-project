@@ -19,9 +19,11 @@ voorraad) en staat daarom niet als bestelregel in [`bom.md`](bom.md).
 > de pinout-kaart in [`pinout_reference.md`](pinout_reference.md). Dit plan
 > vervangt die documenten niet.
 
-Het bijbehorende schema is één SVG:
+De bijbehorende schema's zijn twee SVG's:
 
 ![Montage-overzicht: bovenaanzicht van de carrier-board op de Romi, met zones, rails, sterpunten, de voornaamste verbindingen en detail A van het accupack in de Romi-accubox](images/mounting_layout.svg)
+
+![Modulaire stapelmontage: zijaanzicht van de drie niveaus (Romi-basis, accupack, carrier-module), de quick-release met uitlijnpinnen en thumbscrews, de accupack-borgstrip en het connector-plan J1…Jn op de boardrand](images/mounting_stack.svg)
 
 ---
 
@@ -769,7 +771,130 @@ een bril.
 
 ---
 
-## 11. Zie ook
+<a id="11-modulaire-stapelmontage"></a>
+## 11. Modulaire stapelmontage
+
+Beslissing (2026-12-06): het carrier-board wordt **modulair** van het châssis,
+als een **gestapelde module**. Het board is één geheel (ESP32 · TB6612 ·
+MPU-6050 · buck · delers) dat met een **quick-release** van de Romi gaat. Zo is
+de module te servicen zonder de bedrading op het châssis los te nemen en komt
+het board steeds op **exact dezelfde plek** terug. Het bijbehorende zijaanzicht
+en het connector-plan staan in
+[`images/mounting_stack.svg`](images/mounting_stack.svg). Dit vervangt §8
+(«Board op de Romi») niet: §8 beschrijft het bord zelf, deze sectie de
+**stapeling** en de **aansluitingen aan de rand**.
+
+### 11.1 De drie niveaus
+
+| Niveau | Wat | Bevestiging |
+|---|---|---|
+| **Niveau 2** — carrier-module | carrier-board met ESP32 · TB6612 · MPU-6050 · buck · delers | **lange standoffs ≥ ~25–35 mm** boven de **encoder-assen**, 4 (of 6) stuks + **2 uitlijnpinnen** + **thumbscrews** |
+| **Niveau 1** — accupack | 2× 18650 + BMS | **op het châssis**, laag & centraal; **XT30 uitneembaar** |
+| **Niveau 0** — Romi-basis | motoren + **encoders op de kont-assen** | vast |
+| tussen 1 en 2 | **kabel-gap** = connectors + trekontlasting | J1…Jn |
+
+- **Niveau 0** is de Romi-basis: de motoren en de encoders op de kont-assen
+  zitten vast en worden niet gedemonteerd. De **encoder-as** is het
+  referentievlak: het board moet daar **≥ ~25–35 mm boven** liggen, zodat de
+  encoderprintjes, de magneet en de motordraden vrij blijven.
+- **Niveau 1** is het accupack in de Romi-accubox, **laag en centraal op het
+  châssis** (zie §7.2). Het pack blijft via de **XT30** losneembaar.
+- **Niveau 2** is de carrier-module. Die staat op **lange standoffs** (4, of 6
+  voor extra steun) en wordt met **2 uitlijnpinnen** en **2 thumbscrews**
+  geborgd.
+- **Tussen 1 en 2** zit de **kabel-gap**: alle kabels van het board naar de
+  off-board modules lopen hier met **connectors en trekontlasting**. Zo draagt
+  geen enkele kabel het board en kan de module omhoog zonder gesoldeer.
+
+### 11.2 Mechanische quick-release
+
+- **2 vaste uitlijnpinnen** wijzen naar boven en vallen in **2 passing-gaten**
+  in het board. Daarmee landt het board **altijd op exact dezelfde plek** — dat
+  is nodig voor de **IMU-assen (#13)**: een verschoven board verandert de
+  oriëntatie van de MPU-6050 en dus de regellus.
+- **2 thumbscrews** (of **keyhole-slots**) borgen het board. Ze zijn met de hand
+  los en vast te draaien: **tool-less** wisselen, geen schroevendraaier nodig
+  langs de baan.
+- De **standoffs** dragen het gewicht; de **uitlijnpinnen** bepalen de positie en
+  de **thumbscrews** klemmen het board. Draai de thumbscrews **vast maar niet
+  door**: de perfboard-print mag niet barsten.
+- De pinnen en thumbscrews zitten **buiten de antennebaan** en buiten de
+  connector-rand, zodat ze geen signaal of kabel raken. Zie §8 voor de
+  M3-gaten en de vrije zones.
+
+### 11.3 Accupack-borging (gedegen, geen lijm)
+
+**Voorkeur — Romi-box als tray + borgstrip:**
+
+- **Ribben/tussenwand eruit** (optie A, §7.2); de **buitenwand = tray**.
+- **Borgstrip** (3 mm acryl/MDF, **60 × 20 mm**) over de twee houders, aan beide
+  uiteinden vast in de boxwand (2× M2,5/M3 zelftappend of in gelijmde
+  moertjes) → **trillingsvast**.
+- **Cellen blijven verticaal uitneembaar**: de strip klemt de **houders**, niet
+  de cellen. Je kunt de cellen er dus recht omhoog uit nemen zonder de strip of
+  de box te lossen.
+- **BMS** naast de houders (tape + tie-wrap); **XT30** aan de rand en blijft
+  **uitneembaar**; **schuimrand** tegen rammelen.
+- De **borgstrip** is geen elektrisch deel: hij raakt geen celcontact en geen
+  draad. Isoleer BMS en pack-contacten zoals in §7.2.
+
+**Alternatief — eigen dragertje:** 3 mm acryl/MDF **≈ 90 × 55 mm**, met 4× M3
+op de Romi-gaten en **2 L-klemmetjes** aan de korte zijden. Ook hier blijven de
+cellen verticaal uitneembaar en blijft de XT30 losneembaar.
+
+### 11.4 Connector-plan J1…Jn
+
+Alle off-board aansluitingen komen **via de rand** van het board naar buiten.
+De kabels worden **op het board én op het châssis** geankerd, met **speling**
+tussen beide ankerpunten. **JST-XH = signalen** (gepolariseerd + klik),
+**XT30 = vermogen**. **Geen losse Dupont-stekkers op de rover.**
+
+| Ref | Interface | Connector | Pinnen |
+|---|---|---|---|
+| **J1** | accu (2S-pack) | **XT30** (male op het board, female aan de accuzijde) | 2 |
+| **J2** | schakelaar (KCD1) | **2-pins JST-XH** (of direct op het châssis) | 2 |
+| **J3** | motoren ×2 | **4-pins JST-XH of schroefklem** | 4 |
+| **J4** | encoders ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 |
+| **J5** | sonars ×2 | **8-pins JST-XH** (of 2× 4-pins) | 8 |
+| **J6** | TCRT5000 ×4 | **12-pins JST-XH** (of 4× 3-pins) | 12 |
+| **J7** | externe noodstop (#16) | **2-pins JST-XH** | 2 |
+
+- **Consistent met [`wiring.md`](wiring.md):** de encoders en HC-SR04's zijn
+  daar **JST-XH 4p** per stuk (2× 4 = **8**), de TCRT5000's **JST-XH 3p** per
+  stuk (4× 3 = **12**) en de accu **XT30**. Het plan hierboven telt die
+  per-module connectoren op tot één connector per functie; fysiek mogen het ook
+  de losse 4p-/3p-uitvoeringen zijn.
+- **J1 (XT30)** is de enige vermogensconnector. Female aan de **accuzijde**
+  (geen blootliggende pinnen), male aan de boardzijde. De XT30 zit tussen BMS
+  en zekering, zodat het pack los te koppelen is (zie §4 en §7.2).
+- **J3 (motoren)** is een **4-pins** connector of schroefklem: `AO1/AO2` en
+  `BO1/BO2`. Gebruik geen 2,54-mm socket voor motorstroom (zie §3).
+- **J4/J5/J6** zijn signaalconnectoren. De **1k/2k-delers** voor encoder A/B en
+  de HC-SR04-Echo's zitten **op het board** (§6.1); de connector ziet dus al
+  3,3 V-logica. De **TCRT5000's** zijn **3-pins digitaal** op 3V3, `OUT` direct
+  op de GPIO, **geen deler**.
+- **J7** is de **externe noodstop (#16)**: 2-pins JST-XH, actief LOW op
+  **GPIO0**. Houd de lus gesloten/geïsoleerd en label de connector.
+- **Trekontlasting** op het board én op het châssis, met speling ertussen:
+  een connector of soldering mag **nooit** als trekpunt dienen. Bundel de kabels
+  met tie-wraps/P-clips en houd ze uit de buurt van de motordraden en de
+  antenne.
+
+### 11.5 Montagevolgorde (quick-release)
+
+1. **Niveau 0 controleren:** motoren en encoders vast; encoder-as vrij.
+2. **Niveau 1 plaatsen:** accupack in de tray, borgstrip monteren, BMS en XT30
+   aansluiten; cellen er pas in na de bedradingscontrole.
+3. **Uitlijnpinnen en standoffs** op het châssis monteren; hoogte afstellen op
+   **≥ ~25–35 mm boven de encoder-as**.
+4. **Niveau 2 laten zakken:** board over de uitlijnpinnen, connectors J1…Jn
+   aansluiten met voldoende speling, daarna de **thumbscrews** vastdraaien.
+5. **Controleren:** board zit op dezelfde plek (IMU-assen #13), antenne vrij,
+   geen kabel op trek, cellen uitneembaar en XT30 losneembaar.
+
+---
+
+## 12. Zie ook
 
 - Voedingspad, kabeldiktes, koppelstukken en meetcontroles:
   [`wiring.md` §Fysiek aansluiten — voeding](wiring.md#fysiek-aansluiten-voeding)
