@@ -40,7 +40,7 @@ Snelzoeken bij problemen. De achtergrond van de belangrijkste valkuilen staat in
 
 | Probleem | Oorzaak | Oplossing |
 |---|---|---|
-| Lijnsensor leest **0** op alle kanalen | **Normaal** als er niets voor de lens is — geen reflectie = 0 V, geen fout. Hand of papier ervoor → ~3560 | Pas bij 0 **met** een wit oppervlak 3–5 mm ervoor is er een probleem |
+| Lijnsensor leest **0** op alle kanalen | **Normaal** als er niets voor de lens is — geen reflectie = `OUT` laag, geen fout. Hand of papier ervoor → `OUT` hoog | Pas bij 0 **met** een wit oppervlak 3–5 mm ervoor is er een probleem |
 | Lijnsensor geeft geen verschil tussen zwart en wit | Montagehoogte verkeerd (te hoog/te laag) of IR-LED stuk | Check met telefooncamera of de LED brandt; zie de TCRT5000-sectie in [`wiring.md`](wiring.md) |
 | **Beide HC-SR04's TIMEOUT** | **VCC op 3,3 V i.p.v. 5 V** — dan wordt het knooppunt 2,2 V en dat is onder de 2,5 V-drempel van de ESP32 | Zet VCC op `VN` (VIN) |
 | HC-SR04 TIMEOUT, VCC = 5 V | 1 kΩ en 2 kΩ omgewisseld (knooppunt 1,67 V) of Echo-draad niet op de deler | Controleer de 1k/2k-deler en de Echo-aansluiting |

@@ -157,6 +157,9 @@ jobs:
           done
           echo "Alle verplichte bestanden aanwezig."
 
+      - name: Run docs consistency tests
+        run: python3 -m unittest discover -s docs/tests -p 'test_*.py'
+
   notify:
     name: Notify on Failure
     if: failure()

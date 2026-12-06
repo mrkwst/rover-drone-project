@@ -44,11 +44,11 @@
 | SCL | IMU | **GPIO 17** | I2C SCL | Wire1 (4.7k pull-up) |
 | VCC | IMU | 3.3V | | |
 | GND | IMU | GND | | |
-| **TCRT5000 Line Sensors (4x) - ALLE OP ADC1** | | | | |
-| Line L2 (linksbuiten) | ADC1 | **GPIO 36** | ADC1_CH0 | Werkt met WiFi |
-| Line L1 (linksbinnen) | ADC1 | **GPIO 39** | ADC1_CH3 | Werkt met WiFi |
-| Line R1 (rechtsbinnen) | ADC1 | **GPIO 34** | ADC1_CH6 | Werkt met WiFi |
-| Line R2 (rechtsbuiten) | ADC1 | **GPIO 35** | ADC1_CH7 | Werkt met WiFi |
+| **TCRT5000 Line Sensors (4x) - 3-pins digitaal op input-only pinnen** | | | | |
+| Line L2 (linksbuiten) | Lijnsensor | **GPIO 36** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line L1 (linksbinnen) | Lijnsensor | **GPIO 39** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line R1 (rechtsbinnen) | Lijnsensor | **GPIO 34** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
+| Line R2 (rechtsbuiten) | Lijnsensor | **GPIO 35** | Digitaal (input-only) | `OUT` direct op de GPIO, geen deler |
 | **Battery Monitor** | | | | |
 | Bat Voltage | 2S 18650 via divider | **GPIO 33** | ADC1_CH5 | **ADC1 - werkt met WiFi!** |
 | **Status & Control** | | | | |
@@ -108,7 +108,7 @@
 | Component | Voeding | Waarom |
 |---|---|---|
 | **HC-SR04 ×2** | **5 V** | werkt niet betrouwbaar op 3,3 V. **Echo verplicht via 1k/2k deler** |
-| **TCRT5000 ×4** | **3V3** ⭐ | **gekozen**: uitgang ≤ 3,3 V → direct op de ADC, **geen delers** |
+| **TCRT5000 ×4** | **3V3** ⭐ | **3-pins digitaal** (`VCC`/`GND`/`OUT`): `OUT` is 0/1 van 3,3 V-niveau → **direct op de GPIO**, **geen deler** |
 | Encoderprintjes ×2 | 5 V | mag 2,7–18 V; uitgang via 1k/2k deler |
 | MPU6050 | 3V3 | I²C-niveau's blijven 3,3 V |
 | TB6612FNG VCC | 3V3 | logica |
@@ -186,7 +186,7 @@ TB6612-logica.
 accu +  (via schakelaar) ─────────────► IN+
 accu −  ──► −sterpunt ───────────────► IN−
                 │
-                ├── 20 AWG ──────────► TB6612 vermogens-GND
+                ├── 20 AWG ──────────► TB6612 vermogens-GND (GND_VM, GND_AUX)
                 └── 22 AWG ──────────► GND-rail
                                           ├── ESP32 GND
                                           ├── TB6612 logica-GND (22 AWG)
@@ -199,7 +199,7 @@ ESP32 VIN   ◄─────────────────────�
 - **`accu −` → −sterpunt → buck `IN−`** (22 AWG). Het −sterpunt is het enige punt waar de voedingstakken samenkomen.
 - **`buck OUT−` → GND-rail** (5 V-retour); hij gaat **niet** terug naar `IN−`.
 - **`IN−` en `OUT−` zijn intern beide GND**, maar horen in deze ster-topologie niet op dezelfde plek: `IN−` aan het −sterpunt, `OUT−` aan de GND-rail.
-- **TB6612 vermogens-GND → −sterpunt** (20 AWG); **TB6612 logica-GND → GND-rail** (22 AWG).
+- **TB6612 vermogens-GND** (`GND_VM`, `GND_AUX`) **→ −sterpunt** (20 AWG); **TB6612 logica-GND → GND-rail** (22 AWG).
 - **Geen `EN`-pin, geen jumpers, geen potmeter** — alleen in en uit.
 - Geen schroefklemmen: soldeer aders aan de eilandjes of gebruik een pinheader.
 - Gebruik aders van 0,5–1,5 mm².
@@ -227,39 +227,69 @@ accupack (**8,0 V**, pre-charge) gemeten: **5,0 V** (2026-12-05). Module is goed
 ## 🔧 TB6612FNG Breakout Pinout
 
 ```
-TB6612FNG Breakout (top view, pins downward)
+TB6612FNG Breakout (top view, 2×8 = 16 modulepinnen; volgorde volgens moduleopdruk)
 
-  ┌─────────────────────────────────────┐
-  │  VM    VCC   GND   STBY  AIN1  AIN2 │  ← Motor Power, Logic, Standby, In A
-  │  PWMA  BIN1  BIN2  PWMB  GND   VCC  │  ← PWM A, In B, PWM B, GND, Logic
-  │  AO1   AO2   BO1   BO2              │  ← Motor outputs
-  └─────────────────────────────────────┘
+  ┌───────────────────────────────────────┐
+  │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 1     │
+  │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 2     │
+  └───────────────────────────────────────┘
+   2×8-raster: 9 socketcontacten (signaal) + 7 soldeerposities (voeding/motor)
+   = 16 modulepinnen. Geen losse 6+6+4-indeling.
+
+Pin-splitsing: 9 socket + 7 direct = 16
+Socket (9): VCC · GND (logica) · STBY · AIN1 · AIN2 · PWMA · BIN1 · BIN2 · PWMB
+Direct (7): VM · GND_VM · GND_AUX · AO1 · AO2 · BO1 · BO2
+
+Signaalgroep (9 pinnen, via de 2,54-mm socket op het carrier-board):
+  VCC · logica-GND · STBY · AIN1 · AIN2 · PWMA · BIN1 · BIN2 · PWMB
+
+Direct gesoldeerd (7 pinnen, niet via de socket; 20 AWG):
+  VM + GND_VM + GND_AUX → aparte klem of gesoldeerde carrier-pads naast
+  het 2×8-raster. GND_VM en GND_AUX zijn de twee vermogens-GND's; een
+  2-pins klem mag als beide GND's op dezelfde GND-aansluiting zitten.
+  AO1/AO2/BO1/BO2 zijn de motoruitgangen. Soldeer de motordraden direct op
+  de bijbehorende pinnen/pads (Romi-motordraden). Er komt geen aparte
+  4-pins connector naast de module.
 
 Onze wiring:
-  VM     → 2S Battery (7.4V) direct
-  VCC    → ESP32 3V3 (3,3 V-logica; geen aparte regulator)
-  GND    → twee pinnen: vermogens-GND → −sterpunt (20 AWG);
-           logica-GND → GND-rail (22 AWG)
-  STBY   → GPIO 4
-  AIN1   → GPIO 5
-  AIN2   → GPIO 18
-  PWMA   → GPIO 19 (LEDc Ch 0)
-  BIN1   → GPIO 21
-  BIN2   → GPIO 22
-  PWMB   → GPIO 23 (LEDc Ch 1)
-  AO1/AO2 → Linker motor (rood/zwart)
-  BO1/BO2 → Rechter motor (rood/zwart)
+  VM       → 2S Battery (7.4V) direct (klem/pad, niet via socket)
+  VCC      → ESP32 3V3 (3,3 V-logica; geen aparte regulator)
+  GND      → drie GND-pinnen: logica-GND → GND-rail (22 AWG, via socket);
+             GND_VM + GND_AUX (vermogens-GND) → −sterpunt (20 AWG, direct)
+  STBY     → GPIO 4
+  AIN1     → GPIO 5
+  AIN2     → GPIO 18
+  PWMA     → GPIO 19 (LEDc Ch 0)
+  BIN1     → GPIO 21
+  BIN2     → GPIO 22
+  PWMB     → GPIO 23 (LEDc Ch 1)
+  AO1/AO2 → Linker motor (rood/zwart), direct gesoldeerd
+  BO1/BO2 → Rechter motor (rood/zwart), direct gesoldeerd
 ```
 
-> **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
-> - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
->   GND-rail (22 AWG).
-> - **0 Ω (intern verbonden):** er is dan **geen** aparte logica-GND-aansluiting.
->   Gebruik **één 20 AWG** van de TB6612-GND-pinnen naar het **−sterpunt** en leg
->   **géén** 22 AWG van de GND-rail naar de logica-GND. De logica-referentie loopt
->   via het −sterpunt en de GND-rail en neemt het spanningsverschil over die 20 AWG
->   mee: ongeveer **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
+> **De pinvolgorde is module-specifiek.** Dit breakout is **2×8 (16
+> modulepinnen)**: **9 socket + 7 direct = 16**. De 9 socketpinnen zijn `VCC`,
+> logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB`; de 7
+> directe pinnen zijn `VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`.
+> De **opdruk op de module is leidend**, ook voor de namen van de twee
+> vermogens-GND's (`GND_VM`/`GND_AUX`). Ga niet uit van de oude 6+6+4-aanname.
+> Markeer `AO1/AO2/BO1/BO2` als **pad/gesoldeerd**, niet als losse rij.
+
+> **Drie GND-pinnen.** Meet eerst de continuïteit: logica-`GND` tegen `GND_VM`
+> en tegen `GND_AUX`:
+> - **∞ Ω (gescheiden):** de twee vermogens-GND's → −sterpunt (20 AWG) en
+>   logica-GND → GND-rail (22 AWG).
+> - **beide 0 Ω (intern verbonden):** er is dan **geen** aparte
+>   logica-GND-aansluiting. Gebruik **één 20 AWG** van de
+>   TB6612-vermogens-GND's naar het **−sterpunt** en leg **géén** 22 AWG van de
+>   GND-rail naar de logica-GND. De logica-referentie loopt via het −sterpunt en
+>   de GND-rail en neemt het spanningsverschil over die 20 AWG mee: ongeveer
+>   **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
 >   Meet daarom `GND-rail – −sterpunt = 0 Ω` (niet `GND-rail – logica-GND`).
+>
+> Meet beide pinnen afzonderlijk. Bij een **gemengde uitkomst** (één 0 Ω, één
+> ∞ Ω) volg je voor de niet-doorverbonden pin de gescheiden route en verifieer
+> je de aansluiting op de **moduleopdruk**.
 >
 > Zie [`mounting.md` §3](mounting.md#3-board-rails) en §10.
 
@@ -514,7 +544,7 @@ BMS P+ ──[XT30]──[zekering]──[KCD1]──● STERPUNT + ●── 20
                                       ├── 22AWG ── buck IN+
                                       └── 26AWG ── deler-top (200k)
 
-BMS P− ──────────20AWG───────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND
+BMS P− ──────────20AWG───────────────● STERPUNT − ●── 20AWG ── TB6612 vermogens-GND (GND_VM, GND_AUX)
                                       ├── 22AWG ── buck IN−
                                       ├── 22AWG ── GND-rail
                                       │             ├── ESP32 GND
@@ -547,7 +577,7 @@ BMS zit in de box en `P−` gaat met **20 AWG** naar het −sterpunt — zie
 
 | Traject | Dikte | Waarom |
 |---|---|---|
-| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`vermogens-GND` | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
+| Accu → zekering → KCD1 → sterpunt → TB6612 `VM`/`vermogens-GND` (`GND_VM`, `GND_AUX`) | **20 AWG** (≈0,5 mm²) | motorstroom (schatting: samen ~3 A bij stall); korte lengte, verwaarloosbare spanningsval |
 | Sterpunt → buck `IN±`, GND-rail (ESP/logica/sensoren) | **22 AWG** (≈0,33 mm²) | schatting: buck/ESP samen ~0,5 A continu |
 | Deler (200k/10k) en meetpunt → GPIO33 | **26 AWG** (≈0,14 mm²) | < 1 mA; dun en soepel |
 | `AO1/AO2/BO1/BO2` → motoren | **22 AWG** | kort, max ~1,2 A per kanaal continu |
@@ -564,7 +594,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | **WAGO 221**-413/415 | +sterpunt en −sterpunt | ca. 11 mm strippen (handleiding controleren); adereindhuls bij fijn litze; **aders niet vertinnen** (tin is koudvloeibaar en de klem wordt los) |
 | **ca. 4,8 mm female spade** + isolatiehuls | KCD1 (2-pin) | breedte op de schakelaar controleren; tang goed knijpen, daarna isolatiehuls erover |
 | **JST-XH 2-pin** | buck-uitgang, deler | label **"USB óf buck"** op de buck-uitgang |
-| **2-pins klem/header of carrier-pads** | TB6612 `VM` + vermogens-GND | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** de 2×6-socket |
+| **klem/header of carrier-pads** | TB6612 `VM` + `GND_VM`/`GND_AUX` | 20 AWG past niet betrouwbaar in een 2,54-mm female socket; monteer dit **naast** het 2×8-raster (**9 socket + 7 direct = 16**). Een 2-pins klem mag als beide GND's op dezelfde GND-aansluiting zitten. |
 | **Krimpkous 2:1** | elke soldering | richtlijn ca. 2× de aderdikte, volledig over de soldering |
 | **Carrier-board (30×42, in bezit)** | alle delers | deler-bank en accu-deler op het carrier-board; zie [`mounting.md` §6](mounting.md#6-delers); geen los 5×7-board nodig |
 | **Tie-wraps / P-clips / tape** | kabelmanagement | trekontlasting binnen enkele cm van elke soldering |
@@ -577,9 +607,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | XT30 (male) → zekering | 20 AWG rood | gesoldeerd |
 | Zekering → KCD1 | 20 AWG | ca. 4,8 mm female spade |
 | KCD1 → +sterpunt | 20 AWG | WAGO 221 |
-| +sterpunt → TB6612 `VM` | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket) |
+| +sterpunt → TB6612 `VM` | 20 AWG | **klem/header of carrier-pad naast het 2×8-raster** (niet via de 2,54-socket) |
 | +sterpunt → buck `IN+` | 22 AWG | soldeereilandje |
-| −sterpunt → TB6612 **vermogens-GND** | 20 AWG | **2-pins klem/header of carrier-pad naast de socket** (niet via de 2,54-socket); motorgnd apart |
+| −sterpunt → TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) | 20 AWG | **klem/header of carrier-pads naast het 2×8-raster** (niet via de 2,54-socket); motorgnd apart |
 | −sterpunt → buck `IN−` | 22 AWG | soldeereilandje |
 | −sterpunt → GND-rail | 22 AWG | WAGO/soldeereilandje |
 | GND-rail → ESP `GND` | 22 AWG | dupont/JST |
@@ -614,8 +644,9 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
    Romi-accubox — zie
    [`mounting.md` §7.2](mounting.md#72-accupack-in-de-romi-accubox-optie-a)).
    Vanaf het −sterpunt 20 AWG naar TB6612
-   **vermogens-GND**, 22 AWG naar buck `IN−` en de **GND-rail**, 26 AWG naar de
-   deler-10k. De GND-rail voedt ESP `GND`, TB6612 **logica-GND** en de sensoren.
+   **vermogens-GND** (`GND_VM`, `GND_AUX`), 22 AWG naar buck `IN−` en de
+   **GND-rail**, 26 AWG naar de deler-10k. De GND-rail voedt ESP `GND`, TB6612
+   **logica-GND** en de sensoren.
 7. **Buck-uitgang:** `OUT+`/`OUT−` op een JST-XH, label **"USB óf buck"**.
    `OUT+` gaat naar ESP `VIN`, HC-SR04 `VCC` (×2) en encoderprintjes `VCC` (×2);
    `OUT−` is de 5 V-retour naar de GND-rail.
@@ -638,7 +669,7 @@ dat breekt na verloop van tijd door trillingen. Houd de draden zo kort mogelijk.
 | −sterpunt – buck `IN−` | **0 Ω** | 22 AWG vanaf het −sterpunt |
 | −sterpunt – GND-rail | **0 Ω** | 22 AWG; voedt ESP, logica-GND en sensoren |
 | GND-rail – ESP GND – TB6612 **logica-GND** – buck `OUT−` | **0 Ω** | signaalreferentie; logica-GND via de GND-rail |
-| −sterpunt – TB6612 **vermogens-GND** | **0 Ω** | aparte 20 AWG; **eerst de twee GND-pinnen van de TB6612 doormeten** (zie [`mounting.md` §10](mounting.md#10-montagevolgorde-en-controle)) |
+| −sterpunt – TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) | **0 Ω** | aparte 20 AWG; **eerst de drie GND-pinnen van de TB6612 doormeten** (logica-GND tegen `GND_VM` en `GND_AUX`; zie [`mounting.md` §10](mounting.md#10-montagevolgorde-en-controle)) |
 | +sterpunt – −sterpunt | **geen 0 Ω** | nooit een directe kortsluiting |
 
 > De deler meet **0 V** als de schakelaar uit staat: hij zit ná de KCD1. Dat is
@@ -748,25 +779,58 @@ Hoogte boven grond: 3-5mm
 
 ### ✅ Voeding van de lijnsensoren — **beslissing: 3V3** (2026-11-28)
 
-De TCRT5000's gaan op **3V3**. Daarmee is de analoge uitgang ≤ 3,3 V en kunnen ze
-**direct op de ADC** — géén delers nodig.
+De bestelde TCRT5000-modules zijn **3-pins digitaal**: `VCC`, `GND` en `OUT`. Ze gaan
+op **3V3**; `OUT` is een **binair 0/1-signaal** van 3,3 V-niveau en gaat **direct op de
+GPIO** — géén deler. **De firmware leest de pin via de ADC (0/≈4095), dus binair
+bruikbaar**; de eigenlijke leeswijze/threshold is **#18** (geen firmwarewijziging hier).
 
-GPIO **34, 35, 36, 39** zijn **input-only ADC-pinnen en NIET 5V-tolerant**. De modules
-geven hun uitgang op voedingsspanning af, dus op 5 V zou er tot 5 V op een 3,3 V-pin
-komen → lekstroom naar de 3,3 V-rail → instabiel bord.
+GPIO **34, 35, 36, 39** zijn **input-only en NIET 5V-tolerant**. De module zet zijn
+uitgang op voedingsspanning af, dus op 5 V zou er tot 5 V op een 3,3 V-pin komen →
+lekstroom naar de 3,3 V-rail → instabiel bord.
 
 | Optie | Status |
 |---|---|
-| **3V3-voeding, geen delers** | ✅ **gekozen** |
-| 5V-voeding + 1k/2k deler per kanaal (4×) | verworpen — 8 extra weerstanden, voor bereik dat we niet nodig hebben (sensoren hangen 3–5 mm boven de grond) |
+| **3V3-voeding, digitale `OUT` direct op de GPIO** | ✅ **gekozen** |
+| 5V-voeding + 1k/2k deler per kanaal (4×) | verworpen — onnodige onderdelen en alsnog een 5 V-module op een 3,3 V-board |
 
 Zelfde regel geldt voor de **encoderprintjes** — die draaien wél op 5 V en hebben dus
 wél een deler (zie de encodersectie).
 
-### ✅ Geverifieerd op de bank — 2026-11-29
+### ✅ Praktijk: de uitgang is binair (issue #18)
 
-Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample, 12-bit,
-11 dB attenuatie):
+De lijnsensor slaat in de praktijk **volledig om**: `OUT` is laag (0) of hoog (3,3 V),
+met vrijwel niets ertussen. Dat past bij de **3-pins digitale module**: de comparator
+op de module maakt er al een **0/1-signaal** van.
+
+> **Let op — hardware en firmware zijn niet hetzelfde.** De **hardware** is een 3-pins
+> digitale module, maar de **firmware leest de pin met `analogRead`** en ziet
+> **0/≈4095**. Dat is **binair bruikbaar** (drempel `LINE_THRESHOLD`); de eigenlijke
+> leeswijze/resolutie valt onder **#18**. Hier is **geen firmwarewijziging** gedaan.
+
+Voor lijndetectie is dat genoeg — zwart/wit onderscheiden is alles wat we nodig
+hebben. De gewogen `line_pos` wordt dus een **discrete stand per sensor** in plaats
+van een vloeiende positie; de resolutie is niet groter dan vier sensoren.
+
+> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet de waarde
+> hoog blijven en op **zwarte tape** laag. Klopt dat niet, dan is de **montagehoogte**
+> verkeerd — niet de sensor.
+
+> ⚠️ **"0" betekent niet "stuk".** Een TCRT5000 die naar het plafond kijkt krijgt geen
+> reflectie en geeft **laag**. Dat is de normale rustwaarde. Een hand of papiertje
+> ervoor laat hem direct **hoog** worden. Dit kostte ons een valse alarmronde: de
+> eerste meting gaf 0 op alle vier en leek op een voedingsfout.
+
+<!-- docs-test:historisch:start -->
+### 🗄️ Historisch — validatiemetingen (#18, 2026-11-29; vervallen)
+
+> **Status: historisch / vervallen.** Deze metingen horen bij de eerdere
+> **analoge** aanname. Ze zijn bewaard omdat `firmware/src/pinout.h` er nog naar
+> verwijst (`LINE_THRESHOLD`), maar de **hardware** is inmiddels de **3-pins
+> digitale module**. De getallen hieronder zijn dus **niet** de actuele
+> specificatie; de leeswijze/threshold is **#18**.
+
+Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample,
+12-bit, 11 dB attenuatie):
 
 | Kanaal | GPIO | Min (niets/zwart) | Max (wit papier) | Bereik |
 |---|---|---|---|---|
@@ -775,18 +839,14 @@ Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample,
 | R1 | 34 | 0 | **3559** | 3559 |
 | R2 | 35 | 0 | **3540** | 3540 |
 
-**Conclusies:**
+**Conclusies (destijds):**
 - Alle vier werken en geven de **volle 3,3 V-slag** (0 → ~3560 counts)
 - De vier liggen binnen **30 counts** van elkaar → geen uitschieter, geen slechte soldering
-- `LINE_THRESHOLD 2000` is **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
+- `LINE_THRESHOLD 2000` was **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
 
-### ✅ Ook op montagehoogte getest (issue #18)
-
-Dezelfde vier kanalen, maar nu met het array **dicht bij een oppervlak** — dus op de
-hoogte waar ze straks onder de rover hangen. Dit is de test die er echt toe doet: bij
-3-5 mm kan **zwart te veel reflecteren**.
-
-Gemeten met `l` op de seriele poort (de firmware houdt min/max per kanaal bij):
+Ook op montagehoogte getest (issue #18): dezelfde vier kanalen, maar nu met het
+array **dicht bij een oppervlak** — dus op de hoogte waar ze straks onder de rover
+hangen.
 
 | Kanaal | GPIO | Donker | Wit | Marge |
 |---|---|---|---|---|
@@ -795,38 +855,17 @@ Gemeten met `l` op de seriele poort (de firmware houdt min/max per kanaal bij):
 | R1 | 34 | **297** | **3734** | 3437 |
 | R2 | 35 | **17** | **3583** | 3566 |
 
-**Conclusie: geen aanpassing nodig.** Zwart blijft laag (17-300) en wit zit tegen de
-verzadiging (3580-3730). Geïnverteerd: wit ~580, zwart ~4045 → `LINE_THRESHOLD 2000`
-zit met ~1400 marge aan beide kanten.
+**Conclusie (destijds): geen aanpassing nodig.** Zwart bleef laag (17-300) en wit
+zat tegen de verzadiging (3580-3730). Geïnverteerd: wit ~580, zwart ~4045 →
+`LINE_THRESHOLD 2000` zat met ~1400 marge aan beide kanten.
 
-> **Waarom dit geen verrassing is, maar wel goed om te weten:** de sensor zat op
-> 2 cm al tegen zijn maximum. Dichter bij de grond kan er alleen maar méér licht
-> terugkomen — en dat verandert niets meer. Het risico zat aan de **donkere** kant,
-> en daar blijft de waarde ruim onder de drempel.
+> ⚠️ **R1 (GPIO34) had een hogere donkerwaarde: ~300 i.p.v. ~20-40.** Geen
+> probleem voor de drempel, maar een lichte onbalans tussen de vier modules.
 
-> ⚠️ **R1 (GPIO34) heeft een hogere donkerwaarde: ~300 i.p.v. ~20-40.** Geen probleem
-> voor de drempel, maar het is een lichte onbalans tussen de vier modules. In
-> schemerig licht zou R1 eerder "lijn" kunnen zien. Onthouden bij het lijnvolgen.
-
-> **Kanttekening:** de exacte hoogte is niet gemeten. De marges zijn zo groot dat dat
-> niet uitmaakt, maar bij montage op het echte dek is een korte hercontrole verstandig
-> — met de rover op een **witte vloer met zwarte tape**.
-
-> ⚠️ **De uitgang is praktisch binair.** Van de 314 samples per kanaal zat er
-> **geen enkele** tussen 200 en 3000: de module slaat volledig om (0 of ~3560).
-> Voor lijndetectie is dat geen probleem — zwart/wit onderscheiden is alles wat we
-> nodig hebben — maar het betekent wél dat de **grijswaarden-resolutie nul** is.
-> De gewogen `line_pos` wordt dus een discrete stand per sensor in plaats van een
-> vloeiende positie.
->
-> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet de waarde
-> hoog blijven en op **zwarte tape** laag. Zakt wit te ver weg (of blijft zwart te hoog),
-> dan is de montagehoogte verkeerd — niet de sensor.
-
-> ⚠️ **"0" betekent niet "stuk".** Een TCRT5000 die naar het plafond kijkt krijgt geen
-> reflectie en geeft **exact 0 V**. Dat is de normale rustwaarde. Een hand of papiertje
-> ervoor laat hem direct naar ~3560 springen. Dit kostte ons een valse alarmronde:
-> de eerste meting gaf 0 op alle vier en leek op een voedingsfout.
+> **Kanttekening (historisch):** de exacte hoogte is niet gemeten. Bij montage op
+> het echte dek is een korte hercontrole verstandig — met de rover op een **witte
+> vloer met zwarte tape**.
+<!-- docs-test:historisch:end -->
 
 ---
 
@@ -973,7 +1012,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 | ESP32 VIN | 5.0V | Multimeter op ESP32 `VIN` (5 V-ingang; niet `VN` = GPIO39) |
 | ESP32 3.3V pin | 3.3V | Multimeter op ESP32 3.3V pin |
 | TB6612FNG VCC | 3.3V | Multimeter op TB6612 VCC pin |
-| TB6612 GND-pin 1 – GND-pin 2 | 0 Ω of ∞ Ω | Continuïteit; **0 Ω = intern doorverbonden → scheiding op het bord niet mogelijk** |
+| TB6612 logica-GND – `GND_VM` / `GND_AUX` | 0 Ω of ∞ Ω | Continuïteit; **0 Ω = intern doorverbonden → scheiding op het bord niet mogelijk** |
 | HC-SR04 VCC | 5V | Multimeter op sensor VCC |
 | HC-SR04 Echo (met divider) | <3.3V | Meten tijdens trigger |
 | Batterij divider uitgang | <0.5V | Meten op **GPIO33** bij 8.4V bat |
@@ -986,12 +1025,12 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 
 ## 📝 Soldervolgorde
 
-1. **Headers op breakouts** (TB6612FNG, MPU6050, 4x TCRT5000, HC-SR04)
+1. **Headers/connectoren op breakouts** (TB6612FNG 2×8: **9 socket + 7 direct = 16**; socket: `VCC`, logica-`GND`, `STBY`, `AIN1`, `AIN2`, `PWMA`, `BIN1`, `BIN2`, `PWMB`; direct: `VM`, `GND_VM`, `GND_AUX`, `AO1`, `AO2`, `BO1`, `BO2`; MPU6050 1×8, 4× TCRT5000 via **JST-XH 3p**, HC-SR04 via JST-XH 4p)
 2. **Spanningsdelers** — op de **werkbank** op breadboard/perfboard; voor de **rover** op het **carrier-board** (zie [`mounting.md` §6](mounting.md#6-delers)): 1k/2k voor US + encoders, 200k/10k (2× 100k in serie + 10k) voor de accu. Zie gotcha 23.
 3. **Accu-pack bouwen**: 2 losse houders in **serie**, `BM` van de **2S BMS** op het middenpunt, dan `P+`/`P−` eruit
 4. **Hoofdvoeding**: `P+` (via KCD1-schakelaar) → buck IN+ **en** → TB6612 VM; `P−` → GND — details in §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding)
 5. **Buck OUT** → ESP32 `VIN`, HC-SR04 `VCC` (×2) en encoderprintjes `VCC` (×2); **TB6612 `VCC` ← ESP32 `3V3`**
-6. **Alle signaal-GND** samen (GND-rail via −sterpunt); TB6612 **vermogens-GND** apart naar −sterpunt
+6. **Alle signaal-GND** samen (GND-rail via −sterpunt); TB6612 **vermogens-GND** (`GND_VM`, `GND_AUX`) apart naar −sterpunt
 7. **Signaal draden** ESP32 → breakouts (check pinout tabel!)
 8. **Motor draden** TB6612 AO1/AO2/BO1/BO2 → motoren (Romi: direct op de motorpennen)
 9. **Encoder draden** encoderprintje A/B → 1k/2k deler → ESP32 GPIO 14/26 (A) en 25/27 (B). **A én B allebei** — B is verplicht voor de richting (#14)
@@ -1008,7 +1047,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 4. **GPIO 12 (US Front Echo)**: Is strapping pin (MTDI). Werkt na boot, maar **moet laag zijn tijdens boot**! Spanningsdeler zorgt ervoor.
 5. **GPIO 15 (US Rear Echo)**: Is strapping pin (MTDO). Moet laag zijn tijdens boot.
 6. **GPIO 14, 25, 26, 27**: Encoder pinnen - input met pull-up. **Alle signalen via 1k/2k deler** (encoderprintje draait op 5V). GPIO 34-39 zijn de enige echt input-only pinnen.
-7. **GPIO 32, 33, 34, 35, 36, 39**: ADC1 pinnen - **werken NORMAAL met WiFi** (geen ADC2 workaround meer!).
+7. **GPIO 33** = **ADC1** (accu-deler, werkt normaal met WiFi) · **GPIO 32** = output/PWM (buzzer) · **GPIO 34/35/36/39** = **input-only, digitaal gebruikt** (TCRT5000; de firmware leest via de ADC, zie #18).
 8. **I²C op Wire1 (GPIO 16/17)**: Wire0 (GPIO 21/22) conflict met motor driver!
 9. **TB6612FNG STBY (GPIO 4)**: Moet HIGH voor motoren werken. Default LOW = motors vrij.
 10. **Buck converter**: MP1584 is **vast 5 V** (geen potmeter) — nagemeten 5,0 V (2026-12-05; eerder 5,06 V). **Nooit USB + buck tegelijk** op de ESP32, en let op de polariteit van de accu (geen ompoolbeveiliging).
@@ -1021,7 +1060,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 17. **⚠️ Nooit aan een 18650 solderen** — hitte beschadigt de cel. Gebruik houdercontacten.
 18. **⚠️ Laden gebeurt in de externe lader**, cellen buiten de rover. Niet via de BMS laden zonder 9 V-bron.
 19. **⚠️ De ESP32 past NIET in een standaard breadboard** — eigen opgave van OTRONIC. Verbind hem met **jumperdraden** naar de opstelling i.p.v. hem erin te prikken.
-20. **⚠️ Lijnsensoren op 3V3** (of 1k/2k deler per kanaal). GPIO 34/35/36/39 zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
+20. **⚠️ Lijnsensoren op 3V3, digitaal.** De 3-pins TCRT5000-module heeft `VCC`/`GND`/`OUT`; `OUT` gaat **direct op de GPIO** (34/35/36/39), **geen deler**. Die pinnen zijn input-only en niet 5V-tolerant — zie de TCRT5000-sectie.
 21. **⚠️ WiFi-taak prioriteit**: de WiFi-taak van de ESP32 draait op **prioriteit 23**. Een eigen taak met hogere prioriteit die blokkeert (zoals `pulseIn`) verhongert de WiFi → het AP wordt onzichtbaar. Onze Core-0-taak staat daarom op **5**.
 22. **⚠️ GPIO3 (RX0) nooit als input** — zodra de firmware hem met `pinMode()` instelt, werkt de seriele **ontvangst** niet meer; alleen zenden blijft werken. Dit is extra gemeen omdat het *niet meteen* opvalt: tekens die al in de UART-buffer stonden worden nog gelezen, dus het lijkt te werken. Symptoom: commando's die direct bij het opstarten komen werken, commando's later niet. Zet nooit een knop/sensor op GPIO1 of GPIO3.
 23. **⚠️ GEEN breadboard of losse jumpers op de rijdende rover.** Trillingen geven contactweerstand: rare ADC-waarden op de lijnsensoren, wegvallende encoderpulsen, spontane resets en valse noodstops. Op de tafel werkt alles, tijdens het rijden niet — en dan zoek je het in de code terwijl het de stekkertjes zijn. **Voor de rover: solderen** (delers in de draad + krimpkous, of een klein perfboardje), JST-connectors voor wat los moet kunnen, en trekontlasting. Het **Mini Breadboard 170** is gereedschap voor de werkbank (3V3/GND-rail + delers bouwen), geen bouwdeel. Zie issue #22 en §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding) voor het voedingspad.

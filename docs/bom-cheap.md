@@ -24,7 +24,7 @@ samenstelling. Aanpak: **eerst 1-5 stuks valideren**, dan pas opschalen.
 | Frame + wielen | acrylic/PCB-base + 2 passende wielen *(optioneel)* | €3–5 | `2WD acrylic chassis` |
 | Afstand | 1–2× HC-SR04 | €1,5–3 | `HC-SR04` |
 | IMU | MPU6050 (GY-521) | €2–3 | `GY-521 MPU6050` |
-| Lijn | **4× TCRT5000-module** (analoog, zie §"waarom") | €1,5–2,5 | `TCRT5000 module` |
+| Lijn | **4× TCRT5000-module** (1×3 digitaal, zie §"waarom") | €1,5–2,5 | `TCRT5000 module` |
 | Voeding | mini360/MP1584 buck + 4×AA-houder (6 V) | €1–2 | `mini360 buck` |
 | Overig | headers, dupont-draad, boutjes | €2–4 | — |
 
@@ -43,8 +43,9 @@ te vermijden** (dat is óók kosten):
    `motor_set_pwm()`. De TB6612-clone houdt de firmware **identiek**. De MX1508
    is goedkoper (~€0,3) maar zwakker én vereist ook herwerk.
 2. **4× losse TCRT5000-modules i.p.v. een 5-kanaals array.** De array is
-   goedkoper/strakker, maar levert meestal **digitale** uitgangen → een ander
-   leesalgoritme. De losse analoge modules werken direct met `control_logic.h`.
+   goedkoper/strakker, maar heeft een **andere pin-layout/leeswijze**. De losse
+   **1×3 digitale** modules (`VCC`/`GND`/`OUT`) passen bij de bestaande
+   `control_logic.h` en de pinout van het prototype.
 
 ---
 

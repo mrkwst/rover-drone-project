@@ -3,7 +3,7 @@ OTRONIC,ESP32 USB-C WROOM 4Mb DevKit V1,https://otronic.nl/en/esp32-usb-c-wroom-
 OTRONIC,TB6612FNG Motor Driver,https://otronic.nl/en/motor-driver-module-tb6612fng-voor-arduino,3.30,1,3.30,"Headers zelf gesoldeerd",Besteld
 OTRONIC,HC-SR04 Ultrasonic Sensor,https://otronic.nl/en/hc-sr04-ultrasonic-distance-sensor,2.89,2,5.78,"Voor + achter; Echo via 1k/2k deler",Besteld
 OTRONIC,MPU-6050 Accelerometer/Gyro,https://otronic.nl/en/acceleration-accelerometer-and-gyroscope-i2c-mpu-6050,3.75,1,3.75,"Headers zelf gesoldeerd; Wire1 op GPIO16/17",Besteld
-OTRONIC,TCRT5000 1-kanaals IR Module,https://otronic.nl/en/tcrt5000-1-channel-ir-infrared-sensor-module-for-line-tracking,1.40,4,5.60,"OP 3V3 VOEDEN - GPIO34-39 zijn niet 5V-tolerant",Besteld
+OTRONIC,TCRT5000 1-kanaals IR Module,https://otronic.nl/en/tcrt5000-1-channel-ir-infrared-sensor-module-for-line-tracking,1.40,4,5.60,"1x3 digitaal (VCC/GND/OUT); OP 3V3 VOEDEN, OUT direct op GPIO, geen deler; GPIO34-39 zijn niet 5V-tolerant",Besteld
 OTRONIC,Samsung INR18650-35E 3400mAh 8A,https://otronic.nl/en/samsung-18650-rechargeable-battery-3-6v-3400mah-8a,11.00,2,22.00,"ONBESCHERMD (Protected: No, 8A) - 2S BMS verplicht",Binnen (besteld 2026-11-29)
 OTRONIC,2x 18650 houder 'switchable clamp',https://otronic.nl/en/2x-18650-battery-holder-with-switchable-clamp,0.65,1,0.65,"BLEEK ALLEEN PLASTIC - geen contacten -> onbruikbaar",Onbruikbaar
 OTRONIC,Buck XH957 5V 3A (OT253-B47),https://otronic.nl/en/step-down-buck-converter-from-4-5v-24v-to-5v-3a-4r7-adjustable-output,2.35,1,2.35,"DEFECT: 0V uit bij 12V in en EN hoog",Defect
@@ -38,5 +38,5 @@ Tinytronics,Tyraps set 75 stuks zwart,https://www.tinytronics.nl/en/tools-and-mo
 -,"10k-weerstand (10kΩ, 1/4 W) — accu-deler",-,-,1,0.00,"Onderkant accu-deler; 21:1; eigen voorraad","In bezit"
 -,-,,-,0,0.00,"VERVANGEN DOOR MP1584 uit voorraad (vast 5V, gemeten 5.0V; eerder 5.06V) - geen kosten",Vervallen
 OTRONIC,12V 2A adapter + DC jack,https://otronic.nl/en/12v-2a-power-adapter-5-5mm-x-2-5mm-jack,6.99,1,6.99,"Optioneel: buck testen op de werkbank (geen labvoeding nodig)",Optioneel
-Tinytronics,40-pins header Female 2.54mm,https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female,0.46,2,0.92,"On-board sockets op carrier-board; 54 pinnen; 2 strips (80 pinnen) nodig, 3e optioneel reserve; zie #81",Te bestellen
+Tinytronics,40-pins header Female 2.54mm,https://www.tinytronics.nl/nl/kabels-en-connectoren/connectoren/pin-headers/female/40-pins-header-female,0.46,2,0.92,"On-board sockets op carrier-board; 55 socketcontacten (2x15 + 9 TB6612 + 1x8 + 4x2); 62 modulepinnen incl. 7 TB6612-soldeerpads; 2 strips (80 pinnen) nodig, 3e optioneel reserve; zie #85",Te bestellen
 OTRONIC,40-pins header Male 2.54mm,https://www.otronic.nl/en/40-pin-header-male-254mm-black.html,0.65,2,1.30,"Buck-pinnen indien nodig; set van 2x 40-pins; prijs gecontroleerd 2026-12-06 (EUR 0,65/strip); zie #81",In bezit
