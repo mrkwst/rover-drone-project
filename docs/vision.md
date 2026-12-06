@@ -50,16 +50,20 @@ plezierig familieproject nodig waarin:
 - **Grafiek-spoor te breed:** dashboard, creatief ontwerp én visueel programmeren
   tegelijk is te veel → faseren (eerst dashboard + creatief ontwerp, visueel
   programmeren pas als de rover betrouwbaar rijdt).
-- **Budget:** het totale budget is **krap** ten opzichte van wat al is uitgegeven;
-  elke uitbreiding moet worden afgewogen.
-- **Levertijden:** alleen de Romi-aandrijflijn + encoders zijn nog onderweg
-  (verwacht **2026-12-05**); de overige onderdelen zijn binnen en het accupack is
-  gebouwd, dus alleen hardwareverificatie op de Romi schuift.
+- **Budget:** het budget is **overschreden**: **€167,66 gebruikt + ≈€22,45 te
+  bestellen ≈ €190** tegen een doel van **~€150** (**≈+27%**). Elke uitbreiding
+  moet worden afgewogen; de **goedkope variant (#41)** loopt als mitigerend spoor
+  mee.
+- **Fysieke afwerking:** de Romi-aandrijflijn + encoders zijn **binnen**
+  (geverifieerd **2026-12-05**, #1 gesloten). Alleen montage/verificatie
+  (**#5 → #10 → #6 → {#14/#15/#9}**, poort **#48**) schuift nog; er zijn geen
+  open levertijden meer.
 
 ## Constraints
 - **Budget:** ~€150 **totaal voor het hele project tot nu toe** (inclusief de al
   bestelde Romi/accu-onderdelen); overschrijden alleen in overleg en met een goede
-  afweging.
+  afweging. **Stand 2026-12-06:** **€167,66 gebruikt + ≈€22,45 te bestellen
+  ≈ €190** (**≈+27%**); de goedkope variant (#41) is het mitigerende spoor.
 - **Hardware (bestaand):** ESP32 DevKitC V1, TB6612FNG, 2× HC-SR04, MPU-6050,
   4× TCRT5000, 2S 18650 + MP1584 buck, Pololu Romi + encoders.
 - **Communicatie:** Nederlands voor docs, Engels voor code en commits

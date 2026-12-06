@@ -88,8 +88,10 @@ PWM_tot   = clamp( PID-uitgave + duty_ff , ±MOTOR_MAX_DUTY )   (+ obstakel-rem,
 - **Minder integraal-activiteit** bij een setpoint-stap; snelheid blijft gelijk
   bij dalende `v_bat`.
 - `v_bat` = echte accuspanning (`sensors.bat_voltage`, ADC1 GPIO33). Onbekend of
-  ≤ 0 (bijv. werkbank zonder accu) → **geen** feed-forward: PID-only, en de
-  accu-noodstop houdt de motoren toch tegen. De totale duty blijft begrensd op
+  ≤ 0 (bijv. werkbank zonder accu, of de deler is nog niet aangesloten — #21) →
+  **geen** feed-forward: PID-only, en de accu-noodstop houdt de motoren toch
+  tegen. Tot de deler is gekalibreerd (**#21**) en de keten op de rover is getest
+  (**#48**) is dit een bewuste beperking. De totale duty blijft begrensd op
   `±MOTOR_MAX_DUTY`; geen verandering aan noodstop, time-out of accu-drempels.
 - Pure logica in `control_logic.h` (`battery_feedforward_duty`,
   `duty_with_feedforward`), native getest (`pio test -e native`, issue #34).

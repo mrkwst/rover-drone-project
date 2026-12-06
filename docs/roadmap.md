@@ -10,17 +10,22 @@ moeten uitzoeken). Zie ook [`vision.md`](vision.md).
 ---
 
 ## Mijlpaal 1: De rover rijdt op afstand
-Grotendeels **code-klaar**. Alleen de **Romi-aandrijflijn + encoders** worden nog
-verwacht (levering **2026-12-05**); alle overige onderdelen zijn binnen en het
-**accupack is gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck 5,0 V). Assemblage
-(#5) wacht op de Romi; de spanningsdeler (#4/#21) is nog open.
+**Code-klaar**; alleen de fysieke stappen resten nog. De **Romi-aandrijflijn +
+encoders zijn binnen** (geverifieerd **2026-12-05**, #1 gesloten) en het
+**accupack is gebouwd** en definitief gemeten: cellen **4,22 / 4,19 V**
+(**2026-12-06**), pack **≈8,4 V** vol, buck 5,0 V. De eerdere 4,00/4,00 V was de
+pre-charge-meting. Volgorde: **#5 → #10 → #6 → {#14/#15/#9}**, poort **#48**.
+De spanningsdeler (#4/#21) is nog open.
+- **Budgetstatus:** **€167,66 gebruikt + ≈€22,45 te bestellen ≈ €190** tegen een
+  doel van **~€150** (**≈+27%**). De **goedkope variant (#41)** loopt als
+  mitigerend spoor mee met een kostenupdate per mijlpaal.
 - **Uitkomst (meetbaar):** vanaf het ground station rijdt de rover vooruit/
   achteruit en draait; de telemetrie toont de encodersnelheid en de PID **volgt
   het setpoint binnen ~10%**; de obstakelstop grijpt in; de noodstop werkt.
 - **Belangrijkste onderdelen:** Romi + encoders monteren, encoder-verificatie,
   WASD-besturing, PID-tuning.
 - **Risico's:** encoder-richting/CPR-omrekening, PID-instabiliteit,
-  draadbreuk/soldeerwerk.
+  draadbreuk/soldeerwerk, budgetoverschrijding.
 - **Spikes:** de 2880-tick-encodertest (28.800 ticks per 10 wielslagen); de PID-ramp op de bank.
 
 ## Mijlpaal 2: Autonoom op een parcours

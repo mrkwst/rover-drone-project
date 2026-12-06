@@ -5,7 +5,7 @@
 
 # mini — Rover → Drone Familie Project
 
-**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, IMU/sonar/lijnsensoren geverifieerd) · **accupack gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck 5,0 V) · **onderweg:** Romi-chassis + encoders (levering verwacht **2026-12-05**) · **bestelling compleet**
+**Status:** Elektronica-bring-up **klaar** (flash + WiFi-AP + WebSocket beide richtingen getest, IMU/sonar/lijnsensoren geverifieerd) · **accupack gebouwd en definitief gemeten** (cellen 4,22/4,19 V op 2026-12-06, pack ≈8,4 V, buck 5,0 V) · **Romi-chassis + encoders binnen** (geverifieerd 2026-12-05, #1 gesloten) · **M1 code-klaar**; fysieke stappen: #5 → #10 → #6 → {#14/#15/#9}, poort #48
 
 ---
 
@@ -25,9 +25,9 @@ onderdelen of nog te bouwen
 | HC-SR04 ×2 | ✅ | non-blocking + mediaanfilter getest |
 | TCRT5000 ×4 | ✅ | drempel gevalideerd op montagehoogte (#18) |
 | Buck MP1584 | ✅ | 5,0 V gemeten (2026-12-05; eerder 5,06 V) (#2) |
-| Encoders | ⏳ | levering verwacht **2026-12-05**; 2880 ticks per wielomwenteling (28.800 per 10 slagen) nog verifiëren (#10) |
-| Accu + 2S BMS | 🟡 | pack gebouwd en gemeten; #11 open (aankoppelen, deler #4/#21) |
-| Romi-aandrijflijn | ⏳ | levering verwacht **2026-12-05** (#5) |
+| Encoders | ✅ | binnen (2026-12-05, #1); 2880 ticks per wielomwenteling (28.800 per 10 slagen) nog verifiëren (#10) |
+| Accu + 2S BMS | 🟡 | pack gebouwd en definitief gemeten: cellen 4,22/4,19 V (2026-12-06), pack ≈8,4 V; #11 open (aankoppelen, deler #4/#21) |
+| Romi-aandrijflijn | ✅ | binnen (2026-12-05, #1); assemblage #5 `in-progress` |
 | Externe noodstop | ⏳ | nog bouwen (#16) |
 
 **Firmware / ground station**
@@ -73,8 +73,8 @@ onderdelen of nog te bouwen
 | M3 200-set Standoff/Screw/Nut | OTRONIC | ✅ Besteld |
 | Mini sleutel M2.5/M3/M4 | OTRONIC | ✅ Besteld |
 | ~~2WD Chassis (DollaTek)~~ | ~~Amazon~~ | ↩️ **Retour** (encoderprintjes ontbraken) |
-| Pololu Romi Chassis Kit - Black | Opencircuit | ✅ Besteld |
-| Pololu Magnetic Encoder Paar (12 CPR) | Opencircuit | ✅ Besteld |
+| Pololu Romi Chassis Kit - Black | Opencircuit | ✅ Binnen (2026-12-05) |
+| Pololu Magnetic Encoder Paar (12 CPR) | Opencircuit | ✅ Binnen (2026-12-05) |
 
 > Totalen, prijzen en toelichting per regel: zie **[`docs/bom.md`](docs/bom.md)**.
 
@@ -83,8 +83,8 @@ onderdelen of nog te bouwen
 ## 🚀 Quick Start
 
 > **Nu al bruikbaar:** firmware flashen en het ground station tegen de nep-rover
-> draaien kan zonder Romi. **Rijden op de echte rover** kan zodra het Romi-chassis
-> + de encoders binnen zijn (levering verwacht **2026-12-05**). Zie de status-tabel
+> draaien kan zonder Romi. **Rijden op de echte rover** is nu mogelijk: de Romi +
+> encoders zijn binnen (2026-12-05). Rond eerst #5 en #10 af. Zie de status-tabel
 > hierboven.
 
 > **Nieuw hier / zelf bouwen?** Volg de volledige **bouwgids: [docs/build.md](docs/build.md)**
@@ -255,7 +255,7 @@ rover-drone/
 > **Ground station zonder rover:** start `python groundstation/sim_rover.py` en richt
 > het dashboard erop: `python dashboard.py --ip 127.0.0.1 --port 8080 --pid-step 200`.
 > De nep-rover bootst het hele WebSocket-protocol na (issue #25) — handig zolang de
-> Romi onderweg is, en de basis van de CI-tests.
+> rover nog niet rijdt, en de basis van de CI-tests.
 
 ---
 

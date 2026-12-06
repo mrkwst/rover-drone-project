@@ -144,6 +144,7 @@ Bewaard zodat je dezelfde fouten niet maakt:
 - De **5 A Type T-zekering** en het lokale P-clips/tape-materiaal zijn nog niet
   geprijsd en zitten dus niet in dit totaal.
 - De accu-onderdelen (houders + BMS + lader, €19,00) zijn **29-11** besteld en
-  **binnen**; het accupack is **gebouwd** (cellen 4,00/4,00 V, pack 8,0 V, buck
-  5,0 V). De Romi-aandrijflijn + encoders (€51,50) zijn **onderweg** (verwacht
-  **2026-12-05**).
+  **binnen**; het accupack is **gebouwd** en **definitief gemeten**: cellen
+  **4,22 / 4,19 V** (2026-12-06), pack **≈8,4 V** vol, buck **5,0 V**;
+  **#1 gesloten**. De Romi-aandrijflijn + encoders (€51,50) zijn **binnen**
+  (geverifieerd **2026-12-05**).
