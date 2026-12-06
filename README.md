@@ -92,6 +92,7 @@ mee-versioneerd.
 | Document | Wat |
 |---|---|
 | [`docs/wiring.md`](docs/wiring.md) | Complete schakeling, pinout, gotchas en testpunten |
+| [`docs/mounting.md`](docs/mounting.md) | Mechanisch montageplan: carrier-board, zones, rails, voeding en signaalroutes |
 | [`docs/pinout_reference.md`](docs/pinout_reference.md) | Printbare A6-referentiekaart + WebSocket-protocol |
 | [`docs/esp32_header_labels.md`](docs/esp32_header_labels.md) | De opdruk van dit bord (VP/VN/RX0/TX0 = welke GPIO?) |
 | [`docs/pid_tuning.md`](docs/pid_tuning.md) | PID tunen: testmodi, simulatiemodus, procedure, telemetrie |

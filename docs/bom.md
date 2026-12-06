@@ -33,7 +33,8 @@ Ruwe data: [`bom.csv`](bom.csv). Peildatum: **5 dec 2026**, prijzen in € **inc
 
 **Subtotaal op de rover: €121,91**
 
-> **In bezit:** 1k- en 2k-weerstanden voor de spanningsdelers van de 5 V-echo's.
+> **In bezit:** 1k- en 2k-weerstanden voor de 5 V-delers van de HC-SR04-echo's
+> én de vier encoderkanalen; 2× 100k + 10k voor de accu-deler.
 > **Nog nodig:** soldeertin en een multimeter. Draad en krimpkous staan in de
 > sectie hieronder.
 
@@ -63,10 +64,13 @@ onderaan. Werk de status bij zodra ze besteld of binnen zijn. De aansluitdetails
 | [HAUPA vlakstekkerhuls 0,25–1,5 mm² rood, 25 stuks](https://www.hornbach.nl/p/haupa-vlakstekkerhuls-0-25-1-5-mm-rood-25-stuks/6093971) | 1 pak | Hornbach | ca. 4,8 mm voor KCD1 | Te bestellen | €2,90 |
 | [JST-XH 2p set (kabel + PCB-connector)](https://www.tinytronics.nl/en/cables-and-connectors/cables-and-adapters/jst-compatible/jst-connector-with-cable-and-pcb-connector) | 5 sets | Tinytronics | buck-uit, deler | Te bestellen | €2,00 |
 | [Krimpkous kit zwart (2:1, assortiment)](https://www.tinytronics.nl/nl/gereedschap-en-montage/installatie-en-montagemateriaal/krimpkousen/krimpkous-kit-zwart) | 1 set | Tinytronics | isolatie/trekontlasting | Te bestellen | €4,00 |
-| [Perfboard 5×7 cm dubbelzijdig](https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig) | 1 | Tinytronics | deler vast monteren | Te bestellen | €0,80 |
+| [Perfboard 5×7 cm dubbelzijdig](https://www.tinytronics.nl/nl/gereedschap-en-montage/prototyping-toebehoren/experimenteer-printplaten/experimenteer-printplaat-5cm*7cm-dubbelzijdig) | 1 | Tinytronics | optioneel (werkbank); delers zitten op het carrier-board | Te bestellen | €0,80 |
 | [Tyraps set 75 stuks zwart](https://www.tinytronics.nl/en/tools-and-mounting/installation-and-mounting-material/cable-ties-zip-ties-tyraps/perel-set-with-nylon-cable-ties-tyraps-75-pieces-black) | 1 set | Tinytronics | kabelmanagement | Te bestellen | €1,75 |
 | P-clips / dubbelzijdig tape | 1 set | — | kabelmanagement | Te bestellen (lokaal) | n.v.t. |
-| 1k/2k-weerstanden (spanningsdeler) | 4 | eigen voorraad | deler | **In bezit** | €0,00 |
+| 1k-weerstanden (1kΩ, 1/4 W) | 6 | eigen voorraad | 5 V-deler: HC-SR04 Echo ×2 + encoder A/B ×4 | **In bezit** | €0,00 |
+| 2k-weerstanden (2kΩ, 1/4 W) | 6 | eigen voorraad | 5 V-deler: HC-SR04 Echo ×2 + encoder A/B ×4 | **In bezit** | €0,00 |
+| 100k-weerstanden (100kΩ, 1/4 W) | 2 | eigen voorraad | accu-deler: 2× 100k in serie = 200k | **In bezit** | €0,00 |
+| 10k-weerstand (10kΩ, 1/4 W) | 1 | eigen voorraad | accu-deler: onderkant, 21:1 | **In bezit** | €0,00 |
 
 **Subtotaal voeding & bekabeling: €22,45** (excl. de 5 A Type T-zekering en het
 lokale P-clips/tape-materiaal, die nog geen prijs hebben).

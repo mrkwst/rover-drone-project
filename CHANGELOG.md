@@ -10,6 +10,13 @@ in de telemetrie als `fw`; houd die gelijk aan het tagnummer.
 ## [Unreleased]
 
 ### Toegevoegd
+- Documentatie (#79): **mechanisch montageplan** `docs/mounting.md` voor de
+  eigen carrier-board (perfboard **30 × 42 gaten**, **76 × 107 mm**): zones,
+  board-rails, sterpunt-voeding, signaaltabel met pin-nummers uit
+  `firmware/src/pinout.h`, 1k/2k- en 200k/10k-delers, off-board-plaatsing en
+  board-op-Romi-montage. Eén SVG-schema
+  **`docs/images/mounting_layout.svg`** (bovenaanzicht + voornaamste
+  verbindingen), documentatie-index en `docs-check` bijgewerkt. Docs-only.
 - Telemetrie (#30): **`"v":1` en monotone uint32 `seq`** in elk frame.
   **Instelbare rate `{"tlm":N}`** (Hz, default 50, bereik 1..100) en
   client-gestuurde replay **`{"since":N}`** (alleen deze client, `0` = alles
