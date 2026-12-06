@@ -37,7 +37,7 @@ RIJ 2:  3V3  GND  D15  D2   D4   D16  D17  D5   D18  D19  D21  RX0  TX0  D22  D2
 | Opdruk | Is | Gebruik |
 |---|---|---|
 | **`VIN`** (eerste pin, naast `GND`) | **5 V ingang** | HC-SR04 `VCC`, encoderprintjes `VCC` |
-| **`VN`** (naast `VP`) | **GPIO 39** | Lijnsensor L1 (ADC1, 3,3 V, input-only) |
+| **`VN`** (naast `VP`) | **GPIO 39** | Lijnsensor L1 (digitaal, input-only; firmware leest via ADC — #18) |
 
 De ene is **5 V**, de andere een **3,3 V-ADC-pin**. Verwisselen = de HC-SR04 krijgt
 3,3 V (werkt niet) of een ADC-pin krijgt 5 V (kan de ESP32 slopen).
@@ -76,10 +76,10 @@ rechtstreeks aan het `BOOT`-knopje solderen. Zie issue #16.
 | `D25` | 25 | Encoder LB | via 1k/2k deler |
 | `D33` | 33 | Accu-ADC | ADC1, 21:1 deler |
 | `D32` | 32 | Buzzer | |
-| `D35` | 35 | Lijnsensor R2 | ADC1, input-only |
-| `D34` | 34 | Lijnsensor R1 | ADC1, input-only |
-| `VP` | **36** | Lijnsensor L2 | ADC1, input-only |
-| `VN` | **39** | Lijnsensor L1 | ADC1, input-only |
+| `D35` | 35 | Lijnsensor R2 | digitaal, input-only |
+| `D34` | 34 | Lijnsensor R1 | digitaal, input-only |
+| `VP` | **36** | Lijnsensor L2 | digitaal, input-only |
+| `VN` | **39** | Lijnsensor L1 | digitaal, input-only |
 | `D15` | 15 | US achter `Echo` | ⚠️ strapping — via 1k/2k deler |
 | `D2` | 2 | US achter `Trig` | |
 | `D4` | 4 | Motor STBY | |

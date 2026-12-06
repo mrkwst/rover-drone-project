@@ -52,7 +52,7 @@ US Rear Echo   → GPIO 15  ● ⚠
                 └──▶ ESP32 GPIO (3.3V max)
 
 ═════════════════════════════════════════════════════════════════════════
-TCRT5000 LINE SENSORS (4x, 1×3 Digitaal)    BATTERY MONITOR
+TCRT5000 LINE SENSORS (4x, 1×3 digitaal)    BATTERY MONITOR
 ═════════════════════════════════════════════════════════════════════════
 Line L2 (linksbuiten)  → GPIO 36  ● 0/1    Bat Voltage → GPIO 33  ● ADC1
 Line L1 (linksbinnen)  → GPIO 39  ● 0/1    Divider: 200k/10k (2× 100k + 10k) = 21:1
@@ -60,7 +60,8 @@ Line R1 (rechtsbinnen) → GPIO 34  ● 0/1    Max 8.4V → 0.4V (veilig)
 Line R2 (rechtsbuiten) → GPIO 35  ● 0/1    Meet op ADC1_CH5 (GPIO33)
 
 ✅ 3-pins digitaal: VCC/GND/OUT. OUT is binair 0/1 en gaat DIRECT op de GPIO.
-✅ TCRT5000 op 3V3 (BESLISSING) - geen deler, geen ADC-lezing.
+✅ TCRT5000 op 3V3 (BESLISSING) - geen deler.
+   De firmware leest de pin via de ADC (0/≈4095) - binair bruikbaar; leeswijze #18.
    GPIO 34-39 zijn input-only en NIET 5V-tolerant.
 HC-SR04 moet 5V - Echo verplicht via 1k/2k deler.
 

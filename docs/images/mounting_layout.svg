@@ -158,10 +158,10 @@
 <text x="896" y="764" class="calloutMono" text-anchor="start">pinvolgorde op opdruk</text>
 <text x="896" y="778" class="calloutMono" text-anchor="start">motoruit → pads</text>
 <g fill="#b91c1c" stroke="#7f1d1d" stroke-width="1">
-  <rect x="880" y="610" width="7" height="7"/><rect x="880" y="625" width="7" height="7"/>
-  <rect x="880" y="655" width="7" height="7"/><rect x="880" y="670" width="7" height="7"/>
+  <rect x="880" y="610" width="5" height="5"/><rect x="880" y="625" width="5" height="5"/>
+  <rect x="880" y="655" width="5" height="5"/><rect x="880" y="670" width="5" height="5"/>
 </g>
-<text x="892" y="626" class="tiny" text-anchor="start">4× motoruit</text>
+<text x="892" y="626" class="tiny" text-anchor="start">4× motoruit → pads</text>
 
 <!-- MPU-6050: body 20,3 × 15,2 mm; socket 1×8, rij 22, kol 12–19 -->
 <rect x="649.7" y="635.2" width="101.6" height="76.2" fill="#ede9fe" stroke="#7c3aed" stroke-width="2" rx="4"/>
@@ -197,7 +197,7 @@
 <text x="606" y="898" class="zone" text-anchor="middle">MP1584</text>
 <text x="606" y="912" class="microMono" text-anchor="middle">8 pinnen</text>
 <text x="606" y="926" class="microMono" text-anchor="middle">2 per hoek</text>
-<text x="606" y="940" class="microMono" text-anchor="middle">IN± / OUT± · 4×2</text>
+<text x="606" y="940" class="microMono" text-anchor="middle">IN±/OUT±: opdruk</text>
 <text x="551" y="984" class="microMono" text-anchor="start">22 × 17 mm · kol 4–12 · rij 35–42</text>
 
 <!-- Accu-deler 200k/10k: kol 12–20, rij 35–41 -->
@@ -302,7 +302,7 @@
 <g data-socket="tcrt" fill="#ffffff" stroke="#b45309" stroke-width="1">
   <circle cx="347.3" cy="1096" r="2.4"/><circle cx="360" cy="1096" r="2.4"/><circle cx="372.7" cy="1096" r="2.4"/>
 </g>
-<text x="277" y="1112" class="micro" text-anchor="middle">VCC · GND · OUT (digitaal, 3V3) · OUT direct op GPIO · geen deler</text>
+<text x="277" y="1112" class="micro" text-anchor="middle">VCC · GND · OUT · 3V3 · OUT direct op GPIO</text>
 <text x="135" y="1128" class="tiny" text-anchor="middle">L2 36</text>
 <text x="210" y="1128" class="tiny" text-anchor="middle">L1 39</text>
 <text x="285" y="1128" class="tiny" text-anchor="middle">R1 34</text>
@@ -370,7 +370,7 @@
 <text x="1200" y="328" class="bold" text-anchor="start">TB6612FNG</text>
 <text x="1300" y="328" class="small" text-anchor="start">VCC 3V3 · STBY 4 · AIN1 5 · AIN2 18 · PWMA 19</text>
 <text x="1300" y="344" class="small" text-anchor="start">BIN1 21 · BIN2 22 · PWMB 23</text>
-<text x="1300" y="360" class="small" text-anchor="start">2×8 socket · VM/GND via klem · AO/BO → motoren</text>
+<text x="1300" y="360" class="small" text-anchor="start">2×8 socket · VM/GND via klem · AO/BO → motoren (pads)</text>
 <text x="1200" y="378" class="bold" text-anchor="start">MPU-6050</text>
 <text x="1300" y="378" class="small" text-anchor="start">I²C (Wire1): SDA 16 · SCL 17 · 4,7 kΩ pull-ups → 3V3</text>
 <text x="1200" y="398" class="bold" text-anchor="start">HC-SR04 voor</text>

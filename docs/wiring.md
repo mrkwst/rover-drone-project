@@ -227,16 +227,28 @@ accupack (**8,0 V**, pre-charge) gemeten: **5,0 V** (2026-12-05). Module is goed
 ## 🔧 TB6612FNG Breakout Pinout
 
 ```
-TB6612FNG Breakout (top view, pins downward)
+TB6612FNG Breakout (top view, 2×8 = 16 pinnen; volgorde volgens moduleopdruk)
 
-  ┌─────────────────────────────────────┐
-  │  VM    VCC   GND   STBY  AIN1  AIN2 │  ← Motor Power, Logic, Standby, In A
-  │  PWMA  BIN1  BIN2  PWMB  GND   VCC  │  ← PWM A, In B, PWM B, GND, Logic
-  │  AO1   AO2   BO1   BO2              │  ← Motor outputs
-  └─────────────────────────────────────┘
+  ┌───────────────────────────────────────┐
+  │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 1     │
+  │  ●  ●  ●  ●  ●  ●  ●  ●   ← rij 2     │
+  └───────────────────────────────────────┘
+   16 headerposities (2×8), geen losse 6+6+4-indeling.
+
+Signaalgroep (via de 2×8 female socket op het carrier-board):
+  VCC · GND · STBY · AIN1 · AIN2 · PWMA · BIN1 · BIN2 · PWMB
+
+Niet als losse rij / niet als 4-pins header:
+  AO1/AO2/BO1/BO2 zijn de motoruitgangen. Soldeer de motordraden direct op
+  de bijbehorende pinnen/pads (Romi-motordraden). Er komt geen aparte
+  4-pins connector naast de module.
+
+Los van de socket (20 AWG):
+  VM + vermogens-GND → aparte 2-pins klem of gesoldeerde carrier-pads
+  naast de 2×8-socket.
 
 Onze wiring:
-  VM     → 2S Battery (7.4V) direct
+  VM     → 2S Battery (7.4V) direct (2-pins klem/pad, niet via socket)
   VCC    → ESP32 3V3 (3,3 V-logica; geen aparte regulator)
   GND    → twee pinnen: vermogens-GND → −sterpunt (20 AWG);
            logica-GND → GND-rail (22 AWG)
@@ -247,9 +259,13 @@ Onze wiring:
   BIN1   → GPIO 21
   BIN2   → GPIO 22
   PWMB   → GPIO 23 (LEDc Ch 1)
-  AO1/AO2 → Linker motor (rood/zwart)
-  BO1/BO2 → Rechter motor (rood/zwart)
+  AO1/AO2 → Linker motor (rood/zwart), direct gesoldeerd
+  BO1/BO2 → Rechter motor (rood/zwart), direct gesoldeerd
 ```
+
+> **De pinvolgorde is module-specifiek.** Dit breakout is **2×8 (16 pinnen)**;
+> de **opdruk op de module is leidend**. Ga niet uit van de oude 6+6+4-aanname.
+> Markeer `AO1/AO2/BO1/BO2` als **pad/gesoldeerd**, niet als losse rij.
 
 > **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
 > - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
@@ -750,7 +766,8 @@ Hoogte boven grond: 3-5mm
 
 De bestelde TCRT5000-modules zijn **3-pins digitaal**: `VCC`, `GND` en `OUT`. Ze gaan
 op **3V3**; `OUT` is een **binair 0/1-signaal** van 3,3 V-niveau en gaat **direct op de
-GPIO** — géén deler en géén ADC-lezing.
+GPIO** — géén deler. **De firmware leest de pin via de ADC (0/≈4095), dus binair
+bruikbaar**; de eigenlijke leeswijze/threshold is **#18** (geen firmwarewijziging hier).
 
 GPIO **34, 35, 36, 39** zijn **input-only en NIET 5V-tolerant**. De module zet zijn
 uitgang op voedingsspanning af, dus op 5 V zou er tot 5 V op een 3,3 V-pin komen →
@@ -768,19 +785,72 @@ wél een deler (zie de encodersectie).
 
 De lijnsensor slaat in de praktijk **volledig om**: `OUT` is laag (0) of hoog (3,3 V),
 met vrijwel niets ertussen. Dat past bij de **3-pins digitale module**: de comparator
-op de module maakt er al een **0/1-signaal** van. Voor lijndetectie is dat genoeg —
-zwart/wit onderscheiden is alles wat we nodig hebben. De gewogen `line_pos` wordt dus
-een **discrete stand per sensor** in plaats van een vloeiende positie; de resolutie is
-niet groter dan vier sensoren.
+op de module maakt er al een **0/1-signaal** van.
 
-> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet `OUT` hoog
-> blijven en op **zwarte tape** laag. Klopt dat niet, dan is de **montagehoogte**
+> **Let op — hardware en firmware zijn niet hetzelfde.** De **hardware** is een 3-pins
+> digitale module, maar de **firmware leest de pin met `analogRead`** en ziet
+> **0/≈4095**. Dat is **binair bruikbaar** (drempel `LINE_THRESHOLD`); de eigenlijke
+> leeswijze/resolutie valt onder **#18**. Hier is **geen firmwarewijziging** gedaan.
+
+Voor lijndetectie is dat genoeg — zwart/wit onderscheiden is alles wat we nodig
+hebben. De gewogen `line_pos` wordt dus een **discrete stand per sensor** in plaats
+van een vloeiende positie; de resolutie is niet groter dan vier sensoren.
+
+> **Daarom bij montage testen:** op 3–5 mm boven een **witte** vloer moet de waarde
+> hoog blijven en op **zwarte tape** laag. Klopt dat niet, dan is de **montagehoogte**
 > verkeerd — niet de sensor.
 
 > ⚠️ **"0" betekent niet "stuk".** Een TCRT5000 die naar het plafond kijkt krijgt geen
 > reflectie en geeft **laag**. Dat is de normale rustwaarde. Een hand of papiertje
 > ervoor laat hem direct **hoog** worden. Dit kostte ons een valse alarmronde: de
 > eerste meting gaf 0 op alle vier en leek op een voedingsfout.
+
+<!-- docs-test:historisch:start -->
+### 🗄️ Historisch — validatiemetingen (#18, 2026-11-29; vervallen)
+
+> **Status: historisch / vervallen.** Deze metingen horen bij de eerdere
+> **analoge** aanname. Ze zijn bewaard omdat `firmware/src/pinout.h` er nog naar
+> verwijst (`LINE_THRESHOLD`), maar de **hardware** is inmiddels de **3-pins
+> digitale module**. De getallen hieronder zijn dus **niet** de actuele
+> specificatie; de leeswijze/threshold is **#18**.
+
+Alle vier de kanalen zijn gemeten met een testsketch (8× gemiddelde per sample,
+12-bit, 11 dB attenuatie):
+
+| Kanaal | GPIO | Min (niets/zwart) | Max (wit papier) | Bereik |
+|---|---|---|---|---|
+| L2 | 36 | 0 | **3566** | 3566 |
+| L1 | 39 | 0 | **3568** | 3568 |
+| R1 | 34 | 0 | **3559** | 3559 |
+| R2 | 35 | 0 | **3540** | 3540 |
+
+**Conclusies (destijds):**
+- Alle vier werken en geven de **volle 3,3 V-slag** (0 → ~3560 counts)
+- De vier liggen binnen **30 counts** van elkaar → geen uitschieter, geen slechte soldering
+- `LINE_THRESHOLD 2000` was **gevalideerd**: wit geeft geïnverteerd ~535, zwart 4095 — 2000 zit ruim tussen beide
+
+Ook op montagehoogte getest (issue #18): dezelfde vier kanalen, maar nu met het
+array **dicht bij een oppervlak** — dus op de hoogte waar ze straks onder de rover
+hangen.
+
+| Kanaal | GPIO | Donker | Wit | Marge |
+|---|---|---|---|---|
+| L2 | 36 | **25** | **3617** | 3592 |
+| L1 | 39 | **38** | **3619** | 3581 |
+| R1 | 34 | **297** | **3734** | 3437 |
+| R2 | 35 | **17** | **3583** | 3566 |
+
+**Conclusie (destijds): geen aanpassing nodig.** Zwart bleef laag (17-300) en wit
+zat tegen de verzadiging (3580-3730). Geïnverteerd: wit ~580, zwart ~4045 →
+`LINE_THRESHOLD 2000` zat met ~1400 marge aan beide kanten.
+
+> ⚠️ **R1 (GPIO34) had een hogere donkerwaarde: ~300 i.p.v. ~20-40.** Geen
+> probleem voor de drempel, maar een lichte onbalans tussen de vier modules.
+
+> **Kanttekening (historisch):** de exacte hoogte is niet gemeten. Bij montage op
+> het echte dek is een korte hercontrole verstandig — met de rover op een **witte
+> vloer met zwarte tape**.
+<!-- docs-test:historisch:end -->
 
 ---
 
@@ -962,7 +1032,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 4. **GPIO 12 (US Front Echo)**: Is strapping pin (MTDI). Werkt na boot, maar **moet laag zijn tijdens boot**! Spanningsdeler zorgt ervoor.
 5. **GPIO 15 (US Rear Echo)**: Is strapping pin (MTDO). Moet laag zijn tijdens boot.
 6. **GPIO 14, 25, 26, 27**: Encoder pinnen - input met pull-up. **Alle signalen via 1k/2k deler** (encoderprintje draait op 5V). GPIO 34-39 zijn de enige echt input-only pinnen.
-7. **GPIO 32, 33, 34, 35, 36, 39**: ADC1 pinnen - **werken NORMAAL met WiFi** (geen ADC2 workaround meer!).
+7. **GPIO 33** = **ADC1** (accu-deler, werkt normaal met WiFi) · **GPIO 32** = output/PWM (buzzer) · **GPIO 34/35/36/39** = **input-only, digitaal gebruikt** (TCRT5000; de firmware leest via de ADC, zie #18).
 8. **I²C op Wire1 (GPIO 16/17)**: Wire0 (GPIO 21/22) conflict met motor driver!
 9. **TB6612FNG STBY (GPIO 4)**: Moet HIGH voor motoren werken. Default LOW = motors vrij.
 10. **Buck converter**: MP1584 is **vast 5 V** (geen potmeter) — nagemeten 5,0 V (2026-12-05; eerder 5,06 V). **Nooit USB + buck tegelijk** op de ESP32, en let op de polariteit van de accu (geen ompoolbeveiliging).

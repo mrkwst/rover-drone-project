@@ -125,7 +125,7 @@ randconnector** binnen. Ze krijgen dus **geen female socket** op het board:
 | Module | Pinnen | Aansluiting | Bijzonderheden |
 |---|---:|---|---|
 | **HC-SR04 ×2** | 1× 4 per stuk | 2× **JST-XH 4p** (of 1× 4-pins randheader) | `VCC` op de **5V-rail** (ESP32 `VIN`), niet op 3V3. |
-| **TCRT5000 ×4** | 1× 3 per stuk | 4× **JST-XH 3p** (of 1× 3-pins randheader) | **3-pins digitaal** (`VCC`/`GND`/`OUT`). `VCC` op **3V3**, `OUT` **direct op de GPIO** (34/35/36/39), **geen deler**. `OUT` is **binair 0/1**; geen `AO`/analoge uitgang. |
+| **TCRT5000 ×4** | 1× 3 per stuk | 4× **JST-XH 3p** (of 1× 3-pins randheader) | **3-pins digitaal** (`VCC`/`GND`/`OUT`). `VCC` op **3V3**, `OUT` **direct op de GPIO** (34/35/36/39), **geen deler**. `OUT` is **binair 0/1**; er is **geen `AO`-pin**. |
 | **Encoders ×2** | 1× 4 per stuk | 2× **JST-XH 4p** | 5 V; A/B via de **1k/2k-deler**. |
 
 #### Strips en aantallen
@@ -310,10 +310,13 @@ hangt op **Wire1 (GPIO16/17)** met **4,7 kΩ pull-ups** naar 3V3, zoals in de
 pinout-tabel van [`wiring.md`](wiring.md).
 
 De **ADC2-pinnen** (GPIO **25/26/27/14/12/15/2**) gebruiken we alleen
-**digitaal**. De enige **analoge** meting is de accu op **GPIO33** (ADC1). De
-**TCRT5000's** geven een **digitaal 0/1-signaal** en zitten op GPIO
-**34/35/36/39** (input-only); die pinnen zijn ADC1-capabel, maar we lezen ze
-**digitaal**.
+**digitaal**. Alleen de accu op **GPIO33** (ADC1) wordt als **continue
+meetwaarde** gebruikt.
+
+De **TCRT5000's** zijn **3-pins digitale modules** en zitten op GPIO
+**34/35/36/39** (input-only). De firmware leest die pin met de **ADC
+(0/≈4095)** — **binair bruikbaar**; de eigenlijke leeswijze/threshold is
+**#18** en vraagt **geen** wijziging in deze documentatie.
 
 ### 5.1 Controle tegen `firmware/src/pinout.h`
 
