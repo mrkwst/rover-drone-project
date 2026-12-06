@@ -83,6 +83,7 @@ kloppen.
 
 ---
 
+<a id="3-board-rails"></a>
 ## 3. Board-rails
 
 Er zijn drie rails op het board, plus één aparte motorretour:
@@ -115,10 +116,20 @@ Er zijn drie rails op het board, plus één aparte motorretour:
   **aparte 20 AWG-ader** naar het **−sterpunt** (motorgnd). Verbind die twee op
   het board **niet extra** door: zo veroorzaakt de motorstroom geen spanningsval
   over de signaal-GND en blijven de ADC-waarden stabiel.
-- **Meet eerst de continuïteit tussen de twee GND-pinnen** (§10.2/§10.3). Zijn ze
-  intern doorverbonden, dan is scheiding op het board niet mogelijk; kies dan één
-  dikke retour naar het −sterpunt en houd de signaal-GND-rail daar via het
-  sterpunt van gescheiden.
+- **Meet eerst de continuïteit tussen de twee GND-pinnen** (§10.2/§10.3); de
+  uitkomst bepaalt de bedrading. Zie de fallback hieronder.
+
+> **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
+> - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
+>   GND-rail (22 AWG).
+> - **0 Ω (intern verbonden):** er is dan **geen** aparte logica-GND-aansluiting.
+>   Gebruik **één 20 AWG** van de TB6612-GND-pinnen naar het **−sterpunt** en leg
+>   **géén** 22 AWG van de GND-rail naar de logica-GND. De logica-referentie loopt
+>   via het −sterpunt en de GND-rail en neemt het spanningsverschil over die 20 AWG
+>   mee: ongeveer **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
+>   Meet daarom `GND-rail – −sterpunt = 0 Ω` (niet `GND-rail – logica-GND`).
+>
+> Zie §[10.2](#10-montagevolgorde-en-controle) voor de meetcontrole.
 
 Kleur is een hulpmiddel, geen bewijs: label de rails daarnaast met **5V**,
 **3V3**, **GND** en **MOTOR-GND**. Gebruik voor de motorretour bij voorkeur een
@@ -243,6 +254,7 @@ dit document mee.
 
 ---
 
+<a id="6-delers"></a>
 ## 6. Delers
 
 Alle delers zitten op het **carrier-board** (de deler-bank en de accu-deler);
@@ -277,6 +289,7 @@ De zes delers zitten in de **deler-bank** links/voor. De 1k zit in de
 signaalleiding, de 2k van het knooppunt naar de **GND-rail**. Soldeer ze vast,
 met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 
+<a id="62-accu-200k10k"></a>
 ### 6.2 Accu: 200k/10k
 
 ```
@@ -393,6 +406,7 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 
 ---
 
+<a id="10-montagevolgorde-en-controle"></a>
 ## 10. Montagevolgorde en controle
 
 ### 10.1 Volgorde
@@ -430,9 +444,8 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - [ ] `−sterpunt` → TB6612 **vermogens-GND** (20), buck `IN−` (22), GND-rail (22);
       GND-rail → ESP GND/TB6612 logica-GND/sensoren GND (22) en delerbodems (26);
       deler-10k (26).
-- [ ] Continuïteit tussen de **twee GND-pinnen van de TB6612** gemeten. Zijn ze
-      intern doorverbonden, dan is scheiding op het bord niet mogelijk; meld dat
-      en houd de 20 AWG-vermogensretour en de GND-rail tot het sterpunt gescheiden.
+- [ ] Continuïteit tussen de **twee GND-pinnen van de TB6612** gemeten; bij
+      **0 Ω** geldt de fallback onderaan deze checklist.
 - [ ] Alle pin-nummers gecontroleerd tegen `firmware/src/pinout.h`.
 - [ ] 6× 1k/2k-deler (US ×2 + encoder A/B ×4) en accu-deler 200k/10k.
 - [ ] TCRT5000's onder de bodemplaat, 3–5 mm boven de vloer.
@@ -444,6 +457,19 @@ met krimpkous over de solderingen; geen breadboard of losse jumpers op de rover.
 - [ ] Geen kortsluiting `+`/`−`; 5V-rail (buck) gemeten vóór de ESP-aansluiting
       en 3V3 gemeten bij de eerste power-on.
 
+> **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
+> - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
+>   GND-rail (22 AWG).
+> - **0 Ω (intern verbonden):** er is dan **geen** aparte logica-GND-aansluiting.
+>   Gebruik **één 20 AWG** van de TB6612-GND-pinnen naar het **−sterpunt** en leg
+>   **géén** 22 AWG van de GND-rail naar de logica-GND. De logica-referentie loopt
+>   via het −sterpunt en de GND-rail en neemt het spanningsverschil over die 20 AWG
+>   mee: ongeveer **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
+>   Meet daarom `GND-rail – −sterpunt = 0 Ω` (niet `GND-rail – logica-GND`).
+>
+> Zie §[10.3](#103-metingen-zonder-esp-aangesloten) voor de meetwaarden.
+
+<a id="103-metingen-zonder-esp-aangesloten"></a>
 ### 10.3 Metingen (zonder ESP aangesloten)
 
 | Meting | Verwacht |

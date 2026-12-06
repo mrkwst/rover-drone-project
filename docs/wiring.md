@@ -122,6 +122,9 @@ hebben.
 beschermdiode tilt de **hele 3,3 V-rail** op → instabiel bord, resets, rare ADC-waarden.
 Het is niet één pin die het niet leuk vindt; je kunt het hele bord slopen.
 
+**Ruwe 3V3-stroomschatting:** MPU-6050 ≈ 4 mA + 4× TCRT5000 ≈ 10–20 mA elk +
+TB6612-logica ≈ 1–2 mA → samen ≈ **50–80 mA**, ruim binnen de ESP32-regelaar.
+
 ---
 
 ## ⚡ Motorspanning: 2S (8,4 V) vs motor (3–6 V)
@@ -156,7 +159,8 @@ buiten het huidige budget.
 > bestellijst — maar er bleek een **MP1584-module** in voorraad te liggen. Die is
 > **vast op 5 V** en op **2026-11-29 gemeten op 5,06 V** (12 V in); met het
 > accupack **5,0 V** (2026-12-05). De XL4015 is
-> daarmee van de bestellijst. Zie het projectplan §2E.
+> daarmee van de bestellijst. Zie de meetcontroles in
+> §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding).
 
 | | MP1584 |
 |---|---|
@@ -250,9 +254,12 @@ Onze wiring:
 > **Twee GND-pinnen.** Meet eerst de continuïteit ertussen:
 > - **∞ Ω (gescheiden):** vermogens-GND → −sterpunt (20 AWG) en logica-GND →
 >   GND-rail (22 AWG).
-> - **0 Ω (intern verbonden):** scheiding op het bord is niet mogelijk. Gebruik
->   dan **één 20 AWG-retour** van de TB6612-GND naar het −sterpunt; de
->   logica-GND loopt via de **GND-rail**, die op het −sterpunt is aangesloten.
+> - **0 Ω (intern verbonden):** er is dan **geen** aparte logica-GND-aansluiting.
+>   Gebruik **één 20 AWG** van de TB6612-GND-pinnen naar het **−sterpunt** en leg
+>   **géén** 22 AWG van de GND-rail naar de logica-GND. De logica-referentie loopt
+>   via het −sterpunt en de GND-rail en neemt het spanningsverschil over die 20 AWG
+>   mee: ongeveer **10–15 mV** bij ~3 A en ~15 cm 20 AWG.
+>   Meet daarom `GND-rail – −sterpunt = 0 Ω` (niet `GND-rail – logica-GND`).
 >
 > Zie [`mounting.md` §3](mounting.md#3-board-rails) en §10.
 
@@ -956,7 +963,7 @@ begint — anders zouden twee cores tegelijk de I²C-bus aansturen.
 |------|----------|-----------|
 | **Accu-pack na BMS** | **6,0–8,4V** | Multimeter op `P+` vs `P−`, schakelaar aan |
 | **Accu-draden geen sluiting** | ∞ Ω | Continuïteit `P+`–`P−` **vóór** aansluiten |
-| Buck converter OUT | 5,0 V ±0,1 V (gemeten 5,0 V op 2026-12-05; eerder 5,06 V) | Multimeter op buck OUT vs GND — al gedaan, zie §2E |
+| Buck converter OUT | 5,0 V ±0,1 V (gemeten 5,0 V op 2026-12-05; eerder 5,06 V) | Multimeter op buck OUT vs GND — al gedaan, zie §[Fysiek aansluiten — voeding](#fysiek-aansluiten-voeding) |
 | ESP32 VIN | 5.0V | Multimeter op ESP32 `VIN` (5 V-ingang; niet `VN` = GPIO39) |
 | ESP32 3.3V pin | 3.3V | Multimeter op ESP32 3.3V pin |
 | TB6612FNG VCC | 3.3V | Multimeter op TB6612 VCC pin |

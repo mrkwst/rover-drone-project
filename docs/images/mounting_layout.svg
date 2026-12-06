@@ -141,10 +141,10 @@
 <text x="580" y="685" class="tiny" text-anchor="middle" >2k naar GND</text>
 <rect x="548" y="864" width="101" height="101" fill="#dcfce7" stroke="#16a34a" stroke-width="2" rx="6"/>
 <text x="598" y="890" class="zone" text-anchor="middle" >MP1584 buck</text>
-<text x="598" y="906" class="tiny" text-anchor="middle" >IN 6,6–8,4 V</text>
+<text x="598" y="906" class="tiny" text-anchor="middle" >IN ← accu 6,6–8,4 V</text>
 <text x="598" y="920" class="tiny" text-anchor="middle" >OUT 5,0 V</text>
-<text x="598" y="934" class="tiny" text-anchor="middle" >5V-rail</text>
-<text x="598" y="948" class="tiny" text-anchor="middle" >geen USB tegelijk</text>
+<text x="598" y="934" class="tiny" text-anchor="middle" >OUT+ → 5V-rail</text>
+<text x="598" y="948" class="tiny" text-anchor="middle" >OUT− → GND-rail</text>
 <rect x="650" y="864" width="101" height="89" fill="#fef3c7" stroke="#d97706" stroke-width="2" rx="6"/>
 <text x="700" y="890" class="zone" text-anchor="middle" >accu-deler</text>
 <text x="700" y="906" class="tiny" text-anchor="middle" >200k/10k</text>
@@ -222,6 +222,7 @@
 <text x="1235" y="741" class="bold" text-anchor="start" >Motorgnd</text>
 <text x="1310" y="741" class="tiny" text-anchor="start" >TB6612 vermogens-GND → −sterpunt · 20 AWG · apart van GND-rail</text>
 <text x="1200" y="765" class="tiny" text-anchor="start" >5V nooit op 3V3 of VM · 3V3 alleen logica/sensoren · GND niet voor motorstroom</text>
+<text x="1200" y="780" class="tiny" text-anchor="start" >buck OUT− → GND-rail (5 V-retour)</text>
 <text x="1200" y="800" class="section" text-anchor="start" >Signalen — ESP32 is knooppunt</text>
 <text x="1200" y="836" class="bold" text-anchor="start" >TB6612FNG</text>
 <text x="1320" y="836" class="small" text-anchor="start" >VCC 3V3 · STBY 4 · AIN1 5 · AIN2 18 · PWMA 19</text>
